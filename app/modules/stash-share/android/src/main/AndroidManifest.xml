@@ -1,0 +1,41 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- The quick-save sheet: a see-through activity drawn over the app that shared. -->
+    <activity
+      android:name="expo.modules.stashshare.ShareActivity"
+      android:exported="true"
+      android:theme="@style/Theme.StashShare"
+      android:taskAffinity=""
+      android:excludeFromRecents="true"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="video/*" />
+        <data android:mimeType="audio/*" />
+      </intent-filter>
+      <!-- "Save to Stash" in the text-selection menu (brief A2, A03). -->
+      <intent-filter android:label="Save to Stash">
+        <action android:name="android.intent.action.PROCESS_TEXT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
+
+    <!-- Quick Settings tile "Save clipboard" (A05). It opens the see-through activity, which has
+         window focus and so may read the clipboard on Android 10+. -->
+    <service
+      android:name="expo.modules.stashshare.SaveClipboardTile"
+      android:exported="true"
+      android:icon="@drawable/ic_stash_tile"
+      android:label="Save clipboard"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

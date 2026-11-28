@@ -1,0 +1,99 @@
+// The save pipeline behind the quick-save sheet. The row lands at once; the
+// preview fetch then fills it in (or marks it Failed, which offers Retry).
+import type { SharePayload } from '../modules/stash-share';
+import { classify, cleanUrl, hostOf, tagsFor } from './classify';
+import { type Item, findByUrl, insertItem, newId, updateItem } from './db';
+import { sourceFromReferrer } from './sources';
+import { Directory, File, Paths } from 'expo-file-system';
+import { OfflineError, imageSize, unfurl } from './unfurl';
+
+export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item };
+
+const URL_RE = /https?:\/\/[^\s<>"']+/i;
+
+function base(partial: Partial<Item>): Item {
+  return {
+    id: newId(), type: 'link', status: 'ready', url: null, title: null, text: null, author: null,
+    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null,
+    readMin: null, tags: [], note: null, created: Date.now(), deleted: null, ...partial,
+  };
+}
+
+export async function saveShare(p: SharePayload): Promise<SaveResult> {
+  const text = p.text?.trim() || null;
+  const appSource = sourceFromReferrer(p.referrer);
+
+  if (p.media) {
+    const m = p.media;
+    const playable = !m.mime.startsWith('image/'); // a shared video or audio file plays in Stash
+    const item = base({
+      type: classify({ mime: m.mime }),
+      media: playable ? (m.poster ?? null) : m.uri,
+      file: playable ? m.uri : null,
+      duration: m.duration ?? null,
+      w: m.width ?? null, h: m.height ?? null,
+      title: text ?? m.title ?? null, author: m.artist ?? null,
+      source: appSource, tags: tagsFor(text, p.subject, m.title),
+    });
+    insertItem(item);
+    return { kind: 'saved', item };
+  }
+
+  const raw = text?.match(URL_RE)?.[0].replace(/[),.]+$/, '');
+  const url = raw ? cleanUrl(raw) : null;
+  if (!url) {
+    const item = base({ type: classify({ text }), text, source: appSource, tags: tagsFor(text) });
+    insertItem(item);
+    return { kind: 'saved', item };
+  }
+
+  const existing = findByUrl(url);
+  if (existing) return { kind: 'duplicate', item: existing };
+
+  // Text around the link (TikTok's "Check out this video") is not a title; the subject sometimes is.
+  const item = base({ type: classify({ url }), status: 'processing', url, title: p.subject || null, source: hostOf(url) });
+  insertItem(item);
+  // The sheet waits at most 4s; a slow page keeps filling in behind it (Home shows Processing).
+  const slow = new Promise<SaveResult>((r) => setTimeout(() => r({ kind: 'saved', item }), 4000));
+  return Promise.race([fill(item), slow]);
+}
+
+export async function fill(item: Item): Promise<SaveResult> {
+  if (!item.url) return { kind: 'saved', item };
+  try {
+    const u = await unfurl(item.url);
+    // Keep the preview in app storage: CDN links (TikTok covers) are signed and expire.
+    const media = u.image ? await keep(item.id, u.image) : null;
+    const size = media && !(u.w && u.h) ? await imageSize(media) : null;
+    const patch: Partial<Item> = {
+      type: classify({ url: item.url, ogType: u.ogType }),
+      status: 'ready',
+      title: u.title ?? item.title,
+      text: u.text ?? null,
+      author: u.author ?? null,
+      handle: u.handle ?? null,
+      media: media && (size || (u.w && u.h)) ? media : null,
+      w: size?.w ?? u.w ?? null,
+      h: size?.h ?? u.h ?? null,
+      icon: u.icon ?? null,
+      readMin: u.readMin ?? null,
+      tags: tagsFor(u.title, u.text, item.url),
+    };
+    updateItem(item.id, patch);
+    return { kind: 'saved', item: { ...item, ...patch } };
+  } catch (e) {
+    updateItem(item.id, { status: 'failed' });
+    return { kind: e instanceof OfflineError ? 'offline' : 'saved', item: { ...item, status: 'failed' } };
+  }
+}
+
+async function keep(id: string, url: string): Promise<string> {
+  try {
+    const dir = new Directory(Paths.document, 'media');
+    dir.create({ intermediates: true, idempotent: true });
+    const file = await File.downloadFileAsync(url, new File(dir, `${id}.img`), { idempotent: true });
+    return file.uri;
+  } catch {
+    return url; // still shows from the network while the link lives
+  }
+}

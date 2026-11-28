@@ -1,0 +1,6 @@
+<!-- The Stagger mark's two cards, alone, for the tile (brief: menu bar and tray use the cards in ink). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp" android:height="24dp" android:viewportWidth="16" android:viewportHeight="16">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M4.25,3h1.5a1.25,1.25 0 0 1 1.25,1.25v4.5a1.25,1.25 0 0 1 -1.25,1.25h-1.5a1.25,1.25 0 0 1 -1.25,-1.25v-4.5a1.25,1.25 0 0 1 1.25,-1.25z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M10.25,6h1.5a1.25,1.25 0 0 1 1.25,1.25v4.5a1.25,1.25 0 0 1 -1.25,1.25h-1.5a1.25,1.25 0 0 1 -1.25,-1.25v-4.5a1.25,1.25 0 0 1 1.25,-1.25z" />
+</vector>

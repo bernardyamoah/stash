@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Stash",
+    "slug": "stash",
+    "version": "0.1.1",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.stash",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "backgroundColor": "#2B3FFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/SchibstedGrotesk-400.ttf",
+            "./assets/fonts/SchibstedGrotesk-400Italic.ttf",
+            "./assets/fonts/SchibstedGrotesk-450.ttf",
+            "./assets/fonts/SchibstedGrotesk-550.ttf",
+            "./assets/fonts/SchibstedGrotesk-600.ttf",
+            "./assets/fonts/JetBrainsMono-400.ttf"
+          ]
+        }
+      ],
+      "expo-sqlite",
+      "expo-image",
+      "expo-router",
+      "expo-video",
+      "expo-audio"
+    ],
+    "scheme": "stash"
+  }
+}

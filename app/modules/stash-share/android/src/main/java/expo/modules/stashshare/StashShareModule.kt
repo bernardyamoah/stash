@@ -1,0 +1,121 @@
+package expo.modules.stashshare
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.webkit.MimeTypeMap
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.util.UUID
+
+class StashShareModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("StashShare")
+
+    // Reads what was shared into the current ShareActivity. Streams are copied into
+    // app storage now, because the content:// grant ends with the activity.
+    AsyncFunction("readShare") {
+      val activity = appContext.currentActivity as? ShareActivity ?: return@AsyncFunction null
+      val intent = activity.intent ?: return@AsyncFunction null
+      val referrer = activity.referrer?.host
+      val stream: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+      } ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      mapOf(
+        "action" to intent.action,
+        "type" to intent.type,
+        "text" to (intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString(),
+        "subject" to intent.getStringExtra(Intent.EXTRA_SUBJECT),
+        "referrer" to referrer,
+        "media" to stream?.let { copyMedia(activity, it, intent.type) }
+      )
+    }
+
+    Function("close") {
+      val activity = appContext.currentActivity ?: return@Function null
+      activity.runOnUiThread { activity.finish() }
+    }
+
+    Function("openApp") {
+      val activity = appContext.currentActivity ?: return@Function null
+      val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return@Function null
+      activity.runOnUiThread {
+        activity.startActivity(launch)
+        activity.finish()
+      }
+    }
+
+    // Exact constants from motion-spec; older devices fall back or stay silent.
+    Function("haptic") { kind: String ->
+      val activity = appContext.currentActivity ?: return@Function null
+      val sdk = Build.VERSION.SDK_INT
+      val constant = when (kind) {
+        "confirm" -> if (sdk >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
+        "threshold-on" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else null
+        "threshold-off" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else null
+        "long-press" -> HapticFeedbackConstants.LONG_PRESS
+        else -> null
+      } ?: return@Function null
+      activity.runOnUiThread { activity.window.decorView.performHapticFeedback(constant) }
+    }
+  }
+
+  private fun copyMedia(activity: ShareActivity, uri: Uri, intentType: String?): Map<String, Any?>? {
+    val resolver = activity.contentResolver
+    val mime = resolver.getType(uri) ?: intentType ?: return null
+    val kind = mime.substringBefore('/')
+    if (kind != "image" && kind != "video" && kind != "audio") return null
+    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (kind == "image") "jpg" else "bin"
+    val dir = File(activity.filesDir, "media").apply { mkdirs() }
+    val id = UUID.randomUUID().toString()
+    val file = File(dir, "$id.$ext")
+    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: return null
+    val out = mutableMapOf<String, Any?>("uri" to Uri.fromFile(file).toString(), "mime" to mime)
+
+    if (kind == "image") {
+      val (w, h) = imageSize(file)
+      out["width"] = w; out["height"] = h
+      return out
+    }
+    // Video and audio: duration, size and a poster frame (or the embedded cover art) to show on the card.
+    val mmr = MediaMetadataRetriever()
+    try {
+      mmr.setDataSource(file.path)
+      out["duration"] = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+      out["title"] = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+      out["artist"] = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+      val poster: Bitmap? = if (kind == "video") mmr.getFrameAtTime(0) else mmr.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+      if (poster != null) {
+        val thumb = File(dir, "$id-poster.jpg")
+        thumb.outputStream().use { poster.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        out["poster"] = Uri.fromFile(thumb).toString()
+        out["width"] = poster.width; out["height"] = poster.height
+      }
+    } catch (_: Exception) {
+      // An unreadable file still saves; it just has no poster.
+    } finally {
+      mmr.release()
+    }
+    return out
+  }
+
+  private fun imageSize(file: File): Pair<Int, Int> {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    val rotation = runCatching {
+      ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    val swap = rotation == ExifInterface.ORIENTATION_ROTATE_90 || rotation == ExifInterface.ORIENTATION_ROTATE_270 ||
+      rotation == ExifInterface.ORIENTATION_TRANSPOSE || rotation == ExifInterface.ORIENTATION_TRANSVERSE
+    return if (swap) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+  }
+}
