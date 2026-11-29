@@ -1,6 +1,7 @@
 // Local library. The share sheet and the app share one JS runtime (both activities
 // sit on the app's ReactHost), so a plain listener set keeps every screen live when
 // a save lands. Schema changes go through the numbered migrations below.
+import { File } from 'expo-file-system';
 import { openDatabaseSync } from 'expo-sqlite';
 import type { ItemType } from './classify';
 
@@ -130,6 +131,11 @@ export function trashedItems(): Item[] {
 /** Permanent. Callers confirm first (A14b "Empty Trash"). */
 export function purgeItems(ids: string[]) {
   if (!ids.length) return;
+  const files = db.getAllSync<{ media: string | null; file: string | null }>(`SELECT media, file FROM items WHERE id IN ${inList(ids)}`, ...ids);
+  for (const f of files) for (const uri of [f.media, f.file]) {
+    // Only files Stash copied into its own storage; remote previews just drop out of the cache.
+    if (uri?.startsWith('file://')) try { new File(uri).delete(); } catch {}
+  }
   db.runSync(`DELETE FROM items WHERE id IN ${inList(ids)}`, ...ids);
   notify();
 }

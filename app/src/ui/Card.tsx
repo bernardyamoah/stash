@@ -7,6 +7,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import Animated, { FadeIn, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { Item } from '../db';
+import { clock } from '../item/clock';
 import { type Source, describeSource, logoColor, timeAgo } from '../sources';
 import { ease, radius, type as ty, useColors, type Colors } from '../theme';
 import { Press } from './Press';
@@ -20,6 +21,9 @@ const fade = { duration: 150, effect: 'cross-dissolve' as const };
 const ratio = (item: Item, fallback: number, min = 0.4, max = 2.4) =>
   item.w && item.h ? Math.min(max, Math.max(min, item.h / item.w)) : fallback;
 
+// Without a poster, a landscape block is enough to carry the play glyph.
+const videoRatio = (item: Item) => ratio(item, item.media ? 16 / 9 : 9 / 16);
+
 /** Height guess for masonry column balancing; the real layout uses natural heights. */
 export function estimateHeight(item: Item, w: number): number {
   const lines = (s: string | null, max: number, perLine: number) => Math.min(max, Math.ceil((s?.length ?? 0) / perLine) || 1);
@@ -29,7 +33,8 @@ export function estimateHeight(item: Item, w: number): number {
     case 'processing': return 195;
     case 'failed': return 114;
     case 'image': return w * ratio(item, 1);
-    case 'video': return w * ratio(item, 16 / 9) + caption(item.title);
+    case 'video': return w * videoRatio(item) + caption(item.title);
+    case 'audio': return 24 + (item.media ? w - 24 + 10 : 0) + Math.max(32, lines(item.title, 2, cpl) * 19 + (item.author ? 16 : 0)) + 27;
     case 'design': return 32 + w * 0.79 * ratio(item, 2.17, 1, 2.4) + caption(item.title);
     case 'article': return (item.media ? w * 9 / 16 : 0) + caption(item.title, 3, 21);
     case 'link': return (item.media ? w * ratio(item, 0.52, 0.3, 1.2) : 96) + caption(item.title);
@@ -61,8 +66,9 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
 
   const meta = <Meta item={item} c={c} />;
   const inner = <Meta item={item} c={c} bare />; // inside a Caption, which pads already
-  // A media card whose preview never arrived reads as a Link card, not an empty frame.
-  const variant = !item.media && ['image', 'video', 'design'].includes(item.type) ? 'link' : item.type;
+  // A picture card whose preview never arrived reads as a Link card, not an empty frame.
+  // Video keeps its play glyph either way, so it still reads as playable.
+  const variant = !item.media && ['image', 'design'].includes(item.type) ? 'link' : item.type;
   switch (variant) {
     case 'image':
       return <Block press={press} caption={meta}><Media uri={item.media} c={c} style={{ aspectRatio: 1 / ratio(item, 1) }} /></Block>;
@@ -71,8 +77,29 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
       return (
         <Block press={press} caption={<Caption title={item.title} meta={inner} c={c} />}>
           <View>
-            <Media uri={item.media} c={c} style={{ aspectRatio: 1 / ratio(item, 16 / 9) }} />
+            <Media uri={item.media} c={c} style={{ aspectRatio: 1 / videoRatio(item) }} />
             <View style={styles.play}><Play size={12} color="#FFFFFF" fill="#FFFFFF" strokeWidth={1.75} /></View>
+            {item.duration ? <View style={styles.duration}><Text style={styles.durationLabel}>{clock(item.duration)}</Text></View> : null}
+          </View>
+        </Block>
+      );
+
+    case 'audio':
+      // No pen design yet: derived from the Post and Quote blocks (sunken, 10px inner media).
+      return (
+        <Block press={press} caption={meta}>
+          <View style={[styles.block, { backgroundColor: c.sunken, padding: 12, gap: 10 }]}>
+            {item.media ? <Media uri={item.media} c={c} r={10} style={{ aspectRatio: 1 }} /> : null}
+            <View style={styles.author}>
+              <View style={[styles.avatar, { width: 32, height: 32, borderRadius: 16, backgroundColor: c.ink }]}>
+                <Play size={13} color={c.onInk} fill={c.onInk} strokeWidth={1.75} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={2} style={[ty.cardTitle, { color: c.textPrimary }]}>{item.title ?? 'Audio'}</Text>
+                {item.author ? <Text numberOfLines={1} style={[ty.label, { color: c.textSecondary }]}>{item.author}</Text> : null}
+              </View>
+              {item.duration ? <Text style={[ty.label, { color: c.textSecondary, fontVariant: ['tabular-nums'] }]}>{clock(item.duration)}</Text> : null}
+            </View>
           </View>
         </Block>
       );
@@ -319,6 +346,9 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 8, bottom: 8, width: 28, height: 28, borderRadius: 14,
     backgroundColor: '#0D0D12A6', alignItems: 'center', justifyContent: 'center',
   },
+  // stash.pen Card / Video "Duration": 11px chip on media-overlay, bottom right.
+  duration: { position: 'absolute', right: 8, bottom: 8, paddingVertical: 3, paddingHorizontal: 6, borderRadius: 6, backgroundColor: '#0D0D12A6' },
+  durationLabel: { ...ty.chip, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   author: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   avatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   favicon: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },

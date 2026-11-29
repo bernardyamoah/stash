@@ -14,10 +14,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import StashShare from '../modules/stash-share';
-import { TYPE_LABEL, hostOf, type ItemType } from './classify';
+import StashShare, { type SharePayload } from '../modules/stash-share';
+import { AddTag } from './capture/AddTag';
+import { BoardRow } from './capture/BoardRow';
+import { readClip, saveClip } from './capture/clipboard';
+import { ShareSnack, type Toast } from './capture/ShareSnack';
+import { TYPE_LABEL, classify, hostOf, type ItemType } from './classify';
 import { type Item, updateItem } from './db';
-import { saveShare } from './save';
+import { ACTION, type SaveResult, saveShare } from './save';
 import { describeSource, sourceFromReferrer } from './sources';
 import { Spinner } from './ui/Card';
 import { Press } from './ui/Press';
@@ -37,33 +41,88 @@ export function ShareRoot() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ShareSheet />
+        <Capture />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
-function ShareSheet() {
+type Job = { share: Promise<SharePayload | null>; saved: Promise<SaveResult | null> };
+
+/** Saves whatever opened the activity: a share, selected text (A03) or the clipboard (A05 tile). */
+async function saveCapture(p: SharePayload | null): Promise<SaveResult | null> {
+  if (p?.action === ACTION.clipboard) {
+    const clip = await readClip().catch(() => null);
+    return clip ? saveClip(clip) : null;
+  }
+  if (!p || (!p.text?.trim() && !p.media)) return null; // nothing to keep
+  return saveShare(p);
+}
+
+const savedAs = (item: Item) => `Saved as ${TYPE_LABEL[item.type]}${item.tags[0] ? ` · #${item.tags[0]}` : ''}`;
+
+/** Shares get the quick-save sheet; selected text and the tile save quietly and confirm with a snackbar (A03b). */
+function Capture() {
+  const [job] = useState<Job>(() => {
+    const share = StashShare.readShare();
+    return { share, saved: share.then(saveCapture) };
+  });
+  const [sheet, setSheet] = useState<{ item?: Item } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const stay = useRef(false); // something else ends the activity: the sheet, or opening the app
+  const openSheet = (item?: Item) => { stay.current = true; setSheet({ item }); };
+
+  useEffect(() => {
+    let decided = false;
+    const decide = (quiet: boolean) => {
+      if (decided) return;
+      decided = true;
+      if (!quiet) return openSheet();
+      job.saved
+        .then((r) => setToast(
+          !r ? { text: 'Nothing copied', ms: 2000 }
+          : r.kind === 'duplicate' ? { text: 'Already saved', action: { label: 'View', onPress: () => { stay.current = true; StashShare.openApp(); } } }
+          : { text: savedAs(r.item), ok: true, action: { label: 'Add to board', onPress: () => openSheet(r.item) } },
+        ))
+        .catch(() => setToast({ text: "Couldn't save that", ms: 2000 }));
+    };
+    // shortcut: a slow read is taken to be a shared file (the copy is the slow part); if selected text
+    // ever opens the sheet, have readShare report the action before it copies media.
+    const late = setTimeout(() => decide(false), 150);
+    job.share.then((p) => decide(p?.action === ACTION.processText || p?.action === ACTION.clipboard)).catch(() => decide(false));
+    return () => clearTimeout(late);
+  }, []);
+
+  return (
+    <>
+      {sheet ? <ShareSheet job={job} initial={sheet.item} /> : null}
+      {toast ? <ShareSnack {...toast} onGone={() => { setToast(null); if (!stay.current) close(); }} /> : null}
+    </>
+  );
+}
+
+function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { height: winH } = useWindowDimensions();
 
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [item, setItem] = useState<Item | null>(null);
+  const [phase, setPhase] = useState<Phase>(initial ? 'saved' : 'idle');
+  const [item, setItem] = useState<Item | null>(initial ?? null);
   const [from, setFrom] = useState('');
+  const [postLink, setPostLink] = useState(false); // an X or Threads link: the thumb is the author (A01d)
   const [note, setNote] = useState('');
   const [focused, setFocused] = useState(false);
   const hadSpinner = useRef(false);
-  const landed = useRef(false);
-  const touched = useRef(false);
+  const landed = useRef(!!initial);
+  const touched = useRef(!!initial); // opened from the snackbar on purpose: it waits for Done
   const closing = useRef(false);
-  const noteRef = useRef({ id: '', text: '' });
+  const noteRef = useRef({ id: initial?.id ?? '', text: '' });
 
   const sheetH = useSharedValue(winH);
   const y = useSharedValue(winH); // translateY of the sheet
   const fadeIn = useSharedValue(0); // reduced motion: the sheet fades instead
-  const swap = useSharedValue(0); // 0 spinner, 1 result icon
+  const swap = useSharedValue(initial ? 1 : 0); // 0 spinner, 1 result icon
   const countdown = useSharedValue(1);
   const bar = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -109,21 +168,27 @@ function ShareSheet() {
 
   // Save as soon as the share arrives. Under 300ms, skip the spinner and land on the tick.
   useEffect(() => {
+    if (initial) return; // already saved and confirmed by the snackbar
     let alive = true;
     const slow = setTimeout(() => {
       if (!alive) return;
       hadSpinner.current = true;
       setPhase((p) => (p === 'idle' ? 'saving' : p));
     }, 300);
-    StashShare.readShare()
-      .then(async (payload) => {
-        if (!payload || (!payload.text?.trim() && !payload.media)) return exit(); // nothing to keep
-        const url = payload.text?.match(/https?:\/\/\S+/)?.[0];
-        const src = url ? hostOf(url) : sourceFromReferrer(payload.referrer);
+    job.share
+      .then((payload) => {
+        const url = payload?.text?.match(/https?:\/\/\S+/)?.[0];
+        const src = url ? hostOf(url) : sourceFromReferrer(payload?.referrer);
+        if (!alive) return;
         if (src) setFrom(describeSource(src, '').label);
-        const result = await saveShare(payload);
+        if (url) setPostLink(classify({ url }) === 'post');
+      })
+      .catch(() => {});
+    job.saved
+      .then((result) => {
         clearTimeout(slow);
         if (!alive) return;
+        if (!result) return exit();
         noteRef.current.id = result.item.id;
         setItem(result.item);
         setPhase(result.kind);
@@ -248,12 +313,14 @@ function ShareSheet() {
   const resultColor = phase === 'offline' ? c.textSecondary : phase === 'duplicate' ? c.accentInk : c.success;
   const TypeIcon = item ? TYPE_ICON[item.type] : Quote;
 
-  const removeTag = (tag: string) => {
+  const setTags = (tags: string[]) => {
     if (!item) return;
-    const tags = item.tags.filter((x) => x !== tag);
     setItem({ ...item, tags });
     updateItem(item.id, { tags });
   };
+  const removeTag = (tag: string) => item && setTags(item.tags.filter((x) => x !== tag));
+  const addTag = (tag: string) => item && !item.tags.includes(tag) && setTags([...item.tags, tag]);
+  const post = item ? item.type === 'post' : postLink;
 
   const zone = (index: number) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => {
     const z = [...zones.get()];
@@ -276,14 +343,17 @@ function ShareSheet() {
         >
           <View style={styles.handleRow}><View style={[styles.handle, { backgroundColor: c.border }]} /></View>
 
-          <View style={styles.header}>
-            <View style={[styles.thumb, { backgroundColor: c.sunken }]}>
-              {item?.media ? (
+          <View style={[styles.header, post && { minHeight: 44 }]}>
+            <View style={[styles.thumb, post ? [styles.avatar, { backgroundColor: c.border }] : { backgroundColor: c.sunken }]}>
+              {post ? (
+                item?.author?.trim() ? <Text style={[ty.title, { color: c.textSecondary }]}>{Array.from(item.author.trim())[0].toUpperCase()}</Text>
+                : item ? <TypeIcon size={18} color={c.textSecondary} strokeWidth={1.75} /> : null
+              ) : item?.media ? (
                 <Image source={{ uri: item.media }} style={StyleSheet.absoluteFill} contentFit="cover" transition={{ duration: t.micro, effect: 'cross-dissolve' }} />
               ) : item ? (
                 <TypeIcon size={18} color={c.textSecondary} strokeWidth={1.75} />
               ) : null}
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.thumbEdge, { borderColor: c.mediaOutline }]} />
+              {post ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.thumbEdge, { borderColor: c.mediaOutline }]} />}
             </View>
             <View style={styles.status}>
               <View style={styles.statusRow}>
@@ -315,10 +385,15 @@ function ShareSheet() {
                     <X size={14} color={c.textSecondary} strokeWidth={1.75} />
                   </Press>
                 ))}
+                <AddTag onAdd={addTag} />
               </Animated.View>
             ) : (
               [70, 68, 75].map((w) => <View key={w} style={[styles.skel, { width: w, backgroundColor: c.sunken }]} />)
             )}
+          </View>
+
+          <View onLayout={zone(2)}>
+            <BoardRow itemId={item?.id ?? null} />
           </View>
 
           <View onLayout={zone(1)} style={[styles.note, { backgroundColor: c.sunken, borderColor: focused ? c.accent : 'transparent' }]}>
@@ -376,14 +451,16 @@ const sinceLabel = (ms: number) => {
 const styles = StyleSheet.create({
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
-    borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet,
-    paddingTop: 8, paddingHorizontal: 16, gap: 20,
+    // Material 3 sheet metrics, to sit with the native in-app sheets: 28dp corners, 32x4 handle.
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingTop: 0, paddingHorizontal: 16, gap: 20,
   },
-  handleRow: { alignItems: 'center' },
-  handle: { width: 36, height: 4, borderRadius: 2 },
+  handleRow: { alignItems: 'center', paddingTop: 22, marginBottom: 2 },
+  handle: { width: 32, height: 4, borderRadius: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   thumb: { width: 42, height: 56, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   thumbEdge: { borderRadius: 8, borderWidth: 1 },
+  avatar: { width: 44, height: 44, borderRadius: 22 },
   status: { flex: 1, gap: 3 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 21 },
   statusLabel: { fontFamily: ty.title.fontFamily, fontSize: 17, lineHeight: 21, letterSpacing: -0.17 },

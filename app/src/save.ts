@@ -2,12 +2,19 @@
 // preview fetch then fills it in (or marks it Failed, which offers Retry).
 import type { SharePayload } from '../modules/stash-share';
 import { classify, cleanUrl, hostOf, tagsFor } from './classify';
-import { type Item, findByUrl, insertItem, newId, updateItem } from './db';
+import { type Item, findByUrl, getItem, insertItem, newId, updateItem } from './db';
 import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
 import { OfflineError, imageSize, unfurl } from './unfurl';
 
 export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item };
+
+/** What started the share activity (SharePayload.action). */
+export const ACTION = {
+  send: 'android.intent.action.SEND',
+  processText: 'android.intent.action.PROCESS_TEXT', // text selection, "Save to Stash"
+  clipboard: 'app.stash.SAVE_CLIPBOARD', // the Quick Settings tile
+};
 
 const URL_RE = /https?:\/\/[^\s<>"']+/i;
 
@@ -39,7 +46,9 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
     return { kind: 'saved', item };
   }
 
-  const raw = text?.match(URL_RE)?.[0].replace(/[),.]+$/, '');
+  // Selected or copied text is kept as written: only a bare link becomes a Link card.
+  const quiet = p.action === ACTION.processText || p.action === ACTION.clipboard;
+  const raw = quiet && /\s/.test(text ?? '') ? null : text?.match(URL_RE)?.[0].replace(/[),.]+$/, '');
   const url = raw ? cleanUrl(raw) : null;
   if (!url) {
     const item = base({ type: classify({ text }), text, source: appSource, tags: tagsFor(text) });
@@ -53,6 +62,11 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
   // Text around the link (TikTok's "Check out this video") is not a title; the subject sometimes is.
   const item = base({ type: classify({ url }), status: 'processing', url, title: p.subject || null, source: hostOf(url) });
   insertItem(item);
+  // The snackbar confirms at once; only the sheet waits for the preview.
+  if (quiet) {
+    fill(item);
+    return { kind: 'saved', item };
+  }
   // The sheet waits at most 4s; a slow page keeps filling in behind it (Home shows Processing).
   const slow = new Promise<SaveResult>((r) => setTimeout(() => r({ kind: 'saved', item }), 4000));
   return Promise.race([fill(item), slow]);
@@ -77,7 +91,8 @@ export async function fill(item: Item): Promise<SaveResult> {
       h: size?.h ?? u.h ?? null,
       icon: u.icon ?? null,
       readMin: u.readMin ?? null,
-      tags: tagsFor(u.title, u.text, item.url),
+      // Keep tags added on the sheet while the page was still loading.
+      tags: [...new Set([...tagsFor(u.title, u.text, item.url), ...(getItem(item.id)?.tags ?? [])])],
     };
     updateItem(item.id, patch);
     return { kind: 'saved', item: { ...item, ...patch } };

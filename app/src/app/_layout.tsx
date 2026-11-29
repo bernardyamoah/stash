@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useColors } from '../theme';
+import { SnackHost } from '../ui/Snackbar';
 
 export default function RootLayout() {
   const c = useColors();
@@ -11,7 +12,21 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+          {/* Card to detail: the spec's reduced-motion crossfade until shared transitions are stable (motion-spec 2.6). */}
+          <Stack.Screen name="item/[id]" options={{ animation: 'fade' }} />
+          <Stack.Screen
+            name="sheet"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 28,
+              contentStyle: { backgroundColor: c.surface },
+            }}
+          />
+        </Stack>
+        <SnackHost />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Tabs } from 'expo-router';
 import { radius, type as ty, useColors } from '../theme';
 import { Press } from './Press';
+import { SelectionBar } from '../organise/SelectionBar';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -33,6 +34,7 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
           </Press>
         );
       })}
+      <SelectionBar />
     </View>
   );
 }

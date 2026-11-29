@@ -1,0 +1,58 @@
+// Clipboard capture (brief A2): the Quick Settings tile (A05) and the Home suggestion row (A04).
+import * as Clipboard from 'expo-clipboard';
+import { Directory, File, Paths } from 'expo-file-system';
+import { Storage } from 'expo-sqlite/kv-store';
+import { classify, cleanUrl } from '../classify';
+import { db, findByUrl, newId } from '../db';
+import { ACTION, type SaveResult, saveShare } from '../save';
+import { fingerprint } from './text';
+
+export type ClipKind = 'link' | 'image' | 'text' | 'colour';
+export type Clip = { kind: ClipKind; text: string | null; image: { data: string; w: number; h: number } | null; hash: string };
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** What's copied now, or null. Android 10+ only answers once our window has focus, so an empty read retries briefly. */
+export async function readClip(tries = 4): Promise<Clip | null> {
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(200);
+    if (await Clipboard.hasImageAsync()) {
+      const img = await Clipboard.getImageAsync({ format: 'png' });
+      if (img) return { kind: 'image', text: null, image: { data: img.data, w: img.size.width, h: img.size.height }, hash: fingerprint(img.data) };
+    }
+    if (await Clipboard.hasStringAsync()) {
+      const text = (await Clipboard.getStringAsync()).trim();
+      if (!text) return null;
+      const kind = /^https?:\/\/\S+$/i.test(text) ? 'link' : classify({ text }) === 'colour' ? 'colour' : 'text';
+      return { kind, text, image: null, hash: fingerprint(text) };
+    }
+  }
+  return null;
+}
+
+/** Saves through the share pipeline; a copied image is written to app storage first. */
+export async function saveClip(clip: Clip): Promise<SaveResult> {
+  let media = null;
+  if (clip.image) {
+    const dir = new Directory(Paths.document, 'media');
+    dir.create({ intermediates: true, idempotent: true });
+    const file = new File(dir, `${newId()}.png`);
+    await file.write(clip.image.data.replace(/^data:[^,]+,/, ''), { encoding: 'base64' });
+    media = { uri: file.uri, mime: 'image/png', width: clip.image.w, height: clip.image.h };
+  }
+  markHandled(clip.hash);
+  return saveShare({ action: ACTION.clipboard, type: null, text: clip.text, subject: null, referrer: null, media });
+}
+
+/** Already in Stash (link or exact text) or dismissed before. Images can only be known by their fingerprint. */
+export function clipKnown(clip: Clip): boolean {
+  if (handled().includes(clip.hash)) return true;
+  if (clip.kind === 'link' && clip.text) return !!findByUrl(cleanUrl(clip.text));
+  return !!clip.text && !!db.getFirstSync('SELECT 1 FROM items WHERE deleted IS NULL AND text = ?', clip.text);
+}
+
+const KEY = 'clipboard.handled';
+const handled = (): string[] => JSON.parse(Storage.getItemSync(KEY) ?? '[]');
+export function markHandled(hash: string) {
+  Storage.setItemSync(KEY, JSON.stringify([hash, ...handled().filter((h) => h !== hash)].slice(0, 50)));
+}

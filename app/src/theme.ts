@@ -1,6 +1,7 @@
 // Stash design tokens. Source of truth: copy/DESIGN.md (names kept, camelCased).
 // This is the app's one theme file: no parallel token set anywhere else.
-import { useColorScheme } from 'react-native';
+import { Storage } from 'expo-sqlite/kv-store';
+import { Appearance, useColorScheme } from 'react-native';
 import { Easing, cubicBezier } from 'react-native-reanimated';
 
 const light = {
@@ -48,6 +49,16 @@ const dark: Colors = {
   danger: '#EF4444',
   scrim: '#0D0D1266',
 };
+
+// Settings > Theme (A14). Goes through the platform override, so useColorScheme(), the status
+// bar and native dialogs all follow, and useColors() needs no store of its own.
+export type ThemeChoice = 'light' | 'dark' | 'auto';
+export const themeChoice = (): ThemeChoice => (Storage.getItemSync('theme') as ThemeChoice | null) ?? 'auto';
+export function setThemeChoice(choice: ThemeChoice) {
+  Storage.setItemSync('theme', choice);
+  Appearance.setColorScheme(choice);
+}
+Appearance.setColorScheme(themeChoice());
 
 export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;
