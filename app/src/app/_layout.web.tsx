@@ -21,18 +21,35 @@ const isTray = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWind
   .__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'tray';
 
 // db.ts opens the library synchronously when it's imported. On web that needs the SQLite worker
-// loaded and its file storage ready, so one async open runs first. The native build embeds the
-// fonts; the web build loads them here.
+// loaded and its file storage ready, so the databases are opened here first (warm, below). The
+// native build embeds the fonts; the web build loads them here.
 const Root = lazy(async () => {
   if (isTray) {
     const [, { Tray }] = await Promise.all([loadAsync(FONTS), import('../desktop/Tray')]);
     return { default: Tray };
   }
-  const [probe] = await Promise.all([openDatabaseAsync('stash.db'), loadAsync(FONTS)]);
-  await probe.closeAsync();
+  // One database at a time: wa-sqlite hands two opens in flight together the same connection.
+  await Promise.all([warm('stash.db', 4 << 20).then(() => warm('ExpoSQLiteStorage', 1 << 20)), loadAsync(FONTS)]);
   const { DesktopApp } = await import('../desktop/App');
   return { default: DesktopApp };
 });
+
+// In WebKit a worker grows an OPFS file only through a round trip to the page's main thread, and
+// expo-sqlite's sync calls spin that thread until the worker answers. So a sync write that grows a
+// file hangs until expo-sqlite gives up (15 s) and lands late, as every launch's first write did:
+// files open with no room to grow. So while the main thread is still free, each database gets room:
+// one journal for the whole launch (TRUNCATE keeps it; DELETE takes a fresh pool file each time,
+// which has to grow again), grown once, and `reserve` bytes of free pages for new rows. A launch that
+// adds more than that, or one transaction that changes over 1 MB of existing rows, still stalls once.
+async function warm(name: string, reserve: number) {
+  const db = await openDatabaseAsync(name); // left open: db.ts and kv-store share this connection and its journal mode
+  await db.execAsync('PRAGMA journal_mode = TRUNCATE');
+  // The write grows the journal (WebKit then allows it 1 MB). The blob fills the free pages and adds
+  // more until there are `reserve` bytes of them; dropping it frees them all. Without room the app still works.
+  await db
+    .withTransactionAsync(() => db.execAsync(`CREATE TABLE stash_room (x BLOB); INSERT INTO stash_room VALUES (zeroblob(${reserve})); DROP TABLE stash_room;`))
+    .catch(() => {});
+}
 
 export default function WebRoot() {
   return (

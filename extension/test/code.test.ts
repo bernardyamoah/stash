@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanCode, formatCode, isComplete, linkBaseUrl } from '../src/lib/code.ts';
+import { cleanCode, formatCode, isComplete, linkBaseUrl, pairFail } from '../src/lib/code.ts';
 
 test('cleanCode ignores case, dashes and spaces', () => {
   assert.equal(cleanCode('abcd-efgh'), 'ABCDEFGH');
@@ -32,4 +32,13 @@ test('formatCode splits into two groups of four', () => {
 test('isComplete wants all 8', () => {
   assert.equal(isComplete('ABCDEFGH'), true);
   assert.equal(isComplete('ABCDEFG'), false);
+});
+
+test('pairFail words each failed claim the way FLOW.md does', () => {
+  assert.deepEqual(pairFail(0), { kind: 'offline', text: 'No internet.' });
+  assert.deepEqual(pairFail(410), { kind: 'expired', text: 'This code expired. Ask for a new one.' });
+  assert.equal(pairFail(404).kind, 'invalid');
+  assert.equal(pairFail(400).text, "That's not a Stash code.");
+  assert.equal(pairFail(500, 'Boom').text, 'Boom');
+  assert.equal(pairFail(500).text, "Couldn't connect.");
 });

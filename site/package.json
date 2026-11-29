@@ -1,0 +1,28 @@
+{
+  "name": "stash-site",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "stash.bernardyamoah.com: the landing page, /download, and the web app at /app",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && vite build --ssr src/server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "build:app": "node scripts/build-app.mjs",
+    "preview": "wrangler dev --port 8788",
+    "deploy": "npm run build && npm run build:app && wrangler deploy"
+  },
+  "dependencies": {
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "wrangler": "^4.169.1"
+  }
+}

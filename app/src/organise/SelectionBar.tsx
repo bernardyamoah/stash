@@ -56,7 +56,7 @@ export function SelectionBar() {
           StyleSheet.absoluteFill,
           styles.bar,
           {
-            backgroundColor: c.surface, paddingBottom: 6 + insets.bottom, opacity: selecting ? 1 : 0,
+            backgroundColor: c.surface, paddingBottom: 16 + insets.bottom, opacity: selecting ? 1 : 0,
             transitionProperty: 'opacity', transitionDuration: selecting ? 200 : 160, transitionTimingFunction: cssEase.out,
           },
         ]}
@@ -72,7 +72,7 @@ export function SelectionBar() {
         key={`new${opened}`}
         visible={sheet === 'new'}
         title="New board"
-        label="Name"
+        label="Board name"
         action="Create"
         onClose={close}
         onSubmit={(name) => { const id = createBoard(name); added([{ id, name, description: null, created: Date.now(), count: 0, covers: [] }]); }}
@@ -102,13 +102,14 @@ function Action({ icon: Icon, label, danger, onPress }: { icon: typeof Tag; labe
   const color = danger ? c.danger : c.textPrimary;
   return (
     <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} outerStyle={{ flex: 1 }} style={styles.action}>
-      <Icon size={22} color={color} strokeWidth={1.75} />
+      <Icon size={24} color={color} strokeWidth={1.75} />
       <Text numberOfLines={1} style={[ty.labelStrong, { color }]}>{label}</Text>
     </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', paddingTop: 10, paddingHorizontal: 8 },
-  action: { alignItems: 'center', gap: 6, paddingVertical: 4 },
+  // The nav's metrics (stash.pen A12 "Actions": 80dp, 12 top, 16 bottom, 24dp icons).
+  bar: { flexDirection: 'row', paddingTop: 12, paddingHorizontal: 8 },
+  action: { alignItems: 'center', gap: 4, paddingTop: 4 },
 });

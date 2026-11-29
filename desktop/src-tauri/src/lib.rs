@@ -1,12 +1,16 @@
 // Stash for macOS: the Expo web build (app/dist) in a Tauri window, plus what a web page can't do:
-// the menu-bar popover (D03), clipboard capture (D07/D16), a global hotkey, stash:// links,
-// and a folder for images saved on this Mac. The library itself lives in the web view (expo-sqlite).
+// the menu-bar popover (D03), clipboard capture (D07/D16), new screenshots, a global hotkey,
+// stash:// links, and a folder for images saved on this Mac. The library itself lives in the web
+// view (expo-sqlite).
 //
 // expo-sqlite on web needs SharedArrayBuffer. WebKit only gives a page that when it is cross-origin
 // isolated (COOP + COEP require-corp; it has no `credentialless`) and served over http(s): on
 // tauri://localhost it stays undefined. So release builds serve app/dist from a fixed localhost
 // port, and require-corp means remote images come through stash-media://localhost/r?u=… below.
-use std::path::PathBuf;
+// That port is a remote origin to Tauri, so every command here is granted to it by name in
+// capabilities/default.json (build.rs lists them); without that, Tauri rejects them.
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,7 +20,11 @@ use tauri::http::Response;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, PhysicalPosition, RunEvent, TitleBarStyle, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+#[cfg(target_os = "macos")]
+use tauri::{utils::config::WindowEffectsConfig, window::{Effect, EffectState}, LogicalPosition, RunEvent, TitleBarStyle};
+#[cfg(target_os = "macos")]
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -38,6 +46,13 @@ struct Shared {
     focused: AtomicBool,
     /// stash:// links that arrived before the page could listen.
     pending_links: Mutex<Vec<String>>,
+    /// The page has asked for pending_clips. Until then copies wait there: only the page knows
+    /// whether capture is on, and it can't listen before its library is open.
+    listening: AtomicBool,
+    pending_clips: Mutex<Vec<Clip>>,
+    /// Settings > Save new screenshots, and the folder being watched with when watching began.
+    shots: AtomicBool,
+    shots_dir: Mutex<Option<(PathBuf, SystemTime)>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -57,9 +72,126 @@ fn set_capture(state: tauri::State<Shared>, on: bool, links_only: bool) {
     state.links_only.store(links_only, Ordering::Relaxed);
 }
 
+#[derive(Serialize)]
+struct ShotFolder {
+    path: String,
+    /// Why the folder can't be read, for Settings.
+    error: Option<String>,
+}
+
+/// Turns screenshot saving on or off; returns the folder and, if it can't be read, why. Async so
+/// the macOS folder-access prompt the first read brings up doesn't hold the main thread.
+#[tauri::command]
+async fn set_screenshots(state: tauri::State<'_, Shared>, on: bool) -> Result<ShotFolder, String> {
+    let dir = screenshot_dir();
+    let path = match std::env::var_os("HOME").and_then(|h| dir.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => dir.display().to_string(),
+    };
+    let error = if on {
+        std::fs::read_dir(&dir).err().map(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied => format!("Stash can't open {path}. Allow it in System Settings > Privacy & Security > Files and Folders."),
+            std::io::ErrorKind::NotFound => format!("{path} doesn't exist."),
+            _ => format!("Stash can't open {path}: {e}"),
+        })
+    } else {
+        None
+    };
+    let mut cur = state.shots_dir.lock().unwrap();
+    // Already watching this folder: keep the start, so files from before it still don't count.
+    let watching = state.shots.load(Ordering::Relaxed) && cur.as_ref().is_some_and(|(d, _)| *d == dir);
+    if on && !watching {
+        *cur = Some((dir, SystemTime::now()));
+    }
+    state.shots.store(on, Ordering::Relaxed);
+    Ok(ShotFolder { path, error })
+}
+
+/// Where macOS saves screenshots (`defaults read com.apple.screencapture location`), else ~/Desktop.
+fn screenshot_dir() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let set = std::process::Command::new("defaults")
+        .args(["read", "com.apple.screencapture", "location"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty());
+    match set {
+        Some(s) if s == "~" || s.starts_with("~/") => home.join(s[1..].trim_start_matches('/')),
+        Some(s) => PathBuf::from(s),
+        None => home.join("Desktop"),
+    }
+}
+
+const SHOT_EXTS: [&str; 9] = ["png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "gif", "webp"];
+
+/// New image files in `dir`, oldest first: created at or after `since`, unchanged for a second,
+/// not hidden (screencapture writes a hidden file, then renames it), and not in `seen` (path + mtime).
+/// Matched on what the file is, not its name, so every locale's "Screenshot …" counts.
+fn fresh_shots(dir: &Path, since: SystemTime, now: SystemTime, seen: &HashSet<(PathBuf, SystemTime)>) -> Vec<(PathBuf, SystemTime)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<_> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+            if name.starts_with('.') || !SHOT_EXTS.contains(&ext.as_str()) {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            let mtime = meta.modified().ok()?;
+            let settled = now.duration_since(mtime).is_ok_and(|d| d >= Duration::from_secs(1));
+            let key = (e.path(), mtime);
+            (meta.is_file() && meta.created().unwrap_or(mtime) >= since && settled && !seen.contains(&key)).then_some(key)
+        })
+        .collect();
+    out.sort_by_key(|(_, t)| *t);
+    out
+}
+
+/// While screenshot saving is on, checks the folder every second. Each new image is copied into
+/// the media folder and its stash-media:// URL sent to the page, which saves it as an Image.
+fn watch_screenshots(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut seen = HashSet::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let state = app.state::<Shared>();
+            if !state.shots.load(Ordering::Relaxed) {
+                continue;
+            }
+            let Some((dir, since)) = state.shots_dir.lock().unwrap().clone() else { continue };
+            for (path, mtime) in fresh_shots(&dir, since, SystemTime::now(), &seen) {
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_string();
+                if let Ok(image) = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| write_media(&app, &bytes, &ext)) {
+                    let _ = app.emit_to("main", "screenshot", image);
+                }
+                seen.insert((path, mtime));
+            }
+        }
+    });
+}
+
 #[tauri::command]
 fn pending_links(state: tauri::State<Shared>) -> Vec<String> {
     std::mem::take(&mut *state.pending_links.lock().unwrap())
+}
+
+/// The page is listening for `clip` events: send it the copies made while it loaded, if capture is
+/// on. Later copies go to it straight away.
+#[tauri::command]
+fn pending_clips(app: AppHandle, state: tauri::State<Shared>, on: bool, links_only: bool) {
+    let mut pending = state.pending_clips.lock().unwrap();
+    state.listening.store(true, Ordering::Relaxed);
+    for clip in pending.drain(..) {
+        if on && (!links_only || clip.text.as_deref().map_or(true, is_link)) {
+            let _ = app.emit_to("main", "clip", clip);
+        } else if let Some(name) = clip.image.as_deref().and_then(|u| u.strip_prefix("stash-media://localhost/")) {
+            // Not kept, so the image read for it goes too.
+            let _ = media_dir(&app).map(|dir| std::fs::remove_file(dir.join(name)));
+        }
+    }
 }
 
 #[tauri::command]
@@ -107,6 +239,8 @@ fn mime(name: &str) -> &'static str {
         "gif" => "image/gif",
         "webp" => "image/webp",
         "avif" => "image/avif",
+        "heic" | "heif" => "image/heic",
+        "tif" | "tiff" => "image/tiff",
         "svg" => "image/svg+xml",
         "mp4" => "video/mp4",
         "mov" => "video/quicktime",
@@ -217,14 +351,26 @@ fn watch_clipboard(app: AppHandle) {
             }
             last = count;
             let state = app.state::<Shared>();
-            if !state.capture.load(Ordering::Relaxed) || state.focused.load(Ordering::Relaxed) || pasteboard::concealed() {
+            // Before the page listens, every copy waits for it (pending_clips), which applies capture's settings.
+            let listening = state.listening.load(Ordering::Relaxed);
+            if (listening && !state.capture.load(Ordering::Relaxed)) || state.focused.load(Ordering::Relaxed) || pasteboard::concealed() {
                 continue;
             }
-            if let Some(clip) = read_clip(&app, state.links_only.load(Ordering::Relaxed)) {
-                let _ = app.emit_to("main", "clip", clip);
+            if let Some(clip) = read_clip(&app, listening && state.links_only.load(Ordering::Relaxed)) {
+                let mut pending = state.pending_clips.lock().unwrap();
+                if state.listening.load(Ordering::Relaxed) {
+                    drop(pending);
+                    let _ = app.emit_to("main", "clip", clip);
+                } else if pending.len() < 50 {
+                    pending.push(clip); // bounded, for a page that never loads
+                }
             }
         }
     });
+}
+
+fn is_link(text: &str) -> bool {
+    text.starts_with("http") && !text.contains(char::is_whitespace)
 }
 
 #[cfg(target_os = "macos")]
@@ -234,8 +380,7 @@ fn read_clip(app: &AppHandle, links_only: bool) -> Option<Clip> {
         if text.is_empty() {
             return None;
         }
-        let is_link = text.starts_with("http") && !text.contains(char::is_whitespace);
-        if links_only && !is_link {
+        if links_only && !is_link(&text) {
             return None;
         }
         return Some(Clip { text: Some(text), url: pasteboard::source_url(), image: None, w: None, h: None });
@@ -287,7 +432,7 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move { responder.respond(media_response(&app, req).await) });
         })
-        .invoke_handler(tauri::generate_handler![set_capture, pending_links, show_main, hide_tray, save_media])
+        .invoke_handler(tauri::generate_handler![set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media])
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -301,10 +446,21 @@ pub fn run() {
                 .title("Stash")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
-                .center()
+                .center();
+            // macOS window chrome only; Windows keeps its standard title bar and an opaque window.
+            #[cfg(target_os = "macos")]
+            let main = main
                 .title_bar_style(TitleBarStyle::Overlay)
                 .hidden_title(true)
-                .traffic_light_position(LogicalPosition::new(18.0, 24.0))
+                // In the sidebar's top band (Sidebar C), level with its hide-sidebar button.
+                .traffic_light_position(LogicalPosition::new(21.0, 42.0))
+                // The sidebar sits on the real macOS sidebar material; the page leaves that area clear.
+                .transparent(true)
+                .effects(WindowEffectsConfig { effects: vec![Effect::Sidebar], state: Some(EffectState::FollowsWindowActiveState), radius: None, color: None, interactive: false });
+            let main = main
+                // Clips and screenshots arrive while the window is closed to the menu bar; WebKit's
+                // default suspends an inactive web view's tasks, and the library lives in this page.
+                .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 // Files dragged in from Finder reach the page as ordinary drop events (D05).
                 .disable_drag_drop_handler()
                 .build()?;
@@ -384,6 +540,7 @@ pub fn run() {
                 handle.state::<Shared>().pending_links.lock().unwrap().extend(urls.iter().map(|u| u.to_string()));
             }
 
+            watch_screenshots(handle.clone());
             #[cfg(target_os = "macos")]
             watch_clipboard(handle);
             Ok(())
@@ -391,17 +548,52 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Stash");
 
-    app.run(|app, event| {
+    app.run(|_app, _event| {
         // Clicking the Dock icon brings the hidden window back.
-        if let RunEvent::Reopen { .. } = event {
-            show_main_window(app);
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = _event {
+            show_main_window(_app);
         }
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{fresh_shots, percent_decode};
+    use std::collections::HashSet;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn finds_each_new_screenshot_once() {
+        let dir = std::env::temp_dir().join(format!("stash-shots-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = |name: &str| {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            let mut enc = png::Encoder::new(file, 1, 1);
+            enc.set_color(png::ColorType::Rgba);
+            enc.write_header().unwrap().write_image_data(&[43, 63, 255, 255]).unwrap();
+        };
+        png("Earlier.png");
+        std::thread::sleep(Duration::from_millis(50));
+        let since = SystemTime::now();
+        png("Screenshot 2026-11-29 at 10.41.12.png");
+        png("Bildschirmfoto 2026-11-29 um 10.41.13.png");
+        png(".Screenshot 2026-11-29 at 10.41.14.png"); // screencapture's temp file
+        std::fs::write(dir.join("notes.txt"), "not an image").unwrap();
+
+        let later = SystemTime::now() + Duration::from_secs(2);
+        let found = fresh_shots(&dir, since, later, &HashSet::new());
+        let names: Vec<_> = found.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.contains(&"Screenshot 2026-11-29 at 10.41.12.png".into()));
+        assert!(names.contains(&"Bildschirmfoto 2026-11-29 um 10.41.13.png".into()));
+        // Still being written (changed under a second ago): wait.
+        assert!(fresh_shots(&dir, since, SystemTime::now(), &HashSet::new()).is_empty());
+        // Sent once: never again.
+        let seen: HashSet<_> = found.into_iter().collect();
+        assert!(fresh_shots(&dir, since, later, &seen).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn decodes_proxy_urls() {

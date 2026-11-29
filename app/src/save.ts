@@ -3,6 +3,7 @@
 import type { SharePayload } from '../modules/stash-share';
 import { classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Item, findByUrl, getItem, insertItem, newId, updateItem } from './db';
+import { pref } from './settings/prefs';
 import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
 import { OfflineError, imageSize, unfurl } from './unfurl';
@@ -28,6 +29,8 @@ function base(partial: Partial<Item>): Item {
 export async function saveShare(p: SharePayload): Promise<SaveResult> {
   const text = p.text?.trim() || null;
   const appSource = sourceFromReferrer(p.referrer);
+  // Settings > "Sort new saves" off: the type comes from the MIME type or URL alone, and no tags are guessed.
+  const sort = pref('sortSaves');
 
   if (p.media) {
     const m = p.media;
@@ -39,7 +42,7 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
       duration: m.duration ?? null,
       w: m.width ?? null, h: m.height ?? null,
       title: text ?? m.title ?? null, author: m.artist ?? null,
-      source: appSource, tags: tagsFor(text, p.subject, m.title),
+      source: appSource, tags: sort ? tagsFor(text, p.subject, m.title) : [],
     });
     insertItem(item);
     return { kind: 'saved', item };
@@ -50,7 +53,7 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
   const raw = quiet && /\s/.test(text ?? '') ? null : text?.match(URL_RE)?.[0].replace(/[),.]+$/, '');
   const url = raw ? cleanUrl(raw) : null;
   if (!url) {
-    const item = base({ type: classify({ text }), text, source: appSource, tags: tagsFor(text) });
+    const item = base({ type: sort ? classify({ text }) : 'quote', text, source: appSource, tags: sort ? tagsFor(text) : [] });
     insertItem(item);
     return { kind: 'saved', item };
   }
@@ -75,12 +78,13 @@ export async function fill(item: Item): Promise<SaveResult> {
   if (!item.url) return { kind: 'saved', item };
   try {
     const u = await unfurl(item.url);
+    const sort = pref('sortSaves');
     // Keep the preview in app storage: CDN links (TikTok covers) are signed and expire.
     const media = u.image ? await keep(item.id, u.image) : null;
     const size = media && !(u.w && u.h) ? await imageSize(media) : null;
     const patch: Partial<Item> = {
       // brief A2: an X post is a Post, or a Video when it's a clip.
-      type: u.video ? 'video' : classify({ url: item.url, ogType: u.ogType }),
+      type: !sort ? classify({ url: item.url }) : u.video ? 'video' : classify({ url: item.url, ogType: u.ogType }),
       status: 'ready',
       title: u.title ?? item.title,
       text: u.text ?? null,
@@ -94,7 +98,7 @@ export async function fill(item: Item): Promise<SaveResult> {
       icon: u.icon ?? null,
       readMin: u.readMin ?? null,
       // Keep tags added on the sheet while the page was still loading.
-      tags: [...new Set([...tagsFor(u.title, u.text, item.url), ...(getItem(item.id)?.tags ?? [])])],
+      tags: [...new Set([...(sort ? tagsFor(u.title, u.text, item.url) : []), ...(getItem(item.id)?.tags ?? [])])],
     };
     updateItem(item.id, patch);
     return { kind: 'saved', item: { ...item, ...patch } };

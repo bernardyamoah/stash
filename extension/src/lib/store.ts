@@ -3,7 +3,7 @@
 import type { Device, Settings } from './types.ts';
 
 export const DEFAULT_SETTINGS: Settings = {
-  baseUrl: 'http://localhost:8787',
+  baseUrl: 'https://stash.bernardyamoah.com/api', // the built-in library; self-hosters change it in Options
   toolbar: 'popup',
   menus: { image: true, selection: true, link: true, page: true },
   neverSave: [],

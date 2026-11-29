@@ -44,21 +44,67 @@ function estimate(i: Item, w: number) {
   }
 }
 
+// Removals and restores (motion-spec 3.6). A removed card leaves the layout at once while a copy of
+// it fades out in place over 150ms; the cards around it close the gap on spring-layout (350ms, no
+// bounce), moved by transform only (FLIP). Call beforeLayoutChange() just before the library changes.
+const SPRING = 'linear(0, 0.075, 0.228, 0.391, 0.537, 0.657, 0.751, 0.822, 0.874, 0.912, 0.939, 0.958, 0.971, 0.98, 0.987, 0.991, 0.994, 0.996, 0.997, 0.998, 1)';
+let before: { at: number; rects: Map<string, DOMRect> } | null = null;
+
+export function beforeLayoutChange(gone: string[] = []) {
+  const rects = new Map<string, DOMRect>();
+  document.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    rects.set(el.dataset.card!, r);
+    const scroll = el.closest<HTMLElement>('.scroll');
+    if (!gone.includes(el.dataset.card!) || !scroll) return;
+    const s = scroll.getBoundingClientRect();
+    const ghost = el.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('data-card');
+    Object.assign(ghost.style, { position: 'absolute', left: `${r.left - s.left}px`, top: `${r.top - s.top + scroll.scrollTop}px`, width: `${r.width}px`, pointerEvents: 'none' });
+    scroll.append(ghost);
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out' }).onfinish = () => ghost.remove();
+  });
+  // Reduced motion: the fade stays, nothing moves.
+  before = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { at: performance.now(), rects };
+}
+
+/** After the change renders, each card that moved starts from where it was. */
+function useFlip(deps: unknown[]) {
+  useLayoutEffect(() => {
+    const b = before;
+    if (!b || performance.now() - b.at > 500) return;
+    before = null;
+    document.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
+      const was = b.rects.get(el.dataset.card!);
+      if (!was) return;
+      const now = el.getBoundingClientRect();
+      const dx = was.left - now.left;
+      const dy = was.top - now.top;
+      if (Math.abs(dx) + Math.abs(dy) >= 1) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 350, easing: SPRING });
+    });
+  }, deps);
+}
+
 /** When a drag just ended, the click that ends it must not open the card. */
 export const drag = { endedAt: 0 };
 
-type Props = { items: Item[]; openId: string | null; selected: Set<string>; entering: Map<string, number>; handlers: CardHandlers };
+type Props = { items: Item[]; openId: string | null; selected: Set<string>; entering: Map<string, number>; handlers: CardHandlers; frozen?: boolean };
 
-export function Masonry({ items, openId, selected, entering, handlers }: Props) {
+/** `frozen` (the sidebar sliding) keeps the columns as they are; they re-flow once when it settles,
+ *  so no card re-renders while the panel moves. */
+export function Masonry({ items, openId, selected, entering, handlers, frozen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const hold = useRef(frozen);
+  hold.current = frozen;
   useLayoutEffect(() => {
     const el = ref.current!;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => { if (!hold.current) setWidth(el.clientWidth); });
     ro.observe(el);
     setWidth(el.clientWidth);
     return () => ro.disconnect();
   }, []);
+  useLayoutEffect(() => { if (!frozen && ref.current) setWidth(ref.current.clientWidth); }, [frozen]);
   const inner = Math.max(0, width - MARGIN * 2);
   const n = Math.max(1, Math.floor((inner + GUTTER) / (MIN + GUTTER)));
   const colW = Math.floor((inner - GUTTER * (n - 1)) / n);
@@ -73,6 +119,7 @@ export function Masonry({ items, openId, selected, entering, handlers }: Props) 
     }
     return out;
   }, [items, n, colW]);
+  useFlip([cols]);
   return (
     <div ref={ref}>
       {width ? (
@@ -98,6 +145,7 @@ const GridCard = memo(function GridCard({ item, width, open, selected, enter, ha
   return (
     <div
       ref={setNodeRef}
+      data-card={item.id}
       className={enter === undefined ? 'dcard' : 'dcard enter'}
       style={enter ? { animationDelay: `${enter}ms` } : undefined}
       data-ready={item.status === 'ready'}
@@ -129,6 +177,7 @@ export function Lifted({ item, width }: { item: Item; width: number }) {
 }
 
 export function ListView({ items, openId, selected, handlers }: Omit<Props, 'entering'>) {
+  useFlip([items]);
   return (
     <div className="list" role="list">
       {items.map((item) => <ListRow key={item.id} item={item} open={item.id === openId} selected={selected.has(item.id)} handlers={handlers} />)}
@@ -145,6 +194,7 @@ const ListRow = memo(function ListRow({ item, open, selected, handlers }: { item
   return (
     <div
       ref={setNodeRef}
+      data-card={item.id}
       role="listitem"
       tabIndex={0}
       className="lrow press"

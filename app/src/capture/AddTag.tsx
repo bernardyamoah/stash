@@ -1,9 +1,8 @@
-// The "+" chip after the tags on the quick-save sheet (A01). Tapping it opens an inline field;
+// The "+ Tag" chip after the tags on the quick-save sheet (A01). Tapping it opens an inline field;
 // Enter adds the tag and keeps the field open for another, leaving the field adds what's typed.
-import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Press } from '../ui/Press';
+import { AddTagChip } from '../ui/m3/AddTagChip';
 import { radius, type as ty, useColors } from '../theme';
 import { slug } from './text';
 
@@ -12,13 +11,7 @@ export function AddTag({ onAdd }: { onAdd: (tag: string) => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
 
-  if (!open) {
-    return (
-      <Press onPress={() => setOpen(true)} hitSlop={9} accessibilityLabel="Add tag" style={[styles.chip, { borderColor: c.border }]}>
-        <Plus size={14} color={c.textSecondary} strokeWidth={1.75} />
-      </Press>
-    );
-  }
+  if (!open) return <AddTagChip onPress={() => setOpen(true)} />;
   const commit = () => {
     const tag = slug(text);
     if (tag) onAdd(tag);
@@ -49,7 +42,6 @@ export function AddTag({ onAdd }: { onAdd: (tag: string) => void }) {
 }
 
 const styles = StyleSheet.create({
-  chip: { width: 30, height: 30, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   field: { height: 30, minWidth: 96, paddingLeft: 12, paddingRight: 10, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center' },
   text: { fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 16 },
   input: { minWidth: 60, padding: 0 },

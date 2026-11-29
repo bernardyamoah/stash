@@ -322,7 +322,8 @@ function Failed({ item, c, onRetry }: { item: Item; c: Colors; onRetry: (item: I
         <Text numberOfLines={2} style={[ty.label, { color: c.textSecondary, flex: 1 }]}>{item.url?.replace(/^https?:\/\/(www\.)?/, '')}</Text>
       </View>
       <Text style={{ fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 18, color: c.textPrimary }}>Couldn't load preview</Text>
-      <Press onPress={() => onRetry(item)} hitSlop={16} outerStyle={{ alignSelf: 'flex-start' }} style={styles.status}>
+      {/* A 40dp button with a 48dp hit area (MOBILE-PASS G5). */}
+      <Press onPress={() => onRetry(item)} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button" outerStyle={{ alignSelf: 'flex-start' }} style={[styles.status, styles.retry, { backgroundColor: c.surface }]}>
         <RotateCcw size={14} color={c.accentInk} strokeWidth={1.75} />
         <Text style={{ fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 16, color: c.accentInk }}>Retry</Text>
       </Press>
@@ -357,6 +358,7 @@ const styles = StyleSheet.create({
   avatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   favicon: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  retry: { height: 40, paddingHorizontal: 12, borderRadius: radius.button },
   skel: { height: 10, borderRadius: 4 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

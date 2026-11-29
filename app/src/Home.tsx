@@ -1,12 +1,14 @@
-// A02 Home: wordmark and count, type filter chips, 2-column masonry, FAB (A11 Add).
-// Long-press a card for multi-select (A12, motion-spec 2.4); the action bar sits in the nav.
+// A02 Home: large "Stash" bar that collapses to 64dp on scroll, type filter chips pinned under it,
+// 2-column masonry, FAB (A11 Add). Long-press a card for multi-select (A12, motion-spec 2.4): the
+// bar crossfades to the selection bar and the action bar sits in the nav.
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect } from 'expo-router';
-import { X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useFocusEffect, useIsFocused } from 'expo-router';
+import { ListChecks, X } from 'lucide-react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
+} from 'react-native-reanimated';
 import StashShare from '../modules/stash-share';
 import { FILTERS } from './classify';
 import { type Item, allItems, subscribe } from './db';
@@ -16,20 +18,31 @@ import { Fab } from './organise/Fab';
 import { SelectedCount, Selectable, selection, useSelecting } from './organise/selection';
 import { Grid, MARGIN, openItem } from './ui/Grid';
 import { FirstRise, IlloHome } from './ui/Illo';
-import { ClipboardRow, closeGap } from './capture/ClipboardRow';
+import { ClipboardRow } from './capture/ClipboardRow';
 import { Press } from './ui/Press';
-import { IconButton } from './ui/TopBar';
-import { cssEase, ease, radius, t, type as ty, useColors } from './theme';
+import { sheetStore } from './ui/Sheet';
+import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
+import { IconButton } from './ui/m3/IconButton';
+import { cssEase, ease, radius, spring, t, type as ty, useColors } from './theme';
 
 function useItems() {
+  const focused = useIsFocused();
   const [items, setItems] = useState<Item[]>(allItems);
+  const live = useRef(focused);
+  live.current = focused;
+  const stale = useRef(false);
   useEffect(() => {
-    const reload = () => setItems(allItems());
+    // A change made elsewhere (a delete in item detail) lands once Home is back in view, so the
+    // grid animates it where it can be seen.
+    const reload = () => (live.current ? setItems(allItems()) : (stale.current = true));
     const off = subscribe(reload);
     const app = AppState.addEventListener('change', (s) => s === 'active' && reload());
     purgeExpired();
     return () => { off(); app.remove(); };
   }, []);
+  useEffect(() => {
+    if (focused && stale.current) { stale.current = false; setItems(allItems()); }
+  }, [focused]);
   return items;
 }
 
@@ -42,14 +55,29 @@ const onLongPress = (item: Item) => {
   selection.start(item.id);
 };
 const wrap = (item: Item, card: ReactElement) => <Selectable item={item}>{card}</Selectable>;
+const CHIPS = 48; // the filter row pinned under the bar
 
 export function Home() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const items = useItems();
   const selecting = useSelecting();
   const [filter, setFilter] = useState(0);
   const [adding, setAdding] = useState(false);
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large', items.length ? CHIPS : 0);
+
+  // The clipboard row comes and goes above the cards: hold them where they were, then close
+  // (or open) the gap on spring-layout (motion-spec 2.7). Transform only.
+  const [clipH, setClipH] = useState(0);
+  const lastClip = useRef(0);
+  const shift = useSharedValue(0);
+  useLayoutEffect(() => {
+    const d = clipH - lastClip.current;
+    lastClip.current = clipH;
+    if (d) shift.set(withSequence(withTiming(-d, { duration: 0 }), withSpring(0, spring.layout)));
+  }, [clipH]);
+  const gap = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
+  const ride = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.max(bar.scrollY.get(), 0) }] }));
 
   const shown = useMemo(() => {
     const types = FILTERS[filter].types;
@@ -61,46 +89,36 @@ export function Home() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => (selection.end(), true));
     return () => sub.remove();
   }, [selecting]);
-  useFocusEffect(useCallback(() => () => selection.end(), []));
+  // Leaving Home ends selecting, but an in-app sheet (the board picker, a route of its own) doesn't.
+  useFocusEffect(useCallback(() => () => { if (!sheetStore.get()) selection.end(); }, []));
 
-  // Top bar crossfades "Stash" to "1 selected" over 180ms ease-out; everything leaves in 160ms (2.4).
-  const swap = (visible: boolean) => ({
-    opacity: visible ? 1 : 0,
-    transitionProperty: 'opacity' as const, transitionDuration: selecting ? 180 : 160, transitionTimingFunction: cssEase.out,
-  });
+  const pick = (i: number) => {
+    bar.scrollY.set(0); // the fresh grid starts at the top, so the bar reopens with it (2.5)
+    setFilter(i);
+  };
+
+  // Chips sit out selection: dimmed and inert, on the bar's crossfade timing (2.4).
+  const chips = (
+    <Animated.View
+      pointerEvents={selecting ? 'none' : 'auto'}
+      style={{ opacity: selecting ? 0.38 : 1, transitionProperty: 'opacity', transitionDuration: selecting ? 180 : 160, transitionTimingFunction: cssEase.out }}
+    >
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        {FILTERS.map((f, i) => (
+          <Chip key={f.label} label={f.label} selected={i === filter} onPress={() => pick(i)} />
+        ))}
+      </ScrollView>
+    </Animated.View>
+  );
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />
-      <View style={styles.topBar}>
-        <Animated.View pointerEvents={selecting ? 'none' : 'auto'} style={[styles.row, styles.plain, swap(!selecting)]}>
-          <Text style={[ty.wordmark, { color: c.textPrimary }]}>Stash</Text>
-          {items.length ? <Text style={[ty.label, { color: c.textSecondary, fontVariant: ['tabular-nums'] }]}>{items.length.toLocaleString()} saved</Text> : null}
-        </Animated.View>
-        <Animated.View
-          pointerEvents={selecting ? 'auto' : 'none'}
-          importantForAccessibility={selecting ? 'auto' : 'no-hide-descendants'}
-          style={[StyleSheet.absoluteFill, styles.row, styles.select, swap(selecting)]}
-        >
-          <IconButton onPress={selection.end} label="Close"><X size={22} color={c.textPrimary} strokeWidth={1.75} /></IconButton>
-          <View style={{ flex: 1 }}><SelectedCount /></View>
-          <Press onPress={() => selection.set(shown.filter((i) => i.status === 'ready').map((i) => i.id))} hitSlop={12}>
-            <Text style={{ fontFamily: ty.cardTitle.fontFamily, fontSize: 14, lineHeight: 17, color: c.textPrimary }}>Select all</Text>
-          </Press>
-        </Animated.View>
-      </View>
-
       {items.length === 0 ? (
-        <Empty />
+        <Empty top={top} />
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.filters}>
-            {FILTERS.map((f, i) => (
-              <Chip key={f.label} label={f.label} selected={i === filter} onPress={() => setFilter(i)} />
-            ))}
-          </ScrollView>
-          <ClipboardRow />
-          <Animated.View layout={closeGap} style={{ flex: 1 }}>
+          <Animated.View style={[StyleSheet.absoluteFill, gap]}>
             {/* Filter change: old grid fades out 120ms while the new one fades in 180ms from 60ms.
                 A fresh grid starts at the top; nothing reflows or staggers (motion-spec 2.5). */}
             <LayoutAnimationConfig skipEntering>
@@ -112,7 +130,10 @@ export function Home() {
               >
                 <Grid
                   items={shown}
+                  top={top + clipH}
                   bottom={88}
+                  animate
+                  onScroll={bar.onScroll}
                   onPress={onPress}
                   onLongPress={onLongPress}
                   wrap={wrap}
@@ -121,10 +142,28 @@ export function Home() {
               </Animated.View>
             </LayoutAnimationConfig>
           </Animated.View>
+          {/* Outside the keyed grid, so a filter change doesn't remount it and re-read the clipboard.
+              It rides the scroll like the first row of the feed; the grid pads for it. */}
+          <Animated.View pointerEvents="box-none" onLayout={(e) => setClipH(Math.round(e.nativeEvent.layout.height))} style={[styles.clip, { top }, ride]}>
+            <ClipboardRow />
+          </Animated.View>
         </>
       )}
+      <AppBar
+        variant="large"
+        title="Stash"
+        wordmark
+        scrollY={bar.scrollY}
+        below={items.length ? chips : undefined}
+        context={{
+          visible: selecting,
+          leading: <IconButton icon={X} label="Close" onPress={selection.end} />,
+          title: (big) => <SelectedCount big={big} />,
+          actions: <IconButton icon={ListChecks} label="Select all" onPress={() => selection.set(shown.filter((i) => i.status === 'ready').map((i) => i.id))} />,
+        }}
+      />
 
-      {items.length ? <Fab onPress={() => setAdding(true)} bottom={31} hidden={selecting} lift /> : null}
+      {items.length ? <Fab onPress={() => setAdding(true)} hidden={selecting} lift /> : null}
       <AddSheet visible={adding} onClose={() => setAdding(false)} />
     </View>
   );
@@ -160,10 +199,10 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
-function Empty() {
+function Empty({ top }: { top: number }) {
   const c = useColors();
   return (
-    <View style={styles.empty}>
+    <View style={[styles.empty, { paddingTop: top }]}>
       <ClipboardRow />
       <FirstRise id="home"><IlloHome /></FirstRise>
       <Text style={{ fontFamily: ty.body.fontFamily, fontSize: 17, lineHeight: 24, letterSpacing: -0.17, color: c.textPrimary, textAlign: 'center', maxWidth: 300 }}>
@@ -175,10 +214,7 @@ function Empty() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  topBar: { height: 56 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  plain: { flex: 1, paddingHorizontal: 16, justifyContent: 'space-between' },
-  select: { paddingLeft: 4, paddingRight: 16, gap: 4 },
+  clip: { position: 'absolute', left: 0, right: 0 },
   filters: { paddingVertical: 8, paddingHorizontal: MARGIN, gap: 8 },
   chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, paddingHorizontal: 24 },

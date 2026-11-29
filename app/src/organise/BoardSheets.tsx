@@ -1,7 +1,6 @@
 // Sheets for organising: one text field (A07b New board, rename, description, tag) and the
 // board picker (A12b). Both sit on the shared Sheet, so motion is motion-spec 2.1's.
-import { Image } from 'expo-image';
-import { Check, Plus, Search } from 'lucide-react-native';
+import { Check, Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -10,6 +9,8 @@ import { type Board, allBoards } from '../db';
 import { radius, t, type as ty, useColors } from '../theme';
 import { Press } from '../ui/Press';
 import { Sheet } from '../ui/Sheet';
+import { ListRow, ListThumb } from '../ui/m3/List';
+import { PillSearchBar } from '../ui/m3/PillSearchBar';
 import { plural } from './data';
 
 /** Sunken 52dp input with the 1.5px cobalt focus ring and caret (DESIGN.md Inputs). */
@@ -35,7 +36,7 @@ export function Field(props: TextInputProps) {
   );
 }
 
-/** Ink primary button; 40% when disabled. */
+/** Ink primary button; 40% when disabled. `full`: the 52dp full-width button at a sheet's foot. */
 export function Button({ label, onPress, disabled, full }: { label: string; onPress: () => void; disabled?: boolean; full?: boolean }) {
   const c = useColors();
   return (
@@ -45,41 +46,46 @@ export function Button({ label, onPress, disabled, full }: { label: string; onPr
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       outerStyle={full ? null : { alignSelf: 'flex-end' }}
-      style={[styles.button, { backgroundColor: c.ink, opacity: disabled ? 0.4 : 1, height: full ? 48 : 44 }]}
+      style={[styles.button, { backgroundColor: c.ink, opacity: disabled ? 0.4 : 1, height: full ? 52 : 44 }]}
     >
-      <Text numberOfLines={1} style={[styles.buttonLabel, { color: c.onInk }]}>{label}</Text>
+      <Text numberOfLines={1} style={[ty.button, { color: c.onInk }]}>{label}</Text>
     </Press>
   );
 }
 
 type FieldSheetProps = {
-  visible: boolean; title: string; label: string; action: string; initial?: string;
+  visible: boolean; title: string;
+  /** The field's placeholder and accessibility label ("Board name"). */
+  label: string;
+  /** The button and the keyboard's return key ("Create"). */
+  action: string;
+  initial?: string;
   multiline?: boolean; optional?: boolean; onClose: () => void; onSubmit: (value: string) => void;
 };
 
+/** A07b: title, a 56dp field, and the full-width ink button; the return key is named for the action. */
 export function FieldSheet({ visible, title, label, action, initial = '', multiline, optional, onClose, onSubmit }: FieldSheetProps) {
-  const c = useColors();
   const [value, setValue] = useState(initial);
   useEffect(() => { if (visible) setValue(initial); }, [visible]);
   const ok = optional || value.trim().length > 0;
   const submit = () => ok && onSubmit(value.trim());
   return (
     <Sheet visible={visible} onClose={onClose} title={title}>
-      <View style={{ gap: 6 }}>
-        <Text style={[ty.labelStrong, { color: c.textSecondary }]}>{label}</Text>
-        <Field
-          value={value}
-          onChangeText={setValue}
-          autoFocus
-          multiline={multiline}
-          maxLength={multiline ? 280 : 60}
-          returnKeyType="done"
-          submitBehavior={multiline ? 'newline' : 'submit'}
-          onSubmitEditing={submit}
-          accessibilityLabel={label}
-        />
-      </View>
-      <Button label={action} onPress={submit} disabled={!ok} />
+      <Field
+        value={value}
+        onChangeText={setValue}
+        autoFocus
+        multiline={multiline}
+        maxLength={multiline ? 280 : 60}
+        placeholder={label}
+        returnKeyType="done"
+        returnKeyLabel={multiline ? undefined : action}
+        submitBehavior={multiline ? 'newline' : 'submit'}
+        onSubmitEditing={submit}
+        accessibilityLabel={label}
+        style={multiline ? null : styles.tall}
+      />
+      <Button full label={action} onPress={submit} disabled={!ok} />
     </Sheet>
   );
 }
@@ -88,7 +94,6 @@ type PickerProps = { visible: boolean; count: number; onClose: () => void; onNew
 
 /** A12b: tick one or more boards, then "Add to Paywalls". Key it per opening for fresh state. */
 export function BoardPicker({ visible, count, onClose, onNew, onDone }: PickerProps) {
-  const c = useColors();
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [boards] = useState(allBoards);
@@ -101,52 +106,23 @@ export function BoardPicker({ visible, count, onClose, onNew, onDone }: PickerPr
 
   return (
     <Sheet visible={visible} onClose={onClose} title={`Add ${plural(count, 'item')} to a board`}>
-      {boards.length ? (
-        <View style={[styles.search, { backgroundColor: c.sunken }]}>
-          <Search size={16} color={c.textTertiary} strokeWidth={1.75} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Find a board"
-            placeholderTextColor={c.textTertiary}
-            cursorColor={c.accent}
-            style={[ty.body, styles.searchInput, { color: c.textPrimary }]}
-          />
-        </View>
-      ) : null}
-      <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
-        <Press onPress={onNew} style={styles.row}>
-          <View style={[styles.thumb, styles.center, { borderWidth: 1, borderColor: c.border }]}>
-            <Plus size={20} color={c.textSecondary} strokeWidth={1.75} />
-          </View>
-          <Text style={[ty.body, { color: c.textPrimary, flex: 1 }]}>New board</Text>
-        </Press>
+      {boards.length ? <PillSearchBar value={query} onChangeText={setQuery} placeholder="Find a board" returnKeyType="done" /> : null}
+      {/* Five 72dp rows show; the rest scroll, so the search and the button stay put. */}
+      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        <ListRow leading={<ListThumb icon={Plus} />} title="New board" height={72} onPress={onNew} />
         {shown.map((b) => {
           const on = picked.includes(b.id);
           return (
-            <Press key={b.id} onPress={() => toggle(b.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={styles.row}>
-              <View style={[styles.thumb, { backgroundColor: c.sunken }]}>
-                {b.covers[0] ? <Image source={{ uri: b.covers[0] }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 10, borderWidth: 1, borderColor: c.mediaOutline }]} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text numberOfLines={1} style={[ty.body, { color: c.textPrimary }, on && { fontFamily: ty.cardTitle.fontFamily }]}>{b.name}</Text>
-                <Text style={[ty.label, { color: c.textSecondary }]}>{plural(b.count, 'item')}</Text>
-              </View>
-              <Animated.View
-                style={[
-                  styles.check,
-                  {
-                    backgroundColor: on ? c.accent : 'transparent', borderColor: on ? c.accent : c.border,
-                    transitionProperty: ['backgroundColor', 'borderColor'], transitionDuration: t.micro, transitionTimingFunction: 'ease',
-                  },
-                ]}
-              >
-                <Animated.View style={{ opacity: on ? 1 : 0, transitionProperty: 'opacity', transitionDuration: t.micro, transitionTimingFunction: 'ease' }}>
-                  <Check size={16} color="#FFFFFF" strokeWidth={1.75} />
-                </Animated.View>
-              </Animated.View>
-            </Press>
+            <ListRow
+              key={b.id}
+              leading={<ListThumb uri={b.covers[0]} />}
+              title={b.name}
+              supporting={plural(b.count, 'item')}
+              height={72}
+              checked={on}
+              onPress={() => toggle(b.id)}
+              trailing={<Checkbox on={on} />}
+            />
           );
         })}
       </ScrollView>
@@ -155,15 +131,31 @@ export function BoardPicker({ visible, count, onClose, onNew, onDone }: PickerPr
   );
 }
 
+/** M3 checkbox (18dp, 2dp outline, 2px radius) centred in a 48dp target at the row's right edge. */
+function Checkbox({ on }: { on: boolean }) {
+  const c = useColors();
+  const fade = { transitionDuration: t.micro, transitionTimingFunction: 'ease' as const };
+  return (
+    <View style={styles.target}>
+      <Animated.View
+        style={[styles.check, { backgroundColor: on ? c.accent : 'transparent', borderColor: on ? c.accent : c.textSecondary, transitionProperty: ['backgroundColor', 'borderColor'], ...fade }]}
+      >
+        <Animated.View style={{ opacity: on ? 1 : 0, transitionProperty: 'opacity', ...fade }}>
+          <Check size={14} color="#FFFFFF" strokeWidth={1.75} />
+        </Animated.View>
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   field: { ...ty.body, fontSize: 16, minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 16 },
+  tall: { minHeight: 56 },
   multiline: { minHeight: 104, paddingTop: 14, paddingBottom: 14, textAlignVertical: 'top' },
   button: { borderRadius: radius.button, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  buttonLabel: { fontFamily: ty.cardTitle.fontFamily, fontSize: 15, lineHeight: 20 },
-  search: { height: 44, borderRadius: radius.input, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
-  searchInput: { flex: 1, paddingVertical: 0 },
-  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  thumb: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden' },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  check: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  // The sheet pads 16dp; rows run full bleed.
+  list: { maxHeight: 72 * 5, marginHorizontal: -16 },
+  // Pulled 12dp into the row's 16dp padding: the 48dp target ends 4dp from the edge.
+  target: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
+  check: { width: 18, height: 18, borderRadius: 2, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

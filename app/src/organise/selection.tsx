@@ -128,8 +128,9 @@ function Badge({ on }: { on: boolean }) {
   );
 }
 
-/** "3 selected": tabular figures; a changed digit rolls 6dp over 180ms, the others stay put. */
-export function SelectedCount() {
+/** "3 selected": tabular figures; a changed digit rolls 6dp over 180ms, the others stay put.
+ *  `big`: the large app bar's 28dp title, before the bar collapses. */
+export function SelectedCount({ big = false }: { big?: boolean }) {
   const c = useColors();
   const n = useCount();
   const s = useSession();
@@ -146,7 +147,7 @@ export function SelectedCount() {
     return { initialValues: { opacity: 1, transform: [{ translateY: 0 }] }, animations: { opacity: withTiming(0, cfg), transform: [{ translateY: withTiming(-dy, cfg) }] } };
   };
   const digits = String(n).split('');
-  const style = [ty.title, { color: c.textPrimary, fontVariant: ['tabular-nums' as const] }];
+  const style = [big ? ty.display : ty.title, { color: c.textPrimary, fontVariant: ['tabular-nums' as const] }];
   return (
     <View style={styles.count} accessibilityLabel={`${n} selected`} accessible>
       {/* Per session: the first count arrives with the bar's crossfade, and the last one never rolls out. */}

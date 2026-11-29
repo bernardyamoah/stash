@@ -47,11 +47,12 @@ export function siteOf(input: string): string | null {
   }
 }
 
-/** The library address as typed -> its origin, or null unless it is http(s). */
+/** The library address as typed -> its base URL (origin plus any path, like /api, minus a trailing /v1), or null unless it is http(s). */
 export function libraryOrigin(input: string): string | null {
   try {
     const u = new URL(input.trim());
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+    const path = u.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin + path : null;
   } catch {
     return null;
   }

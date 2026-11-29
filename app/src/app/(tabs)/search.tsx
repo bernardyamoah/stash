@@ -1,10 +1,12 @@
-// A09 Search focused and A09b results: field, Type / Source / Board filter chips, recent
-// searches and your tags, then results in the masonry grid. No results is A15.
+// A09 Search and A09b results (mobile pass). At rest: a large "Search" title over the 56dp pill
+// bar and the Type / Source / Board filter chips, then Recent rows and your tags. Tapping the bar
+// opens the search view: a docked bar with a back arrow, the chips under it, and the results in
+// the masonry grid with no count row. No results is A15.
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowUpLeft, Check, ChevronDown, History, Search as SearchIcon, X } from 'lucide-react-native';
+import { ArrowUpLeft, Check, ChevronDown, History } from 'lucide-react-native';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Item, allItems } from '../../db';
@@ -12,8 +14,12 @@ import {
   type FilterKey, type Filters, type Option, addRecent, filterOptions, find, recentSearches, topTags, useLibraryVersion,
 } from '../../find/query';
 import { ease, font, radius, t, type as ty, useColors } from '../../theme';
-import { Grid, MARGIN, openItem } from '../../ui/Grid';
+import { Grid, openItem } from '../../ui/Grid';
 import { EmptyState } from '../../ui/Illo';
+import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
+import { IconButton } from '../../ui/m3/IconButton';
+import { ListRow, ListSubheader } from '../../ui/m3/List';
+import { PillSearchBar } from '../../ui/m3/PillSearchBar';
 import { Press } from '../../ui/Press';
 import { Sheet } from '../../ui/Sheet';
 
@@ -22,13 +28,18 @@ const CHIPS: { key: FilterKey; label: string; any: string }[] = [
   { key: 'source', label: 'Source', any: 'Any source' },
   { key: 'board', label: 'Board', any: 'Any board' },
 ];
+const PLACEHOLDER = 'Search titles, notes, tags, links';
+const BELOW = 64 + 40; // pill row + chips row under the large title
 
 export default function SearchScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large', BELOW);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const [open, setOpen] = useState(false); // the search view, as opposed to the resting screen
+  const [autoFocus, setAutoFocus] = useState(false);
   const [q, setQ] = useState('');
-  const [focused, setFocused] = useState(false);
   const [filters, setFilters] = useState<Filters>({});
   const [picking, setPicking] = useState<FilterKey | null>(null);
   const [recent, setRecent] = useState(recentSearches);
@@ -42,113 +53,133 @@ export default function SearchScreen() {
   const tags = useMemo(() => topTags(library), [library]);
   const results = useMemo(() => find(query, filters), [query, filters, live]);
 
-  // Focus on open, but not when coming back to results from an item.
-  useFocusEffect(useCallback(() => { if (!q) input.current?.focus(); }, [q]));
+  const show = (focus: boolean) => { setAutoFocus(focus); setOpen(true); if (focus) input.current?.focus(); };
+  const close = () => { Keyboard.dismiss(); setQ(''); setFilters({}); setOpen(false); bar.scrollY.set(0); };
+  // Back closes the search view before it leaves the tab.
+  useFocusEffect(useCallback(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (close(), true));
+    return () => sub.remove();
+  }, [open]));
 
   const remember = (s: string) => { addRecent(s); setRecent(recentSearches()); };
-  const run = (s: string) => { setQ(s); remember(s); Keyboard.dismiss(); };
-  const open = (item: Item) => { remember(q); openItem(item); };
+  const run = (s: string) => { show(false); setQ(s); remember(s); Keyboard.dismiss(); };
+  const edit = (s: string) => { setQ(s); show(true); };
+  const openResult = (item: Item) => { remember(q); openItem(item); };
   const label = (k: FilterKey) => options[k].find((o) => o.value === filters[k])?.label;
-
-  const board = label('board');
-  const count = results ? `${results.length.toLocaleString()} ${board ? `in ${board}` : results.length === 1 ? 'result' : 'results'}` : '';
   const filtered = !!(filters.type || filters.source || filters.board);
 
+  const chips = (style: object) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={[styles.filters, style]}>
+      {CHIPS.map((f) => (
+        <FilterChip key={f.key} label={label(f.key) ?? f.label} selected={!!filters[f.key]} onPress={() => { Keyboard.dismiss(); setPicking(f.key); }} />
+      ))}
+    </ScrollView>
+  );
+
+  const suggestions = (
+    <>
+      {recent.length ? (
+        <>
+          <ListSubheader title="Recent" />
+          {recent.map((r) => (
+            <ListRow
+              key={r}
+              icon={History}
+              title={r}
+              onPress={() => run(r)}
+              trailing={<View style={styles.fill}><IconButton icon={ArrowUpLeft} label={`Edit “${r}”`} color={c.textTertiary} onPress={() => edit(r)} /></View>}
+            />
+          ))}
+        </>
+      ) : null}
+      {tags.length ? (
+        <>
+          <ListSubheader title="Tags" />
+          <View style={styles.tags}>
+            {tags.map((tag) => (
+              <Press key={tag} onPress={() => run(`#${tag}`)} hitSlop={9} style={[styles.tag, { borderColor: c.border }]}>
+                <Text style={[styles.chipText, { color: c.textPrimary }]}>#{tag}</Text>
+              </Press>
+            ))}
+          </View>
+        </>
+      ) : null}
+    </>
+  );
+
   return (
-    <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />
-      <View style={styles.wrap}>
-        <View style={[styles.field, focused ? { backgroundColor: c.surface, borderColor: c.textPrimary } : { backgroundColor: c.sunken, borderColor: 'transparent' }]}>
-          <SearchIcon size={18} color={c.textPrimary} strokeWidth={1.75} />
-          <TextInput
-            ref={input}
-            value={q}
-            onChangeText={setQ}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onSubmitEditing={() => remember(q)}
-            placeholder="Search titles, notes, tags, links"
-            placeholderTextColor={c.textSecondary}
-            cursorColor={c.accent}
-            selectionColor={c.accentSoft}
-            selectionHandleColor={c.accent}
-            returnKeyType="search"
-            autoCorrect={false}
-            accessibilityLabel="Search"
-            style={[ty.body, styles.input, { color: c.textPrimary }]}
-          />
-          {q ? (
-            <Press onPress={() => { setQ(''); input.current?.focus(); }} accessibilityLabel="Clear search" hitSlop={7} style={styles.clear}>
-              <X size={18} color={c.textSecondary} strokeWidth={1.75} />
-            </Press>
-          ) : null}
-        </View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.filters}>
-        {CHIPS.map((f) => (
-          <FilterChip key={f.key} label={label(f.key) ?? f.label} selected={!!filters[f.key]} onPress={() => { Keyboard.dismiss(); setPicking(f.key); }} />
-        ))}
-      </ScrollView>
-
-      <View style={{ flex: 1 }}>
-        {results ? (
-          // Filter change: old results fade out 120ms, new ones in 180ms from 60ms; typing doesn't animate (motion-spec 2.5).
-          <LayoutAnimationConfig skipEntering skipExiting>
-            <Animated.View
-              key={JSON.stringify(filters)}
-              style={StyleSheet.absoluteFill}
-              entering={FadeIn.duration(180).delay(60).easing(ease.out).reduceMotion(ReduceMotion.Never)}
-              exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
-            >
-              {results.length ? (
-                <Grid items={results} onPress={open} header={<Text style={[ty.label, styles.count, { color: c.textSecondary }]}>{count}</Text>} />
-              ) : (
-                <View style={styles.none}>
-                  <EmptyState
-                    kind="search"
-                    line={query.trim() ? `Nothing matches “${query.trim()}”.` : 'Nothing matches these filters.'}
-                    action={filtered ? { label: 'Clear filters', onPress: () => setFilters({}) } : undefined}
-                  />
-                </View>
-              )}
-            </Animated.View>
-          </LayoutAnimationConfig>
-        ) : (
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>
-            {recent.length ? (
-              <View style={styles.section}>
-                <Text style={[ty.labelStrong, { color: c.textSecondary }]}>Recent</Text>
-                <View>
-                  {recent.map((r) => (
-                    <View key={r} style={styles.recent}>
-                      <Press onPress={() => run(r)} hitSlop={{ top: 4, bottom: 4 }} outerStyle={{ flex: 1 }} style={styles.recentMain}>
-                        <History size={18} color={c.textSecondary} strokeWidth={1.75} />
-                        <Text numberOfLines={1} style={[ty.body, { flex: 1, color: c.textPrimary }]}>{r}</Text>
-                      </Press>
-                      <Press onPress={() => { setQ(r); input.current?.focus(); }} accessibilityLabel={`Edit “${r}”`} hitSlop={4} style={styles.fill}>
-                        <ArrowUpLeft size={16} color={c.textTertiary} strokeWidth={1.75} />
-                      </Press>
+      {open ? (
+        <>
+          <View style={{ paddingTop: insets.top }}>
+            <View style={[styles.docked, { borderBottomColor: c.border }]}>
+              <PillSearchBar
+                inputRef={input}
+                value={q}
+                onChangeText={setQ}
+                onSubmit={remember}
+                onBack={close}
+                onClear={() => { setQ(''); input.current?.focus(); }}
+                autoFocus={autoFocus}
+                placeholder={PLACEHOLDER}
+                style={styles.dockedBar}
+              />
+            </View>
+            {chips(styles.filtersOpen)}
+          </View>
+          <View style={{ flex: 1 }}>
+            {results ? (
+              // Filter change: old results fade out 120ms, new ones in 180ms from 60ms; typing doesn't animate (motion-spec 2.5).
+              <LayoutAnimationConfig skipEntering skipExiting>
+                <Animated.View
+                  key={JSON.stringify(filters)}
+                  style={StyleSheet.absoluteFill}
+                  entering={FadeIn.duration(180).delay(60).easing(ease.out).reduceMotion(ReduceMotion.Never)}
+                  exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
+                >
+                  {results.length ? (
+                    <Grid items={results} onPress={openResult} />
+                  ) : (
+                    <View style={styles.none}>
+                      <EmptyState
+                        kind="search"
+                        line={query.trim() ? `Nothing matches “${query.trim()}”.` : 'Nothing matches these filters.'}
+                        action={filtered ? { label: 'Clear filters', onPress: () => setFilters({}) } : undefined}
+                      />
                     </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-            {tags.length ? (
-              <View style={styles.section}>
-                <Text style={[ty.labelStrong, { color: c.textSecondary }]}>Your tags</Text>
-                <View style={styles.tags}>
-                  {tags.map((tag) => (
-                    <Press key={tag} onPress={() => run(`#${tag}`)} hitSlop={9} style={[styles.tag, { borderColor: c.border }]}>
-                      <Text style={[styles.chipText, { color: c.textPrimary }]}>#{tag}</Text>
-                    </Press>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-          </ScrollView>
-        )}
-      </View>
+                  )}
+                </Animated.View>
+              </LayoutAnimationConfig>
+            ) : (
+              <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>{suggestions}</ScrollView>
+            )}
+          </View>
+        </>
+      ) : (
+        <>
+          <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingTop: top + 4 }]}>
+            {suggestions}
+          </Animated.ScrollView>
+          <AppBar
+            variant="large"
+            title="Search"
+            scrollY={bar.scrollY}
+            below={
+              <>
+                {/* At rest the bar is a button (M3 search bar); the field itself lives in the search view. */}
+                <Press onPress={() => show(true)} accessibilityRole="search" accessibilityLabel={PLACEHOLDER} outerStyle={styles.pillWrap}>
+                  <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                    <PillSearchBar value="" onChangeText={() => {}} placeholder={PLACEHOLDER} />
+                  </View>
+                </Press>
+                {chips(styles.filtersRest)}
+              </>
+            }
+          />
+        </>
+      )}
 
       {CHIPS.map((f) => (
         <OptionsSheet
@@ -158,7 +189,7 @@ export default function SearchScreen() {
           any={f.any}
           options={options[f.key]}
           value={filters[f.key]}
-          onPick={(v) => { setFilters((cur) => ({ ...cur, [f.key]: v })); setPicking(null); }}
+          onPick={(v) => { setFilters((cur) => ({ ...cur, [f.key]: v })); setPicking(null); if (v) show(false); }}
           onClose={() => setPicking(null)}
         />
       ))}
@@ -209,27 +240,21 @@ function OptionsSheet({ visible, title, any, options, value, onPick, onClose }: 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  wrap: { paddingVertical: 8, paddingHorizontal: MARGIN },
-  field: {
-    height: 48, borderRadius: radius.input, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center',
-    gap: 10, paddingLeft: 14, paddingRight: 6,
-  },
-  input: { flex: 1, paddingVertical: 0, height: 46 },
-  clear: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  filters: { paddingHorizontal: MARGIN, paddingBottom: 8, gap: 8 },
+  pillWrap: { paddingHorizontal: 16, paddingBottom: 8 },
+  docked: { height: 72, justifyContent: 'center', borderBottomWidth: 1 },
+  dockedBar: { backgroundColor: 'transparent', borderRadius: 0 },
+  filters: { paddingHorizontal: 12, gap: 8 },
+  filtersRest: { height: 40, paddingBottom: 8 },
+  filtersOpen: { paddingTop: 12, paddingBottom: 4 },
   chip: {
     height: 32, borderRadius: radius.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center',
     gap: 4, paddingLeft: 12, paddingRight: 10,
   },
   chipText: { fontFamily: font.w450, fontSize: 13, lineHeight: 16 },
-  count: { paddingTop: 4, paddingHorizontal: 16, paddingBottom: 10, fontVariant: ['tabular-nums'] },
   none: { paddingTop: 48 },
-  body: { paddingVertical: 12, paddingHorizontal: 16, gap: 28 },
-  section: { gap: 12 },
-  recent: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  recentMain: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 40 },
-  fill: { width: 40, height: 40, alignItems: 'flex-end', justifyContent: 'center' },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 12 },
+  body: { paddingTop: 4, paddingBottom: 16 },
+  fill: { marginRight: -12 }, // the 48dp target's icon lines up with the 16dp edge
+  tags: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 12, paddingHorizontal: 16, paddingBottom: 16 },
   tag: { height: 30, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
   option: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

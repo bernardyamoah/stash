@@ -1,19 +1,26 @@
-// A14 Settings. The top row is the sync status; Devices pairs this phone with a library
-// (settings/Pairing.tsx). Saving options with nothing behind them (clipboard offer, sort toggle, tile, export) wait.
+// A14 Settings (mobile pass): a full-bleed list under a large app bar. The top row is the library
+// at a glance; Saving holds the clipboard offer, the sort toggle and the Quick Settings tile;
+// Devices adds a device or connects this phone (Pairing v2, app/pair/*). Values only, no explainers.
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronRight, Cloud, Monitor, Puzzle, QrCode, Smartphone } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Clipboard, CloudOff, HardDrive, Laptop, PanelTop, Puzzle, QrCode, RefreshCw, Shapes, Smartphone, SunMoon, Trash2,
+} from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import StashShare from '../../../modules/stash-share';
 import { useLibraryVersion } from '../../find/query';
 import { plural } from '../../organise/data';
-import { CodeSheet, PairSheet, ago, deviceName, syncLine } from '../../settings/Pairing';
-import { formatBytes, libraryCounts, storageUsed } from '../../settings/prefs';
+import { ago, deviceName, syncLine } from '../../settings/Pairing';
+import { formatBytes, libraryCounts, setPref, storageUsed, usePref } from '../../settings/prefs';
 import { forgetDevice, listDevices, unpair, usePairing } from '../../sync';
-import { type ThemeChoice, font, radius, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
+import { type ThemeChoice, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
+import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
+import { ListDivider, ListRow, ListSubheader } from '../../ui/m3/List';
+import { TextButton } from '../../ui/m3/TextButton';
 import { Press } from '../../ui/Press';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
@@ -22,16 +29,23 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'auto', label: 'Auto' },
 ];
 
+// requestAddTileService is Android 13+; below that the row has nothing to do.
+const tileOffer = () => Platform.OS === 'android' && Number(Platform.Version) >= 33 && !StashShare.tileAdded();
+
 export default function SettingsScreen() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large');
   const version = useLibraryVersion();
   const counts = useMemo(libraryCounts, [version]);
   const [used, setUsed] = useState<number | null>(null);
   const [theme, setTheme] = useState(themeChoice);
+  const [picking, setPicking] = useState(false);
+  const offer = usePref('offerClipboard');
+  const sort = usePref('sortSaves');
+  const [tile, setTile] = useState(tileOffer);
   const pairing = usePairing();
   const paired = pairing.state === 'paired' ? pairing : null;
-  const [sheet, setSheet] = useState<'pair' | 'code' | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [confirm, setConfirm] = useState<Device | 'self' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,6 +56,7 @@ export default function SettingsScreen() {
   // Walks the files, so only when the tab shows. The tick keeps "Synced · 5m ago" honest while it's open.
   useFocusEffect(useCallback(() => {
     setUsed(storageUsed());
+    setTile(tileOffer());
     loadDevices();
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -56,83 +71,67 @@ export default function SettingsScreen() {
       setNotice(e instanceof Error ? e.message : 'Something went wrong');
     }
   };
+  const addTile = () => StashShare.addTile().then((added) => { if (added) setTile(false); }, () => {});
+  const pickTheme = (v: ThemeChoice) => { setPicking(false); setTheme(v); setThemeChoice(v); };
 
-  const pickTheme = (v: ThemeChoice) => { setTheme(v); setThemeChoice(v); };
+  const library = `${plural(counts.items, 'save')} · ${plural(counts.boards, 'board')}`;
+  const list: Device[] = paired && devices ? devices : [{ id: 'self', name: deviceName(), kind: 'phone', lastSeen: now, current: true }];
+  const manage = !!(paired && devices); // a listed device can be forgotten (this phone: unpaired)
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />
-      <View style={styles.topBar}>
-        <Text style={[ty.display, { color: c.textPrimary }]}>Settings</Text>
-      </View>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <View style={styles.status}>
-          <View style={[styles.statusIcon, { backgroundColor: c.sunken }]}>
-            {paired
-              ? <Cloud size={22} color={c.textSecondary} strokeWidth={1.75} />
-              : <Smartphone size={22} color={c.textSecondary} strokeWidth={1.75} />}
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={styles.statusLine}>
-              {paired ? <View style={[styles.dot, { backgroundColor: paired.lastSync && !paired.error ? c.success : c.textTertiary }]} /> : null}
-              <Text numberOfLines={1} style={[styles.statusTitle, { color: c.textPrimary, flexShrink: 1 }]}>
-                {paired ? syncLine(paired, now) : 'Phone only'}
-              </Text>
-            </View>
-            <Text numberOfLines={2} style={[styles.sub, { color: c.textSecondary }]}>
-              {paired?.error ?? `${plural(counts.items, 'save')} · ${plural(counts.boards, 'board')} · ${paired ? hostOf(paired.baseUrl) : 'not paired'}`}
-            </Text>
-          </View>
+      <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: 16 }}>
+        {paired ? (
+          <ListRow
+            leading={<RefreshCw size={20} color={paired.lastSync && !paired.error ? c.success : c.textSecondary} strokeWidth={1.75} />}
+            title={syncLine(paired, now)}
+            supporting={paired.error ?? (devices ? `${library} · ${plural(devices.length, 'device')}` : library)}
+          />
+        ) : (
+          <ListRow icon={CloudOff} title={library} />
+        )}
+
+        <ListDivider />
+        <ListSubheader title="Saving" />
+        <ListRow icon={Clipboard} title="Offer what I copied" supporting="When you open Stash" toggle={{ value: offer, onValueChange: (v) => setPref('offerClipboard', v) }} />
+        <ListRow icon={Shapes} title="Sort new saves" supporting="Detect type, add tags" toggle={{ value: sort, onValueChange: (v) => setPref('sortSaves', v) }} />
+        {tile ? (
+          <ListRow icon={PanelTop} title="Quick Settings tile" supporting="Save the clipboard in one tap" trailing={<TextButton label="Add" tone="primary" onPress={addTile} />} />
+        ) : null}
+
+        <ListDivider />
+        <ListSubheader title="Appearance" />
+        <ListRow icon={SunMoon} title="Theme" value={THEMES.find((o) => o.value === theme)?.label} chevron onPress={() => setPicking(true)} />
+
+        <ListDivider />
+        <ListSubheader title="Devices" />
+        {list.map((d) => (
+          <ListRow
+            key={d.id}
+            icon={KIND_ICON[d.kind] ?? Smartphone}
+            title={d.current ? 'This phone' : d.name}
+            supporting={d.current ? deviceName() : ago(d.lastSeen, now)}
+            onPress={manage ? () => setConfirm(d.current ? 'self' : d) : undefined}
+            accessibilityLabel={manage ? (d.current ? 'This phone, unpair' : `${d.name}, forget`) : undefined}
+          />
+        ))}
+        <ListRow icon={QrCode} title={paired ? 'Add a device' : 'Connect to your Stash'} chevron onPress={() => router.push(paired ? '/pair/add' : '/onboarding')} />
+
+        <ListDivider />
+        <ListSubheader title="Storage" />
+        <ListRow icon={HardDrive} title={used === null ? ' ' : formatBytes(used)} />
+        <ListRow icon={Trash2} title="Trash" chevron onPress={() => router.push('/trash')} />
+
+        <Text style={[ty.label, styles.version, { color: c.textTertiary }]}>Stash {Constants.expoConfig?.version}</Text>
+      </Animated.ScrollView>
+      <AppBar variant="large" title="Settings" scrollY={bar.scrollY} />
+
+      <Dialog visible={picking} title="Theme" actions={[{ label: 'Cancel', onPress: () => setPicking(false) }]} onClose={() => setPicking(false)}>
+        <View style={styles.radios} accessibilityRole="radiogroup">
+          {THEMES.map((o) => <Radio key={o.value} label={o.label} on={o.value === theme} onPress={() => pickTheme(o.value)} />)}
         </View>
-
-        <Section label="Appearance">
-          <Row label="Theme" last right={
-            <View style={[styles.segmented, { backgroundColor: c.sunken }]} accessibilityRole="radiogroup">
-              {THEMES.map((o) => {
-                const on = o.value === theme;
-                return (
-                  <Press key={o.value} onPress={() => pickTheme(o.value)} hitSlop={{ top: 11, bottom: 11 }} accessibilityRole="radio"
-                    accessibilityState={{ selected: on }} style={[styles.segment, on && { backgroundColor: c.surface }]}>
-                    <Text style={[styles.segmentText, { color: on ? c.textPrimary : c.textSecondary }]}>{o.label}</Text>
-                  </Press>
-                );
-              })}
-            </View>
-          } />
-        </Section>
-
-        <Section label="Devices">
-          {(paired && devices ? devices : [{ id: 'self', name: deviceName(), kind: 'phone', lastSeen: now, current: true }]).map((d) => {
-            const Icon = KIND_ICON[d.kind] ?? Smartphone;
-            return (
-              <Row
-                key={d.id}
-                icon={<Icon size={20} color={c.textSecondary} strokeWidth={1.75} />}
-                label={d.name}
-                sub={d.current ? 'This phone' : `Seen ${ago(d.lastSeen, now)}`}
-                right={d.current ? null : (
-                  <Press onPress={() => setConfirm(d)} hitSlop={16} accessibilityRole="button" accessibilityLabel={`Forget ${d.name}`}>
-                    <Text style={[ty.cardTitle, { color: c.textSecondary }]}>Forget</Text>
-                  </Press>
-                )}
-              />
-            );
-          })}
-          <Row icon={<QrCode size={20} color={c.textPrimary} strokeWidth={1.75} />} label={paired ? 'Pair a device' : 'Pair with a library'}
-            chevron last={!paired} onPress={() => setSheet(paired ? 'code' : 'pair')} />
-          {paired ? <Row label="Unpair this phone" last onPress={() => setConfirm('self')} /> : null}
-        </Section>
-
-        <Section label="Storage">
-          <Row label={used === null ? ' ' : formatBytes(used)} sub="On this phone" />
-          <Row label="Trash" chevron last onPress={() => router.push('/trash')} />
-        </Section>
-
-        <Text style={[ty.label, styles.version, { color: c.textSecondary }]}>Stash {Constants.expoConfig?.version}</Text>
-      </ScrollView>
-
-      <PairSheet visible={sheet === 'pair'} onClose={() => setSheet(null)} />
-      <CodeSheet visible={sheet === 'code'} baseUrl={paired?.baseUrl ?? ''} onClose={() => { setSheet(null); loadDevices(); }} />
+      </Dialog>
       <Dialog
         visible={!!confirm}
         title={confirm === 'self' ? 'Unpair this phone?' : `Forget ${confirm?.name}?`}
@@ -151,56 +150,26 @@ export default function SettingsScreen() {
 }
 
 type Device = Awaited<ReturnType<typeof listDevices>>[number];
-const KIND_ICON: Record<string, typeof Smartphone> = { phone: Smartphone, desktop: Monitor, extension: Puzzle };
-const hostOf = (url: string) => url.replace(/^https?:\/\//, '');
+const KIND_ICON: Record<string, typeof Smartphone> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+/** A14c option: 56dp, a 20dp radio (cobalt ring and dot when on), 15/400 label. */
+function Radio({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={[ty.labelStrong, { color: c.textSecondary }]}>{label}</Text>
-      <View style={[styles.group, { backgroundColor: c.surface, borderColor: c.border }]}>{children}</View>
-    </View>
-  );
-}
-
-function Row({ icon, label, sub, right, chevron, last, onPress }: {
-  icon?: ReactNode; label: string; sub?: string; right?: ReactNode; chevron?: boolean; last?: boolean; onPress?: () => void;
-}) {
-  const c = useColors();
-  const body = (
-    <>
-      {icon}
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={[styles.rowLabel, { color: c.textPrimary }]}>{label}</Text>
-        {sub ? <Text numberOfLines={1} style={[styles.sub, { color: c.textSecondary }]}>{sub}</Text> : null}
+    <Press onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }} style={styles.radioRow}>
+      <View style={[styles.radio, { borderColor: on ? c.accent : c.textSecondary }]}>
+        {on ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
       </View>
-      {right}
-      {chevron ? <ChevronRight size={18} color={c.textSecondary} strokeWidth={1.75} /> : null}
-    </>
+      <Text style={[ty.body, { color: c.textPrimary }]}>{label}</Text>
+    </Press>
   );
-  const line = [styles.row, !last && { borderBottomWidth: 1, borderBottomColor: c.border }];
-  return onPress
-    ? <Press onPress={onPress} outerStyle={line} style={styles.rowInner}>{body}</Press>
-    : <View style={[line, styles.rowInner]}>{body}</View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  topBar: { height: 56, paddingHorizontal: 16, justifyContent: 'center' },
-  body: { paddingTop: 4, paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  statusIcon: { width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontFamily: font.w550, fontSize: 18, lineHeight: 22, letterSpacing: -0.36 },
-  statusLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: radius.pill },
-  sub: { fontFamily: font.w400, fontSize: 13, lineHeight: 16 },
-  group: { borderRadius: radius.card, borderWidth: 1, overflow: 'hidden' },
-  row: { minHeight: 56, justifyContent: 'center' },
-  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
-  rowLabel: { fontFamily: font.w450, fontSize: 15, lineHeight: 19, letterSpacing: -0.15 },
-  segmented: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: 9 },
-  segment: { height: 26, paddingHorizontal: 10, borderRadius: radius.menuRow, alignItems: 'center', justifyContent: 'center' },
-  segmentText: { fontFamily: font.w450, fontSize: 13, lineHeight: 16 },
-  version: { textAlign: 'center' },
+  version: { textAlign: 'center', paddingTop: 16 },
+  radios: { marginHorizontal: -24 },
+  radioRow: { height: 56, paddingHorizontal: 24, gap: 16, flexDirection: 'row', alignItems: 'center' },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
 });

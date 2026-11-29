@@ -6,9 +6,11 @@ import {
   type DragEndEvent, type DragMoveEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowUpRight, Check, CheckSquare, Copy, FolderMinus, FolderPlus, LayoutGrid, List, PanelRightOpen, Pencil, Plus, RotateCcw, Search, Settings as Cog, Trash2, X,
+  ArrowUpRight, Check, CheckSquare, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
+  PanelRightOpen, Pencil, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { FILTERS } from '../classify';
 import {
   type Board, type Item, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
@@ -16,28 +18,31 @@ import {
 } from '../db';
 import { type Filters, addRecent, filterOptions, find, topTags } from '../find/query';
 import { plural, purgeExpired } from '../organise/data';
-import { syncLine } from '../settings/Pairing';
 import { describeSource, timeAgo } from '../sources';
-import { startSync, usePairing } from '../sync';
-import { useColors } from '../theme';
+import { startSync, syncNow, usePairing } from '../sync';
+import { themeChoice, useColors } from '../theme';
+import { IlloBoard, IlloClipboard, IlloHome, IlloSearch } from '../ui/Illo';
 import { type Anchor, DetailPanel } from './Detail';
-import { type CardHandlers, Lifted, ListView, Masonry, drag } from './Grid';
+import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome, syncState } from './Devices';
+import { GetApps } from './GetApps';
+import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag } from './Grid';
 import { Reader } from './Reader';
-import { Join, Settings, capturePrefs, setCapture } from './Settings';
+import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { css, tokens } from './styles';
-import { type Clip, clipIds, clipItems, pref, saveClip, saveFiles, saveText, shown, useLive } from './data';
-import { emitTo, invoke, listen, openUrl } from './tauri';
+import { type Clip, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, useLive } from './data';
+import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
 
-type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' };
+type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
 type Sort = 'newest' | 'oldest' | 'title';
 type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
 const SINCE: Record<DateRange, number> = { any: Infinity, today: DAY, week: 7 * DAY, month: 31 * DAY };
-const STAGGER = [0, 40, 75, 105, 130]; // shrinking gaps; the rest arrive with the fifth (3.4)
+const STAGGER = [0, 40, 75, 105, 130];
+const SIDE_SHIFT = 244; // sidebar width (252) less the panel's 8px inset on the window ground // shrinking gaps; the rest arrive with the fifth (3.4)
 
 const sortItems = (items: Item[], sort: Sort) =>
   sort === 'newest' ? items
@@ -62,19 +67,58 @@ export function DesktopApp() {
   const [adding, setAdding] = useState<Anchor | null>(null);
   const [newBoard, setNewBoard] = useState<{ thenAdd: string[]; rename?: Board } | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void } | null>(null);
-  const [joinLink, setJoinLink] = useState<{ url: string; code: string } | null>(null);
+  const [joinLink, setJoinLink] = useState<{ url?: string; code?: string } | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
+  const [how, setHow] = useState(false);
+  const [connecting, setConnecting] = useState<'welcome' | 'connect' | null>(null);
   const [entering, setEntering] = useState<Map<string, number>>(new Map());
   const [dropOn, setDropOn] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const searching = !!query.trim() || !!(filters.type || filters.source || filters.tag || (filters.date && filters.date !== 'any'));
+  const filtered = !!(filters.type || filters.source || filters.tag || (filters.date && filters.date !== 'any'));
+  const searching = !!query.trim() || filtered;
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [clipsSeen, setClipsSeen] = useState(() => Number(pref.get('clipsSeen', '0')));
+  // Sidebar toggle (motion-spec 1, 5): only transforms move. `open` is where it's heading; `laid` is the
+  // layout the content panel has, changed once per toggle: at the start of a close (the panel takes
+  // its wider size, held in place, then slides left) and at the end of an open (it slides right at
+  // its wider size, then takes the narrower one). A toggle mid-flight reverses from where it is.
+  const [side, setSide] = useState(() => { const open = pref.get('side', '1') === '1'; return { open, laid: open, moving: false }; });
+  const sideNow = useRef(side);
+  sideNow.current = side;
+  const mainRef = useRef<HTMLElement>(null);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Apply a layout without animating the jump: the panel is already where the new layout puts it.
+  const lay = (next: typeof side, held?: number) => {
+    const el = mainRef.current!;
+    el.style.transition = 'none';
+    if (held) el.style.transform = `translateX(${held}px)`;
+    flushSync(() => setSide(next));
+    el.getBoundingClientRect();
+    el.style.transition = '';
+    el.style.transform = '';
+  };
+  const commitSide = useCallback(() => {
+    clearTimeout(settle.current);
+    const s = sideNow.current;
+    if (s.open && !s.laid) lay({ open: true, laid: true, moving: false });
+    else if (s.moving) setSide({ ...s, moving: false });
+  }, []);
+  const toggleSide = (open: boolean) => {
+    pref.set('side', open ? '1' : '0');
+    clearTimeout(settle.current);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setSide({ open, laid: open, moving: false });
+    if (!open && sideNow.current.laid) lay({ open: false, laid: false, moving: true }, SIDE_SHIFT);
+    else setSide((s) => ({ ...s, open, moving: true }));
+    // transitionend never comes for a hidden window or a cancelled transition; this settles it anyway.
+    settle.current = setTimeout(commitSide, open ? 320 : 260);
+  };
+  const sideSettled = (e: React.TransitionEvent) => { if (e.target === mainRef.current && e.propertyName === 'transform') commitSide(); };
 
   // ── Data for the current view ──────────────────────────────────────────
   const boards = useLive(allBoards);
   const items = useLive((): Item[] => {
     if (view.kind === 'trash') return trashedItems();
-    if (view.kind === 'settings') return [];
+    if (view.kind === 'settings' || view.kind === 'apps') return [];
     if (searching) {
       let found = find(query, filters) ?? allItems();
       if (filters.tag) found = found.filter((i) => i.tags.includes(filters.tag!));
@@ -92,9 +136,13 @@ export function DesktopApp() {
     return library.some((i) => ids.has(i.id) && i.created > clipsSeen);
   }, [library, clipsSeen]);
   const board = view.kind === 'board' ? boards.find((b) => b.id === view.id) ?? null : null;
+  const covers = useMemo(() => library.filter((i) => i.media && i.status === 'ready').slice(0, 4).map((i) => shown(i).media!), [library]);
+  // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
+  useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
   useEffect(() => { purgeExpired(); return startSync(); }, []);
-  useEffect(() => { invoke('set_capture', capturePrefs()); }, []);
+  useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
 
   // ── Navigation, panel, selection ────────────────────────────────────────
   const go = useCallback((v: View) => {
@@ -109,8 +157,9 @@ export function DesktopApp() {
   const showItem = useCallback((id: string) => { setOpenId(id); setInstant(false); setPanelOpen(true); }, []);
   const openItem = useCallback((item: Item) => {
     if (view.kind === 'trash') {
+      beforeLayoutChange([item.id]);
       restoreItems([item.id]);
-      toast('Restored', { action: { label: 'Undo', onClick: () => trashItems([item.id]) } });
+      toast('Restored', { action: { label: 'Undo', onClick: () => { arrive([item.id]); trashItems([item.id]); } } });
       return;
     }
     setSelected(new Set());
@@ -134,12 +183,20 @@ export function DesktopApp() {
     setPanelOpen(false);
   }, []);
 
-  const trash = useCallback((ids: string[]) => {
+  // Cards coming back (Undo, Restore) enter at 0.95 scale over 200ms while the rest make room (3.6).
+  const arrive = useCallback((ids: string[]) => {
+    beforeLayoutChange();
+    setEntering(new Map(ids.map((id) => [id, 0])));
+    setTimeout(() => setEntering(new Map()), 400);
+  }, []);
+  /** Keyboard removals happen at once, with no motion. */
+  const trash = useCallback((ids: string[], keyboard = false) => {
+    if (!keyboard) beforeLayoutChange(ids);
     trashItems(ids);
     setPanelOpen((open) => (open && openId && ids.includes(openId) ? false : open));
     setSelected(new Set());
-    toast(ids.length === 1 ? 'Moved to Trash' : `${plural(ids.length, 'item')} moved to Trash`, { action: { label: 'Undo', onClick: () => restoreItems(ids) } });
-  }, [openId]);
+    toast(ids.length === 1 ? 'Moved to Trash' : `${plural(ids.length, 'item')} moved to Trash`, { action: { label: 'Undo', onClick: () => { arrive(ids); restoreItems(ids); } } });
+  }, [openId, arrive]);
 
   const addTo = useCallback((boardId: string, ids: string[], move?: string, toastAfter = 0) => {
     const moving = !!move && move !== boardId;
@@ -168,9 +225,9 @@ export function DesktopApp() {
     const ids = selected.has(item.id) ? [...selected] : [item.id];
     if (view.kind === 'trash') {
       return setMenu({ at, items: [
-        { label: 'Restore', icon: RotateCcw, onSelect: () => restoreItems(ids) },
+        { label: 'Restore', icon: RotateCcw, onSelect: () => { beforeLayoutChange(ids); restoreItems(ids); } },
         { label: 'Delete forever', icon: Trash2, danger: true, onSelect: () => setConfirm({
-          title: 'Delete forever?', body: `${plural(ids.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Delete forever', run: () => purgeItems(ids),
+          title: 'Delete forever?', body: `${plural(ids.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Delete forever', run: () => { beforeLayoutChange(ids); purgeItems(ids); },
         }) },
       ] });
     }
@@ -195,7 +252,7 @@ export function DesktopApp() {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
-      if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings') {
+      if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings' && view.kind !== 'apps') {
         e.preventDefault();
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
         return;
@@ -208,7 +265,7 @@ export function DesktopApp() {
       }
       if ((e.key === 'Backspace' || e.key === 'Delete') && e.metaKey && !typing && view.kind !== 'trash') {
         const ids = selected.size ? [...selected] : panelOpen && openId ? [openId] : [];
-        if (ids.length) trash(ids);
+        if (ids.length) trash(ids, true);
       }
     };
     addEventListener('keydown', key);
@@ -216,10 +273,11 @@ export function DesktopApp() {
   }, [reading, panelOpen, selected, view.kind, openId, closePanel, trash]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
-  const shell = useRef({ library, capture: capturePrefs(), clipAt: 0 });
+  const shell = useRef({ library, clipAt: 0 });
   shell.current.library = library;
   const sendTray = useCallback(() => {
-    const { library: lib, capture, clipAt } = shell.current;
+    const { library: lib, clipAt } = shell.current;
+    const capture = capturePrefs(); // read fresh: Settings changes it too
     const recent: TrayRow[] = lib.slice(0, 5).map((i) => ({
       id: i.id,
       title: i.title ?? i.text?.split('\n')[0] ?? i.url?.replace(/^https?:\/\/(www\.)?/, '') ?? 'Saved',
@@ -257,15 +315,22 @@ export function DesktopApp() {
         if (document.hasFocus()) {
           const it = getItem(id);
           const what = it?.url?.replace(/^https?:\/\/(www\.)?/, '') ?? it?.text?.slice(0, 40) ?? 'image';
-          toast(`Saved: ${what}`, { action: { label: 'Undo', onClick: () => trashItems([id]) } });
+          toast(`Saved: ${what}`, { action: { label: 'Undo', onClick: () => { beforeLayoutChange([id]); trashItems([id]); } } });
         }
       }),
       listen('tray:hello', sendTray),
-      listen<{ on: boolean; linksOnly: boolean }>('tray:capture', (next) => { setCapture(next); shell.current.capture = next; sendTray(); }),
+      listen<{ on: boolean; linksOnly: boolean }>('tray:capture', (next) => { setCapture(next); sendTray(); rerender(); }),
+      // Settings > Save new screenshots: the shell has copied a new screenshot into its media folder.
+      listen<string>('screenshot', async (image) => {
+        const id = await saveScreenshot(image);
+        toast('Saved screenshot', { action: { label: 'Undo', onClick: () => { beforeLayoutChange([id]); trashItems([id]); } } });
+      }),
       listen<string>('tray:open', (id) => { invoke('show_main'); if (getItem(id)) showItem(id); }),
       listen<string>('tray:search', (q) => { invoke('show_main'); setView({ kind: 'all' }); setQuery(q); addRecent(q); }),
       listen('tray:main', () => invoke('show_main')),
     ];
+    // Copies made while the page loaded: the shell holds them until now and sends them as `clip` events.
+    invoke('pending_clips', capturePrefs());
     return () => offs.forEach((off) => off());
   }, [handleLinks, sendTray, showItem]);
 
@@ -284,28 +349,45 @@ export function DesktopApp() {
     const enter = (e: DragEvent) => { if (!wanted(e)) return; e.preventDefault(); depth++; setDropOn(true); };
     const over = (e: DragEvent) => { if (wanted(e)) e.preventDefault(); };
     const leave = (e: DragEvent) => { if (!wanted(e)) return; depth = Math.max(0, depth - 1); if (!depth) setDropOn(false); };
-    const drop = async (e: DragEvent) => {
-      if (!wanted(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setDropOn(false);
-      const dt = e.dataTransfer!;
+    const take = async (dt: DataTransfer) => {
       const files = [...dt.files];
       if (files.length) {
         const ids = await saveFiles(files);
         if (ids.length < files.length) toast('Stash keeps images, videos, links and text', { error: !ids.length });
         return landed(ids);
       }
-      const uri = dt.getData('text/uri-list').split('\n').find((l) => l && !l.startsWith('#'));
-      const saved = saveText(uri || dt.getData('text/plain'));
+      const text = dt.getData('text/uri-list').split('\n').find((l) => l && !l.startsWith('#')) || dt.getData('text/plain');
+      if (!text.trim()) return;
+      const saved = saveText(text);
       if (saved) landed([saved.id]);
       else toast('Already saved');
+    };
+    const drop = (e: DragEvent) => {
+      if (!wanted(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropOn(false);
+      take(e.dataTransfer!);
+    };
+    // ⌘V outside a field saves what's on the clipboard (D19 "Paste a link"). WebKit only sends
+    // paste to a page with nothing editable focused when beforepaste is cancelled.
+    const field = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
+    const beforePaste = (e: Event) => { if (!field(e.target)) e.preventDefault(); };
+    const paste = (e: ClipboardEvent) => {
+      if (field(e.target) || !e.clipboardData) return;
+      e.preventDefault();
+      take(e.clipboardData);
     };
     addEventListener('dragenter', enter);
     addEventListener('dragover', over);
     addEventListener('dragleave', leave);
     addEventListener('drop', drop);
-    return () => { removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); };
+    addEventListener('beforepaste', beforePaste);
+    addEventListener('paste', paste);
+    return () => {
+      removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop);
+      removeEventListener('beforepaste', beforePaste); removeEventListener('paste', paste);
+    };
   }, [landed]);
 
   // ── Drag a card onto a board (D04) ─────────────────────────────────────
@@ -349,28 +431,42 @@ export function DesktopApp() {
 
   // ── Layout ─────────────────────────────────────────────────────────────
   const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : board?.name ?? null;
-  const empty = view.kind === 'trash' ? 'Nothing in Trash' : view.kind === 'clipboard' ? 'Copy a link, some text or an image and it lands here.'
-    : view.kind === 'board' ? 'Drag cards here from All items.' : searching ? 'Nothing matches that.' : 'Drop links, images or text anywhere, or copy something worth keeping.';
+  // Same order as the data above: Trash, then search, then the view.
+  const empty = view.kind === 'trash' ? <Empty key="trash" id="trash" art={<IlloBoard />} line="Nothing in Trash" />
+    : searching ? (
+      <Empty key="search" id="search" art={<IlloSearch />} line={query.trim() ? `Nothing matches “${query.trim()}”.` : 'Nothing matches these filters.'}
+        action={filtered ? { label: 'Clear filters', onClick: () => setFilters({}) } : undefined} />
+    ) : board ? (
+      <Empty key="board" id="board" art={<IlloBoard />} line={`Nothing in ${board.name} yet.`} action={{ label: 'Add from All items', onClick: () => go({ kind: 'all' }) }} />
+    ) : view.kind === 'clipboard' ? (
+      <Empty key="clipboard" id="clipboard" art={<IlloClipboard />} line="Copy a link or image and it shows up here."
+        action={capturePrefs().on ? undefined : { label: 'Turn on clipboard capture', onClick: () => { setCapture({ ...capturePrefs(), on: true }); sendTray(); rerender(); } }} />
+    ) : (
+      <FirstRun key="all" pair={pairing.state === 'paired' ? { label: 'Add a device', onClick: () => setPairOpen(true) } : { label: 'Connect', onClick: () => setConnecting('connect') }} />
+    );
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
-      <div className="app" onPointerDown={(e) => {
+      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
       }}>
-        <Sidebar view={view} go={go} boards={boards} clipsWaiting={clipsWaiting} over={over} pairing={pairing} onNewBoard={() => setNewBoard({ thenAdd: [] })} />
-        <main className="main">
-          {view.kind === 'settings' ? (
+        <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+          onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
+        <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
+          {view.kind === 'settings' || view.kind === 'apps' ? (
             <>
-              <div className="topbar" data-tauri-drag-region />
-              <Settings onTrash={() => go({ kind: 'trash' })} pairOpen={pairOpen} setPairOpen={setPairOpen} />
+              <div className="topbar" data-tauri-drag-region>{side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}</div>
+              {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
+                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />}
             </>
           ) : (
             <>
               <div className="topbar" data-tauri-drag-region>
+                {side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}
                 <label className="search">
                   <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
                   <input ref={searchRef} value={query} placeholder="Search everything" aria-label="Search"
@@ -402,7 +498,7 @@ export function DesktopApp() {
                         {view.kind === 'trash' && items.length ? (
                           <button className="btn btn-danger press" onClick={() => setConfirm({
                             title: 'Empty Trash?', body: `${plural(items.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Empty Trash',
-                            run: () => purgeItems(items.map((i) => i.id)),
+                            run: () => { beforeLayoutChange(items.map((i) => i.id)); purgeItems(items.map((i) => i.id)); },
                           })}>Empty Trash</button>
                         ) : board ? (
                           <IconButton label="Board options" onClick={(e) => {
@@ -424,9 +520,9 @@ export function DesktopApp() {
                       </span>
                     </div>
                   ) : searching ? <div className="head"><span className="label tnum">{plural(items.length, 'result')}</span></div> : <div style={{ height: 8 }} />}
-                  {items.length === 0 ? <div className="empty"><span>{empty}</span></div>
+                  {items.length === 0 ? empty
                     : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
-                    : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
+                    : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} frozen={side.moving} />}
                 </div>
               </div>
             </>
@@ -444,7 +540,7 @@ export function DesktopApp() {
             <div className="selbar" role="toolbar" aria-label="Selection">
               <span className="strong tnum" style={{ fontSize: 14, marginRight: 8 }}>{plural(selected.size, 'item')} selected</span>
               {view.kind === 'trash' ? (
-                <button className="btn press" onClick={() => { restoreItems([...selected]); setSelected(new Set()); }}>Restore</button>
+                <button className="btn press" onClick={() => { beforeLayoutChange([...selected]); restoreItems([...selected]); setSelected(new Set()); }}>Restore</button>
               ) : (
                 <>
                   <button className="btn press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); boardMenu([...selected], { x: r.left, y: r.top - 8 }); }}>Add to board</button>
@@ -474,41 +570,90 @@ export function DesktopApp() {
           <button className="btn btn-danger press" style={{ background: c.sunken }} onClick={() => { confirm.run(); setConfirm(null); }}>{confirm.action}</button>
         </>}><span style={{ color: c.textSecondary, fontSize: 14, lineHeight: '20px' }}>{confirm.body}</span></Dialog>
       ) : null}
-      {joinLink ? <Join url={joinLink.url} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
+      {joinLink ? <Join url={joinLink.url || undefined} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
+      {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
+      {connecting ? <Connect closable={connecting === 'connect'} onClose={() => setConnecting(null)} onHow={() => setHow(true)} /> : null}
+      {how ? <HowDialog onClose={() => setHow(false)} /> : null}
       <div className="dropzone" data-on={dropOn} aria-hidden={!dropOn}><div><span className="title">Drop to save</span></div></div>
       <Toaster position="bottom-right" />
     </DndContext>
   );
 }
 
-function Sidebar({ view, go, boards, clipsWaiting, over, pairing, onNewBoard }: {
-  view: View; go: (v: View) => void; boards: Board[]; clipsWaiting: boolean; over: string | null; pairing: ReturnType<typeof usePairing>; onNewBoard: () => void;
+/** Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): on the window ground, beside the
+ *  content panel. Two tiles, the boards, then sync, Trash and Settings as icons. */
+function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onNewBoard, onHide, onAdd, onConnect }: {
+  view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
+  pairing: ReturnType<typeof usePairing>; open: boolean; onNewBoard: () => void; onHide: () => void; onAdd: () => void; onConnect: () => void;
 }) {
   const c = useColors();
-  const paired = pairing.state === 'paired';
+  const icon = (on: boolean) => (on ? c.textPrimary : c.textSecondary);
+  // The cloud opens the devices popover (D20); the gear opens Settings.
+  const [devices, setDevices] = useState<DOMRect | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sync = syncState(pairing, busy);
+  const syncNowHere = () => { setBusy(true); syncNow().finally(() => setBusy(false)); };
   return (
-    <aside className="side" aria-label="Library">
-      <div className="drag" data-tauri-drag-region />
-      <div className="wordmark" data-tauri-drag-region>Stash</div>
-      <nav className="rows">
-        <button className="row press" aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => go({ kind: 'all' })}>All items</button>
-        <button className="row press" aria-current={view.kind === 'clipboard' ? 'page' : undefined} onClick={() => go({ kind: 'clipboard' })}>
-          Clipboard{clipsWaiting && view.kind !== 'clipboard' ? <span className="dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
-        </button>
-        <div className="gap" />
-        {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
-        <button className="row press" onClick={onNewBoard}>New board</button>
-      </nav>
-      <div className="side-foot">
-        <button className="sync" onClick={() => go({ kind: 'settings' })}>
-          <span className="dot" style={{ background: paired ? (pairing.error ? c.danger : c.success) : c.textTertiary }} />
-          <span className="label ellipsis">{paired ? syncLine(pairing) : 'On this Mac only'}</span>
-        </button>
-        <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={view.kind === 'trash' ? c.textPrimary : c.textSecondary} strokeWidth={1.75} /></IconButton>
-        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={view.kind === 'settings' ? c.textPrimary : c.textSecondary} strokeWidth={1.75} /></IconButton>
+    <aside className="side" aria-label="Library" inert={!open}>
+      <div className="side-top" data-tauri-drag-region>
+        <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
       </div>
+      <div className="brand" data-tauri-drag-region>
+        <span className="wordmark"><Mark />Stash</span>
+        <IconButton label="New board" onClick={onNewBoard}><Plus size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+      </div>
+      <nav className="tiles">
+        <button className="tile press" aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => go({ kind: 'all' })}>
+          <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
+          All items
+        </button>
+        <button className="tile press" aria-current={view.kind === 'clipboard' ? 'page' : undefined} onClick={() => go({ kind: 'clipboard' })}>
+          <span className="tile-top">
+            <span className="clip-icon" aria-hidden><i /><i /><i /></span>
+            {clipsWaiting && view.kind !== 'clipboard' ? <span className="dot" style={{ width: 7, height: 7, background: c.accent }} aria-label="New clips" /> : null}
+          </span>
+          Clipboard
+        </button>
+      </nav>
+      <nav className="rows" aria-label="Boards">
+        {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
+      </nav>
+      {tauri ? null : (
+        <button className="row press get-apps" aria-current={view.kind === 'apps' ? 'page' : undefined} onClick={() => go({ kind: 'apps' })}>
+          <Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} />Get the apps
+        </button>
+      )}
+      <div className="side-foot">
+        <span data-devices-trigger style={{ display: 'contents' }}>
+          <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} up pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
+            <SyncIcon kind={sync.kind} />
+          </IconButton>
+        </span>
+        <span className="spacer" />
+        <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} /></IconButton>
+      </div>
+      {devices ? (
+        <DevicesPopover anchor={devices} pairing={pairing} busy={busy} onClose={() => setDevices(null)} onSync={syncNowHere}
+          onAdd={() => { setDevices(null); onAdd(); }} onConnect={() => { setDevices(null); onConnect(); }} />
+      ) : null}
     </aside>
   );
+}
+
+/** The Stagger mark (DESIGN.md Logo): two white cards on a cobalt square, on a 16-unit grid. */
+const Mark = () => (
+  <svg width={22} height={22} viewBox="0 0 16 16" aria-hidden>
+    <rect width={16} height={16} rx={3.75} fill="var(--accent)" />
+    <rect x={3} y={3} width={4} height={7} rx={1.25} fill="#FFFFFF" />
+    <rect x={9} y={6} width={4} height={7} rx={1.25} fill="#FFFFFF" />
+  </svg>
+);
+
+/** With the sidebar hidden, its toggle moves to the start of the top bar (past the traffic lights in the app). */
+function ShowSidebar({ onClick }: { onClick: () => void }) {
+  const c = useColors();
+  return <IconButton label="Show sidebar" onClick={onClick}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
 }
 
 function BoardRow({ board, current, over, go }: { board: Board; current: boolean; over: boolean; go: (v: View) => void }) {
@@ -523,6 +668,52 @@ function BoardRow({ board, current, over, go }: { board: Board; current: boolean
       </span>
       <span className="ellipsis">{board.name}</span>
     </button>
+  );
+}
+
+/** Empty states (brief: a spot illustration, one line, an action). The illustration rises 8px over
+ *  300ms the first time each one shows, never again (motion-spec 2.7; FirstRise on the phone). */
+function Empty({ id, art, line, action, children }: {
+  id: string; art: ReactNode; line: ReactNode; action?: { label: string; onClick: () => void }; children?: ReactNode;
+}) {
+  const [first] = useState(() => pref.get(`seen.${id}`, '') !== '1');
+  useEffect(() => { if (first) pref.set(`seen.${id}`, '1'); }, [first, id]);
+  return (
+    <div className="empty">
+      <div className="illo" data-first={first}>{art}</div>
+      {typeof line === 'string' ? <span className="empty-line">{line}</span> : line}
+      {action ? <button className="btn btn-sunken press" onClick={action.onClick}>{action.label}</button> : null}
+      {children}
+    </div>
+  );
+}
+
+/** D19 first run: the empty library and its four ways in. The extension has no store page yet, so no Get it. */
+function FirstRun({ pair }: { pair: { label: string; onClick: () => void } }) {
+  const c = useColors();
+  const ways = [
+    { icon: Clipboard, label: 'Paste a link', hint: '⌘V anywhere in Stash' },
+    { icon: ImageUp, label: 'Drop images or files', hint: 'Onto this window' },
+    { icon: Puzzle, label: 'Add the browser extension', hint: 'Right-click any image to save it' },
+    { icon: Smartphone, label: 'Pair your phone', hint: 'Share from any app into Stash', action: pair },
+  ];
+  return (
+    <Empty id="home" art={<IlloHome />} line={
+      <div className="empty-text">
+        <span className="title">Nothing saved yet</span>
+        <span className="hint">Four ways in. Use whichever is closest.</span>
+      </div>
+    }>
+      <div className="ways">
+        {ways.map((w) => (
+          <div key={w.label} className="way">
+            <w.icon size={18} color={c.textSecondary} strokeWidth={1.75} />
+            <span className="grow"><span className="strong ellipsis">{w.label}</span><span className="label ellipsis">{w.hint}</span></span>
+            {w.action ? <button className="btn btn-line press" onClick={w.action.onClick}>{w.action.label}</button> : null}
+          </div>
+        ))}
+      </div>
+    </Empty>
   );
 }
 

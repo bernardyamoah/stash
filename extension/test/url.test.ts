@@ -49,6 +49,8 @@ test('siteOf turns what people type into a host', () => {
 test('libraryOrigin accepts only http(s)', () => {
   assert.equal(libraryOrigin('http://localhost:8787/'), 'http://localhost:8787');
   assert.equal(libraryOrigin('https://stash.example.workers.dev/v1'), 'https://stash.example.workers.dev');
+  assert.equal(libraryOrigin('https://stash.bernardyamoah.com/api/'), 'https://stash.bernardyamoah.com/api');
+  assert.equal(libraryOrigin('https://stash.bernardyamoah.com/api/v1/?x=1'), 'https://stash.bernardyamoah.com/api');
   assert.equal(libraryOrigin('ftp://x.com'), null);
   assert.equal(libraryOrigin('localhost:8787'), null);
 });

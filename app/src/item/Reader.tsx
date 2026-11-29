@@ -12,6 +12,7 @@ import { getItem } from '../db';
 import { describeSource } from '../sources';
 import { font, radius, type as ty, useColors } from '../theme';
 import { SourceMark, Spinner } from '../ui/Card';
+import { IconButton } from '../ui/m3/IconButton';
 import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
 import { MenuList, Popover } from './Popover';
@@ -59,21 +60,20 @@ export function Reader() {
   const body = { fontFamily: font.w400, fontSize: size, lineHeight: lh, letterSpacing: (-0.4 * size) / 18, color: c.textPrimary };
   const head = (n: number) => ({ fontFamily: font.w550, fontSize: n, lineHeight: Math.round(n * 1.3), letterSpacing: -0.02 * n, color: c.textPrimary });
   const meta = [item.readMin ? `${item.readMin} min read` : null, item.author].filter(Boolean).join(' · ');
-  const icon = (I: typeof Link, color = c.textPrimary) => <I size={20} color={color} strokeWidth={1.75} />;
 
   return (
     <View style={[styles.screen, { backgroundColor: c.surface, paddingTop: insets.top }]}>
       <View style={styles.nav}>
-        <Press onPress={() => router.back()} accessibilityLabel="Back" hitSlop={4} style={styles.round}>{icon(ArrowLeft)}</Press>
+        <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
         <View style={styles.site}>
           <SourceMark s={s} icon={item.icon} c={c} />
           <Text numberOfLines={1} style={{ fontFamily: font.w450, fontSize: 13, lineHeight: 16, color: c.textSecondary, flexShrink: 1 }}>{s.label}</Text>
         </View>
         <View style={styles.tools}>
-          <Press onPress={() => setPanel(true)} accessibilityLabel="Text size" hitSlop={4} style={[styles.round, { backgroundColor: c.sunken }]}>
-            <Text style={{ fontFamily: font.w450, fontSize: 15, lineHeight: 19, color: c.textPrimary }}>Aa</Text>
-          </Press>
-          {url ? <Press onPress={() => setMenu(true)} accessibilityLabel="More" hitSlop={4} style={styles.round}>{icon(EllipsisVertical)}</Press> : null}
+          <IconButton label="Text size" onPress={() => setPanel(true)}>
+            <Text style={{ fontFamily: font.w450, fontSize: 17, lineHeight: 22, color: c.textPrimary }}>Aa</Text>
+          </IconButton>
+          {url ? <IconButton icon={EllipsisVertical} label="More" onPress={() => setMenu(true)} /> : null}
         </View>
       </View>
 
@@ -113,7 +113,7 @@ export function Reader() {
       </ScrollView>
 
       {/* Text size panel (pen "Text size popover"). No Serif option: Literata isn't bundled. */}
-      <Popover visible={panel} onClose={() => setPanel(false)} top={insets.top + 52} width={220} padding={16} radius={16} bordered>
+      <Popover visible={panel} onClose={() => setPanel(false)} top={insets.top + 56} width={220} padding={16} radius={16} bordered>
         <View style={styles.slider}>
           <Press onPress={() => step(-1)} accessibilityLabel="Smaller text" hitSlop={12}>
             <Text style={{ fontFamily: font.w450, fontSize: 13, lineHeight: 16, color: c.textSecondary }}>A</Text>
@@ -136,7 +136,7 @@ export function Reader() {
           </Press>
         </View>
       </Popover>
-      <Popover visible={menu} onClose={() => setMenu(false)} top={insets.top + 52} right={8} width={216}>
+      <Popover visible={menu} onClose={() => setMenu(false)} top={insets.top + 8} right={8} width={216}>
         <MenuList
           onClose={() => setMenu(false)}
           items={[
@@ -152,10 +152,10 @@ export function Reader() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  nav: { height: 52, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  // The pass's small top bar row: 64dp, 48dp icon buttons (MOBILE-PASS G4, G5).
+  nav: { height: 64, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   site: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
-  tools: { flexDirection: 'row', gap: 2 },
+  tools: { flexDirection: 'row' },
   column: { width: '100%', alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, gap: 16 },
   cover: { aspectRatio: 16 / 9, borderRadius: radius.input, overflow: 'hidden' },
   outline: { borderRadius: radius.input, borderWidth: 1 },

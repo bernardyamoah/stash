@@ -1,8 +1,9 @@
-// A11 Add manually and A11b Write a note. A link goes through the share pipeline (save.ts),
-// so it lands as a Processing card and fills in like any share.
+// A11 Add to Stash: Paste link (the copied link, saved in one tap), Type a link, Write a note
+// (A11b). A link goes through the share pipeline (save.ts), so it lands as a Processing card and
+// fills in like any share.
 import * as Clipboard from 'expo-clipboard';
-import { ChevronRight, Link, PenLine, Plus, StickyNote, X } from 'lucide-react-native';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ClipboardPaste, Link, PenLine, Plus, StickyNote, X } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,15 +15,29 @@ import { openItem } from '../ui/Grid';
 import { Press } from '../ui/Press';
 import { Sheet } from '../ui/Sheet';
 import { snack } from '../ui/Snackbar';
-import { IconButton } from '../ui/TopBar';
+import { IconButton } from '../ui/m3/IconButton';
+import { ListRow } from '../ui/m3/List';
+import { Field } from './BoardSheets';
 import { newestId } from './data';
 
 /** `boardId`: opened from a board, so what's added also goes on that board. */
 export function AddSheet({ visible, onClose, boardId }: { visible: boolean; onClose: () => void; boardId?: string }) {
-  const c = useColors();
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [url, setUrl] = useState('');
+  const [typing, setTyping] = useState(false);
+  const [clip, setClip] = useState<string | null>(null); // a copied link, offered as "Paste link"
   const [writing, setWriting] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setTyping(false);
+    let alive = true;
+    // hasStringAsync first: it doesn't read the clip, so an empty clipboard costs no system toast.
+    Clipboard.hasStringAsync()
+      .then((has) => (has ? Clipboard.getStringAsync() : ''))
+      .then((s) => alive && setClip(/^https?:\/\/\S+$/i.test(s.trim()) ? s.trim() : null))
+      .catch(() => alive && setClip(null));
+    return () => { alive = false; };
+  }, [visible]);
 
   const save = (raw: string) => {
     const text = raw.trim();
@@ -42,44 +57,36 @@ export function AddSheet({ visible, onClose, boardId }: { visible: boolean; onCl
       .catch(() => snack({ text: "Couldn't save that" }));
   };
 
-  const paste = async () => {
-    const s = await Clipboard.getStringAsync().catch(() => '');
-    if (s.trim()) save(s);
-    else input.current?.focus(); // nothing copied: type it instead
-  };
-
-  const typed = url.trim().length > 0;
   return (
     <>
       <Sheet visible={visible} onClose={onClose} title="Add to Stash">
-        <View style={[styles.link, { backgroundColor: c.sunken }]}>
-          <Link size={20} color={c.textSecondary} strokeWidth={1.75} />
-          <TextInput
-            ref={input}
-            value={url}
-            onChangeText={setUrl}
-            placeholder="Paste a link"
-            placeholderTextColor={c.textSecondary}
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={() => save(url)}
-            cursorColor={c.accent}
-            selectionColor={c.accentSoft}
-            accessibilityLabel="Link"
-            style={[ty.body, styles.linkInput, { color: c.textPrimary }]}
-          />
-          <Press onPress={typed ? () => save(url) : paste} hitSlop={4} style={[styles.paste, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <Text style={[styles.smallLabel, { color: c.textPrimary }]}>{typed ? 'Save' : 'Paste'}</Text>
-          </Press>
+        {/* The sheet pads 16dp; list rows run full bleed. */}
+        <View style={styles.bleed}>
+          {clip ? <ListRow icon={ClipboardPaste} title="Paste link" supporting={clip.replace(/^https?:\/\/(www\.)?/i, '')} onPress={() => save(clip)} /> : null}
+          {typing ? (
+            // Takes the row's 56dp slot, so nothing below moves.
+            <View style={styles.field}>
+              <Field
+                value={url}
+                onChangeText={setUrl}
+                autoFocus
+                placeholder="Link"
+                keyboardType="url"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                returnKeyLabel="Save"
+                onSubmitEditing={() => save(url)}
+                accessibilityLabel="Link"
+                style={styles.input}
+              />
+            </View>
+          ) : (
+            <ListRow icon={Link} title="Type a link" onPress={() => setTyping(true)} />
+          )}
+          <ListRow icon={PenLine} title="Write a note" onPress={() => { onClose(); setWriting(true); }} />
+          {/* The pen's "Recent photos" strip needs expo-image-picker, which isn't installed. */}
         </View>
-        {/* The pen's "Recent photos" row needs expo-image-picker, which isn't installed. */}
-        <Press onPress={() => { onClose(); setWriting(true); }} style={[styles.noteRow, { borderColor: c.border }]}>
-          <PenLine size={20} color={c.textPrimary} strokeWidth={1.75} />
-          <Text style={[styles.rowLabel, { color: c.textPrimary }]}>Write a note</Text>
-          <ChevronRight size={20} color={c.textSecondary} strokeWidth={1.75} />
-        </Press>
       </Sheet>
       <NoteEditor visible={writing} onClose={() => setWriting(false)} boardId={boardId} />
     </>
@@ -116,7 +123,7 @@ function NoteEditor({ visible, onClose, boardId }: { visible: boolean; onClose: 
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
         <View style={styles.bar}>
-          <IconButton onPress={onClose} label="Close"><X size={22} color={c.textPrimary} strokeWidth={1.75} /></IconButton>
+          <IconButton icon={X} label="Close" onPress={onClose} />
           <Text style={[styles.title, { color: c.textPrimary }]}>Note</Text>
           <Press onPress={save} disabled={!ok} accessibilityRole="button" accessibilityState={{ disabled: !ok }} style={[styles.save, { backgroundColor: c.ink, opacity: ok ? 1 : 0.4 }]}>
             <Text style={[styles.rowLabel, { flex: 0, color: c.onInk }]}>Save</Text>
@@ -173,11 +180,10 @@ function TagChip({ tag, on, onPress }: { tag: string; on: boolean; onPress: () =
 }
 
 const styles = StyleSheet.create({
-  link: { height: 52, borderRadius: radius.input, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 6 },
-  linkInput: { flex: 1, paddingVertical: 0 },
-  paste: { height: 40, borderRadius: 9, borderWidth: 1, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  bleed: { marginHorizontal: -16 },
+  field: { height: 56, paddingHorizontal: 16, justifyContent: 'center' },
+  input: { height: 48, minHeight: 48 },
   smallLabel: { fontFamily: ty.cardTitle.fontFamily, fontSize: 14, lineHeight: 17 },
-  noteRow: { height: 52, borderRadius: radius.input, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
   rowLabel: { flex: 1, fontFamily: ty.cardTitle.fontFamily, fontSize: 15, lineHeight: 20 },
   bar: { height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: 4, paddingRight: 8, gap: 4 },
   title: { flex: 1, fontFamily: ty.title.fontFamily, fontSize: 18, lineHeight: 22, letterSpacing: -0.3 },

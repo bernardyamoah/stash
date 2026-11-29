@@ -2,7 +2,7 @@
 
 This is the one personal library behind one Worker. There are no accounts (brief A1). Devices pair once and get a device key.
 
-**Base URL:** set per device. During local development it's `http://localhost:8787`.
+**Base URL:** set per device. The deployed library is `https://stash.bernardyamoah.com/api`; during local development it's `http://localhost:8787`.
 
 **Auth:** every route except `POST /v1/library` (first device only) and `POST /v1/pair/claim` needs `Authorization: Bearer <deviceKey>`.
 - Device keys are random, 32 bytes, base64url.

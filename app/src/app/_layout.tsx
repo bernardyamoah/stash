@@ -18,6 +18,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
           {/* Card to detail: the spec's reduced-motion crossfade until shared transitions are stable (motion-spec 2.6). */}
           <Stack.Screen name="item/[id]" options={{ animation: 'fade' }} />
+          {/* Pairing v2: the scanner's tick hands over to A23 in place. */}
+          <Stack.Screen name="pair/connected" options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen
             name="sheet"
             options={{

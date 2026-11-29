@@ -29,7 +29,7 @@ export function Popover({ visible, onClose, top, right = 16, width, padding = 0,
   if (!visible) return null;
   return (
     <>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close menu" />
+      <Pressable style={[StyleSheet.absoluteFill, styles.over]} onPress={onClose} accessibilityLabel="Close menu" />
       <Animated.View
         entering={reduced ? fadeIn : popIn}
         exiting={out}
@@ -61,6 +61,7 @@ export function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () =>
 }
 
 const styles = StyleSheet.create({
-  card: { position: 'absolute', transformOrigin: 'top right', boxShadow: '0 12px 32px rgba(13,13,18,0.16)' }, // Float shadow
+  over: { zIndex: 2 }, // above the floating app bar (zIndex 1) whose button opened it
+  card: { position: 'absolute', zIndex: 2, transformOrigin: 'top right', boxShadow: '0 12px 32px rgba(13,13,18,0.16)' }, // Float shadow
   row: { height: 48, paddingHorizontal: 16, gap: 14, flexDirection: 'row', alignItems: 'center' },
 });

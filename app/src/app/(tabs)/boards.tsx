@@ -1,53 +1,57 @@
-// A07 Boards: a 2-column grid of board tiles (2x2 collage of the latest four pictures, name,
-// count), ending in "New board" (A07b sheet).
+// A07 Boards: large "Boards" bar that collapses on scroll, a 2-column grid of board tiles (name,
+// count, and a cover: a 2x2 collage of the latest four pictures, or the latest one alone when
+// there are fewer), and the extended FAB "New board" (A07b sheet), the screen's one cobalt.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { type Board, allBoards, createBoard, subscribe } from '../../db';
 import { FieldSheet } from '../../organise/BoardSheets';
 import { plural } from '../../organise/data';
+import { Fab } from '../../organise/Fab';
 import { radius, type as ty, useColors } from '../../theme';
+import { EmptyState } from '../../ui/Illo';
 import { Press } from '../../ui/Press';
+import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 
 const MARGIN = 12;
 const GAP = 8;
 
 export default function Boards() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [boards, setBoards] = useState(allBoards);
   const [creating, setCreating] = useState(false);
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large');
   useEffect(() => subscribe(() => setBoards(allBoards())), []);
   const w = (width - MARGIN * 2 - GAP) / 2;
+  const create = () => setCreating(true);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
-      <View style={styles.topBar}>
-        <Text style={[ty.display, { color: c.textPrimary }]}>Boards</Text>
-        {boards.length ? <Text style={[ty.label, { color: c.textSecondary, fontVariant: ['tabular-nums'] }]}>{plural(boards.length, 'board')}</Text> : null}
-      </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.grid}>
-        {boards.map((b) => <Tile key={b.id} board={b} size={w} />)}
-        <Press onPress={() => setCreating(true)} accessibilityRole="button" style={{ width: w, gap: 10 }}>
-          <View style={[styles.collage, styles.center, { width: w, height: w, backgroundColor: c.sunken }]}>
-            <View style={[styles.plus, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <Plus size={20} color={c.textPrimary} strokeWidth={1.75} />
-            </View>
-          </View>
-          <View style={styles.text}>
-            <Text style={[styles.name, { color: c.textSecondary }]}>New board</Text>
-            <Text style={[ty.label, { color: c.textTertiary }]}>Empty</Text>
-          </View>
-        </Press>
-      </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {boards.length ? (
+        <Animated.ScrollView
+          onScroll={bar.onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.grid, { paddingTop: top }]}
+        >
+          {boards.map((b) => <Tile key={b.id} board={b} size={w} />)}
+        </Animated.ScrollView>
+      ) : (
+        // The illustration carries the screen's one cobalt, so the FAB steps aside for a quiet button.
+        <View style={[styles.empty, { paddingTop: top }]}>
+          <EmptyState kind="board" line="No boards yet" action={{ label: 'New board', onPress: create }} />
+        </View>
+      )}
+      <AppBar variant="large" title="Boards" scrollY={bar.scrollY} />
+      {boards.length ? <Fab label="New board" scrollY={bar.scrollY} onPress={create} /> : null}
       <FieldSheet
         visible={creating}
         title="New board"
-        label="Name"
+        label="Board name"
         action="Create"
         onClose={() => setCreating(false)}
         onSubmit={(name) => { createBoard(name); setCreating(false); }}
@@ -58,21 +62,19 @@ export default function Boards() {
 
 function Tile({ board, size }: { board: Board; size: number }) {
   const c = useColors();
+  // The 2x2 starts at four pictures, so a young board never shows empty grey cells.
+  const collage = board.covers.length >= 4;
+  const cell = (uri: string | undefined) => (
+    <View style={[styles.cell, { backgroundColor: c.sunken }]}>
+      {uri ? <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+    </View>
+  );
   return (
     <Press onPress={() => router.push(`/board/${board.id}`)} accessibilityRole="button" accessibilityLabel={`${board.name}, ${plural(board.count, 'item')}`} style={{ width: size, gap: 10 }}>
-      <View style={[styles.collage, { width: size, height: size }]}>
-        {[0, 1].map((r) => (
-          <View key={r} style={styles.half}>
-            {[0, 1].map((k) => {
-              const uri = board.covers[r * 2 + k];
-              return (
-                <View key={k} style={[styles.half, { backgroundColor: c.sunken }]}>
-                  {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-                </View>
-              );
-            })}
-          </View>
-        ))}
+      <View style={[styles.cover, { width: size, height: size }]}>
+        {collage
+          ? [0, 1].map((r) => <View key={r} style={styles.row}>{cell(board.covers[r * 2])}{cell(board.covers[r * 2 + 1])}</View>)
+          : cell(board.covers[0])}
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.card, borderWidth: 1, borderColor: c.mediaOutline }]} />
       </View>
       <View style={styles.text}>
@@ -84,12 +86,12 @@ function Tile({ board, size }: { board: Board; size: number }) {
 }
 
 const styles = StyleSheet.create({
-  topBar: { height: 56, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 20, paddingHorizontal: MARGIN, paddingTop: 8, paddingBottom: 24 },
-  collage: { borderRadius: radius.card, overflow: 'hidden', gap: 2 },
-  half: { flex: 1, flexDirection: 'row', gap: 2 },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  plus: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  // 88 at the foot: the last row clears the FAB (16 gap + 56 + 16).
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 20, paddingHorizontal: MARGIN, paddingBottom: 88 },
+  empty: { flex: 1, justifyContent: 'center' },
+  cover: { borderRadius: radius.card, overflow: 'hidden', gap: 2 },
+  row: { flex: 1, flexDirection: 'row', gap: 2 },
+  cell: { flex: 1 },
   text: { gap: 2, paddingHorizontal: 2 },
   name: { fontFamily: ty.cardTitle.fontFamily, fontSize: 15, lineHeight: 20, letterSpacing: -0.15 },
 });

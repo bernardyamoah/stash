@@ -98,6 +98,15 @@ export function saveClip(c: Clip): string | null {
   return id;
 }
 
+/** Settings > Save new screenshots: the shell has copied a new screenshot into its media folder
+ *  (stash-media://). It's an Image in the Clipboard list, like the other captures. */
+export async function saveScreenshot(image: string): Promise<string> {
+  const el = new Image();
+  el.src = image;
+  await el.decode().catch(() => {});
+  return saveClip({ text: null, url: null, image, w: el.naturalWidth || null, h: el.naturalHeight || null })!;
+}
+
 const MAX_BROWSER_IMAGE = 640;
 
 /** D05 and D12: images and videos from Finder or the file picker. In the app they're kept in the

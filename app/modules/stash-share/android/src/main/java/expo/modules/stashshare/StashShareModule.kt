@@ -1,8 +1,11 @@
 package expo.modules.stashshare
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -76,6 +79,30 @@ class StashShareModule : Module() {
         activity.startActivity(launch)
         activity.finish()
       }
+    }
+
+    // Settings > Quick Settings tile > Add: the system's own add-tile prompt (API 33+). True once the tile is in the panel.
+    AsyncFunction("addTile") { promise: Promise ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction promise.resolve(false)
+      if (Build.VERSION.SDK_INT >= 33) {
+        ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
+          ComponentName(ctx, SaveClipboardTile::class.java),
+          "Save clipboard",
+          Icon.createWithResource(ctx, R.drawable.ic_stash_tile),
+          ctx.mainExecutor
+        ) { result ->
+          val added = result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+            result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+          if (added) SaveClipboardTile.setAdded(ctx, true)
+          promise.resolve(added)
+        }
+      } else {
+        promise.resolve(false)
+      }
+    }
+
+    Function("tileAdded") {
+      appContext.reactContext?.let { SaveClipboardTile.isAdded(it) } ?: false
     }
 
     // Exact constants from motion-spec; older devices fall back or stay silent.

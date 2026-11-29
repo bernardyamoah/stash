@@ -4,15 +4,15 @@
 // Chrome draws the popup window with no motion of its own; inside, only the label crossfade and
 // the contextual icon swap move (motion-spec 3.8).
 import {
-  ArrowUpRight, Ban, Check, CircleAlert, CircleCheck, CloudOff, CopyCheck, EyeOff, LoaderCircle, PenLine, Plus, RotateCw, Undo2, X,
+  ArrowUpRight, Ban, Check, CircleAlert, CircleCheck, CloudOff, CopyCheck, EyeOff, Laptop, LoaderCircle, PenLine, Plus, Puzzle,
+  RotateCw, Smartphone, Undo2, X,
 } from 'lucide';
 import { type Conn, mediaUrl } from './lib/api.ts';
 import { h, icon, type IconNode, logo, send, swap, swapIcon } from './lib/dom.ts';
 import { HINT_ICON, slug, TYPE_ICON } from './lib/icons.ts';
 import { pairForm } from './lib/pair.ts';
-import { getDevice, getSettings } from './lib/store.ts';
-import { type Board, type BoardsResult, type SaveRecord, type SaveState, type Settings, TYPE_LABEL } from './lib/types.ts';
-import { addressOf } from './lib/url.ts';
+import { getDevice } from './lib/store.ts';
+import { type Board, type BoardsResult, type SaveRecord, type SaveState, TYPE_LABEL } from './lib/types.ts';
 
 const app = document.getElementById('app') as HTMLElement;
 const params = new URLSearchParams(location.search);
@@ -20,7 +20,6 @@ const params = new URLSearchParams(location.search);
 const inWindow = params.has('win');
 if (inWindow) window.addEventListener('blur', () => window.close());
 
-let settings: Settings;
 let unwatch = () => {};
 
 const getConn = async (): Promise<Conn | null> => {
@@ -39,7 +38,6 @@ const openInStash = (id?: string) =>
   chrome.tabs.create({ url: id ? `stash://item/${encodeURIComponent(id)}` : 'stash://' });
 
 async function main(): Promise<void> {
-  settings = await getSettings();
   let saveId = params.get('save');
   let focus = params.get('focus') === 'boards';
   if (!saveId) {
@@ -454,32 +452,45 @@ function blockedView(rec: SaveRecord): () => void {
   return () => {};
 }
 
-// ---- not connected: pair by the 8-character code
+// ---- not connected: E04 · Pairing v2, type the code from the other device
 
 function pairView(): () => void {
   app.replaceChildren(
+    h('div', { class: 'pair-mark' }, logo(32)),
     h(
-      'header',
-      { class: 'head' },
-      h('div', { class: 'thumb thumb-logo' }, logo(44)),
-      h('div', { class: 'status' }, h('p', { class: 'status-label' }, 'Connect Stash'), h('p', { class: 'sub sub-wrap' }, 'Type the code from Settings, Devices on your phone or computer.')),
+      'div',
+      { class: 'pair-text' },
+      h('p', { class: 'pair-title' }, 'Type the code'),
+      h('p', { class: 'pair-hint' }, 'Open Stash on your other device', h('br'), '→ Add a device'),
     ),
-    pairForm({
-      autofocus: true,
-      baseUrl: settings.baseUrl,
-      onPaired: async () => {
+    pairForm({ autofocus: true, onPaired: connectedView }),
+  );
+  return () => {};
+}
+
+const KIND_ICON: Record<string, IconNode> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
+
+/** Connected: the tick (contextual icon swap), the device it joined through, then back to saving. */
+function connectedView(other?: { name: string; kind: string }): void {
+  const tick = h('span', { class: 'pair-mark' });
+  app.replaceChildren(
+    tick,
+    h(
+      'div',
+      { class: 'pair-text' },
+      h('p', { class: 'pair-title' }, 'Connected'),
+      other ? h('p', { class: 'pair-device' }, icon(KIND_ICON[other.kind] ?? Laptop, 16), h('span', {}, other.name)) : null,
+    ),
+    h('button', {
+      type: 'button',
+      class: 'btn btn-primary btn-block',
+      onclick: async () => {
         if (inWindow) return window.close();
         watch(await saveActiveTab()); // the click that opened the popup was a save: finish it
       },
-    }),
-    h(
-      'footer',
-      { class: 'foot' },
-      h('span', { class: 'foot-note' }, addressOf(settings.baseUrl)),
-      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => chrome.runtime.openOptionsPage() }, 'Settings'),
-    ),
+    }, 'Done'),
   );
-  return () => {};
+  swapIcon(tick, h('span', { class: 'pair-tick' }, icon(Check, 18)));
 }
 
 void main();

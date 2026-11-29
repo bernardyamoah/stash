@@ -1,5 +1,6 @@
-// A08 Board detail: title, description, count, masonry. The more menu (A08b) renames, edits
-// the description or deletes the board (A08c); its items stay in the library.
+// A08 Board detail: large bar (name, "42 items · updated 2h ago") that collapses on scroll, the
+// description, masonry. The more menu (A08b) renames, edits the description or deletes the board
+// (A08c); its items stay in the library.
 import { router, useLocalSearchParams } from 'expo-router';
 import { EllipsisVertical, FileText, PencilLine, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +18,8 @@ import { ease, radius, t, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
 import { Grid } from '../../ui/Grid';
 import { Press } from '../../ui/Press';
-import { IconButton, TopBar } from '../../ui/TopBar';
+import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
+import { IconButton } from '../../ui/m3/IconButton';
 
 const ago = (ms: number) => {
   const s = timeAgo(ms);
@@ -34,6 +36,8 @@ export default function BoardScreen() {
   const [edit, setEdit] = useState<'name' | 'description' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [adding, setAdding] = useState(false);
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large');
   useEffect(() => subscribe(() => { setBoard(getBoard(id)); setItems(boardItems(id)); }), [id]);
 
   // Keep drawing the board while the screen pops after a delete, so it never flashes blank.
@@ -43,22 +47,14 @@ export default function BoardScreen() {
   if (!b) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   const updated = boardUpdated(b.id);
-  const header = (
-    <View style={styles.header}>
-      <Text numberOfLines={1} style={[ty.display, { color: c.textPrimary }]}>{b.name}</Text>
-      {b.description ? <Text style={[ty.body, { color: c.textSecondary }]}>{b.description}</Text> : null}
-      <Text style={[ty.label, { color: c.textSecondary }]}>
-        {plural(b.count, 'item')}{updated ? ` · updated ${ago(updated)}` : ''}
-      </Text>
-    </View>
-  );
-
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar right={<IconButton onPress={() => setMenu(true)} label="More"><EllipsisVertical size={22} color={c.textPrimary} strokeWidth={1.75} /></IconButton>} />
       <Grid
         items={items}
-        header={header}
+        top={top}
+        onScroll={bar.onScroll}
+        animate
+        header={b.description ? <Text style={[styles.description, { color: c.textSecondary }]}>{b.description}</Text> : undefined}
         bottom={insets.bottom + 96}
         empty={
           <View style={styles.empty}>
@@ -70,12 +66,20 @@ export default function BoardScreen() {
           </View>
         }
       />
+      <AppBar
+        variant="large"
+        back
+        title={b.name}
+        supporting={`${plural(b.count, 'item')}${updated ? ` · updated ${ago(updated)}` : ''}`}
+        scrollY={bar.scrollY}
+        actions={<IconButton icon={EllipsisVertical} label="More" onPress={() => setMenu(true)} />}
+      />
       {/* An empty board's illustration already carries the screen's one cobalt. */}
       {items.length ? <Fab onPress={() => setAdding(true)} bottom={insets.bottom + 16} /> : null}
 
       {menu ? (
         <Menu
-          top={insets.top + 52}
+          top={insets.top + 56}
           onClose={() => setMenu(false)}
           items={[
             { icon: PencilLine, label: 'Rename', onPress: () => setEdit('name') },
@@ -89,7 +93,7 @@ export default function BoardScreen() {
       <FieldSheet
         visible={edit === 'name'}
         title="Rename board"
-        label="Name"
+        label="Board name"
         action="Save"
         initial={b.name}
         onClose={() => setEdit(null)}
@@ -176,7 +180,7 @@ function IlloBoard() {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 8, paddingTop: 4, paddingHorizontal: 16, paddingBottom: 16 },
+  description: { ...ty.body, paddingHorizontal: 16, paddingBottom: 12 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 32, paddingHorizontal: 24 },
   quiet: { height: 40, borderRadius: radius.button, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   label14: { fontFamily: ty.cardTitle.fontFamily, fontSize: 14, lineHeight: 17 },

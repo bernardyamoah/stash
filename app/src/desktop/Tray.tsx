@@ -4,6 +4,7 @@
 import { Check, Search } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { Colors } from '../theme';
+import { ClipboardArt } from '../ui/IlloArt';
 import { css, tokens } from './styles';
 import { emitTo, invoke, listen } from './tauri';
 
@@ -88,7 +89,7 @@ export function Tray() {
           <button role="switch" aria-checked={state.capture.on} aria-label="Clipboard capture" className="toggle" onClick={() => capture(!state.capture.on)} />
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '10px 6px' }}>
-          <div className="label strong" style={{ padding: '0 10px 6px' }}>Recent</div>
+          {rows.length ? <div className="label strong" style={{ padding: '0 10px 6px' }}>Recent</div> : null}
           {rows.length ? rows.map((r) => (
             <button key={r.id} className={isNew(r.id) ? 'trow new press' : 'trow press'} onClick={() => { emitTo('main', 'tray:open', r.id); hide(); }}>
               <span className="lthumb">{r.media ? <img src={r.media} alt="" /> : null}</span>
@@ -97,7 +98,12 @@ export function Tray() {
                 <span className="label ellipsis">{r.source} · {r.time}</span>
               </span>
             </button>
-          )) : <div className="label" style={{ padding: '8px 10px' }}>Nothing saved yet.</div>}
+          )) : (
+            <div className="empty" style={{ height: '100%', justifyContent: 'center', padding: '0 16px' }}>
+              <span className="illo"><ClipboardArt c={c} /></span>
+              <span className="empty-line">Copy a link or image and it shows up here.</span>
+            </div>
+          )}
         </div>
         <div style={{ padding: 10, borderTop: `1px solid ${c.border}` }}>
           <button className="btn press" style={{ width: '100%', background: c.sunken }} onClick={() => { emitTo('main', 'tray:main'); hide(); }}>Open Stash</button>

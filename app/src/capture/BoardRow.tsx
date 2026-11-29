@@ -1,12 +1,14 @@
-// A01 board row in the quick-save sheet: "New", then recent boards by their cover. Tapping a board
-// toggles the item in it: the ring fades over t-micro and the check uses the contextual icon swap
-// (motion-spec 2.1). Nothing else moves. "New" turns the row into a name field in place.
+// A01 board row in the quick-save sheet: a "Boards" heading with a "New" text button, then recent
+// boards by their cover. Tapping a board toggles the item in it: the ring fades over t-micro and the
+// check uses the contextual icon swap (motion-spec 2.1). Nothing else moves. "New" turns the row
+// into a name field in place.
 import { Image } from 'expo-image';
 import { Check, Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { type Board, addToBoard, allBoards, createBoard, db, itemBoards, removeFromBoard } from '../db';
+import { TextButton } from '../ui/m3/TextButton';
 import { Press } from '../ui/Press';
 import { radius, spring, t, type as ty, useColors } from '../theme';
 
@@ -51,8 +53,11 @@ export function BoardRow({ itemId }: { itemId: string | null }) {
   };
 
   return (
-    <View style={styles.wrap}>
-      <Text style={[styles.label, { color: c.textSecondary }]}>Add to board</Text>
+    <View>
+      <View style={styles.heading}>
+        <Text accessibilityRole="header" style={[ty.subheader, { color: c.textSecondary }]}>Boards</Text>
+        <View style={styles.new}><TextButton label="New" tone="primary" onPress={() => setNaming(true)} /></View>
+      </View>
       {naming ? (
         <View style={styles.rowSpace}>
           <View style={[styles.field, { backgroundColor: c.sunken, borderColor: c.accent }]}>
@@ -73,12 +78,6 @@ export function BoardRow({ itemId }: { itemId: string | null }) {
         </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.bleed} contentContainerStyle={styles.row}>
-          <Press onPress={() => setNaming(true)} accessibilityLabel="New board" style={styles.tileCol}>
-            <View style={[styles.tile, styles.newTile, { borderColor: c.textTertiary }]}>
-              <Plus size={20} color={c.textSecondary} strokeWidth={1.75} />
-            </View>
-            <Text numberOfLines={1} style={[styles.name, { color: c.textSecondary }]}>New</Text>
-          </Press>
           {boards.map((b) => <Tile key={b.id} board={b} on={picked.has(b.id)} onPress={() => toggle(b.id)} />)}
         </ScrollView>
       )}
@@ -123,15 +122,14 @@ function Tile({ board, on, onPress }: { board: Board; on: boolean; onPress: () =
 
 const TILE = 64;
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  label: { fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 16 },
+  heading: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  new: { marginRight: -12 }, // the label's right edge sits on the sheet's 16dp margin
   // The row runs to the screen edges, and 2dp past its own so the selection ring isn't clipped.
   bleed: { marginHorizontal: -16, marginVertical: -2 },
-  row: { paddingHorizontal: 16, paddingVertical: 2, gap: 12 },
+  row: { paddingHorizontal: 16, paddingVertical: 2, gap: 8 },
   rowSpace: { minHeight: TILE + 22 }, // same height as the tiles, so the sheet doesn't jump
-  tileCol: { width: TILE, alignItems: 'center', gap: 6 },
+  tileCol: { width: TILE + 8, alignItems: 'center', gap: 6 },
   tile: { width: TILE, height: TILE, borderRadius: radius.input, overflow: 'hidden' },
-  newTile: { borderWidth: 1.25, alignItems: 'center', justifyContent: 'center' },
   edge: { borderRadius: radius.input, borderWidth: 1 },
   ring: { position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, borderRadius: radius.card, borderWidth: 2 },
   badge: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

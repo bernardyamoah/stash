@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static assets only. New Pages projects now deploy as Workers static assets ("wrangler pages project
+  // create" delegates here); public/_headers still scopes COOP/COEP to /app.
+  "name": "stash-site",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  "workers_dev": true,
+  "preview_urls": true,
+  // The custom domain creates the DNS record; the sync Worker's
+  // stash.bernardyamoah.com/api/* route keeps running in front of this domain.
+  "routes": [{ "pattern": "stash.bernardyamoah.com", "custom_domain": true }]
+}

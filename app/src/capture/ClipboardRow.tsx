@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Dimensions, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, FadeOut, LinearTransition, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { hostOf } from '../classify';
+import { usePref } from '../settings/prefs';
 import { describeSource, logoColor } from '../sources';
 import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
@@ -21,8 +22,10 @@ export function ClipboardRow() {
   const c = useColors();
   const reduced = useReducedMotion();
   const [clip, setClip] = useState<Clip | null>(null);
+  const offer = usePref('offerClipboard'); // Settings > "Offer what I copied"
 
   useEffect(() => {
+    if (!offer) return setClip(null);
     let alive = true;
     const check = () => {
       if (sharing.on) return; // Android 12+ would toast "Stash pasted from your clipboard" over the share sheet
@@ -33,7 +36,7 @@ export function ClipboardRow() {
     check();
     const app = AppState.addEventListener('change', (s) => s === 'active' && check());
     return () => { alive = false; app.remove(); };
-  }, []);
+  }, [offer]);
 
   if (!clip) return null;
 

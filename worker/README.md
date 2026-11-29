@@ -31,17 +31,36 @@ Keep the `deviceKey` it returns. It's shown once, and every other call needs it 
 
 For local secrets, put lines like `TYPESAFE_API_KEY=...` in a `.dev.vars` file next to `wrangler.toml`. It's git-ignored.
 
-## Deploying later
+## Deployed
 
-1. Sign in: `npx wrangler login`
-2. Create the database: `npx wrangler d1 create stash`, then paste the printed `database_id` into `wrangler.toml`.
-3. Create the bucket: `npx wrangler r2 bucket create stash-media`
-4. Apply migrations: `npx wrangler d1 migrations apply DB --remote`
-5. Deploy: `npx wrangler deploy`
-6. Add Jev: `npx wrangler secret put TYPESAFE_API_KEY`
-7. Call `POST /v1/library` straight away from the phone. Whoever calls it first owns the library.
+The Worker is deployed to Cloudflare as `stash`. Its library address is `https://stash.bernardyamoah.com/api`, so routes live at `https://stash.bernardyamoah.com/api/v1/...`.
 
-If every device is ever lost, reopen the library with `npx wrangler d1 execute stash --remote --command "DELETE FROM library"` and call `POST /v1/library` again. Items and boards stay.
+- `wrangler.toml` routes only `stash.bernardyamoah.com/api/*` to the Worker; the rest of the hostname is the Pages site. The Worker strips the `/api` prefix, so local dev still serves `/v1` at the root.
+- `workers.dev` and preview URLs are off. The route only answers once `stash.bernardyamoah.com` has a proxied DNS record, which adding the Pages custom domain creates.
+- D1 database `stash` and R2 bucket `stash-media` already exist, and migrations are applied.
+- `ALLOWED_ORIGINS` adds `https://stash.bernardyamoah.com` to the built-in origins.
+- `ALLOW_PRIVATE_FETCH` is never set here. `TYPESAFE_API_KEY` isn't set yet.
+
+To ship a change:
+
+```bash
+npx wrangler d1 migrations apply DB --remote   # only when migrations/ changed
+npx wrangler deploy
+```
+
+Add Jev later with `npx wrangler secret put TYPESAFE_API_KEY`.
+
+The first `POST /api/v1/library` claims the library. Call it from the phone as soon as the hostname resolves: until a device claims it, anyone who finds the address can.
+
+If every device is ever lost, reopen the library with `npx wrangler d1 execute stash --remote --command "DELETE FROM library"` and call `POST /api/v1/library` again. Items and boards stay.
+
+### Starting over on another account
+
+1. `npx wrangler login`
+2. `npx wrangler d1 create stash`, then paste the printed `database_id` into `wrangler.toml`.
+3. `npx wrangler r2 bucket create stash-media`
+4. Change the route in `wrangler.toml` to your own zone.
+5. `npx wrangler d1 migrations apply DB --remote`, then `npx wrangler deploy`.
 
 ## Notes
 

@@ -26,6 +26,7 @@ How it behaves:
 - **Kind:** devices report `phone` on Android and `desktop` on web.
 - **Extras (sync agent, 29 Nov 2026; the signatures above are unchanged):**
   - `typedUrl()` returns the library URL typed last, kept after unpairing, to prefill a pairing form.
+  - Pairing v2 (29 Nov 2026): `libraryUrl()` is the library a first device creates and typed codes go to: the address saved by "Use your own server", else the built-in one from app.json `extra.libraryUrl` (forks change that one value). `connectFirstDevice(deviceName, ownServer?)` creates the library there; a `409` comes back as `SyncError` `library_exists` whose message tells the person to scan a code from a device already in it. An own server is saved once it answers (made the library, or already has one).
   - `unpair()` revokes this device's key on the Worker first. It throws (and stays paired) when offline or when this is the library's only device (`409 last_device`), because a library with no device can never pair again. A `401` anywhere means the device was forgotten elsewhere; the key is dropped and `usePairing()` turns `unpaired`.
   - Media: pushed rows carry `/v1/media/<id>` for local files (uploaded first); the phone keeps its `file://` copy and downloads other devices' media into `Paths.document/media`. On web nothing is downloaded, so `item.media` / `item.file` can be a `/v1/media/<id>` path that needs `Authorization: Bearer <key>` to fetch.
   - Empty Trash and the 30-day purge are local only: the API has no purge, so the library keeps its trashed copy.

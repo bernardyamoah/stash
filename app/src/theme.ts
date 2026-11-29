@@ -85,6 +85,11 @@ export const type = {
   labelStrong: { fontFamily: font.w450, fontSize: 12, lineHeight: 16 },
   chip: { fontFamily: font.w450, fontSize: 11, lineHeight: 14, letterSpacing: 0.22 },
   code: { fontFamily: font.mono, fontSize: 12, lineHeight: 18 },
+  // Mobile pass (stash.pen "02 Components"), not in DESIGN.md's hierarchy yet: list supporting
+  // text, list subheaders, and button labels (the ink button, FAB and bottom app bar).
+  supporting: { fontFamily: font.w400, fontSize: 14, lineHeight: 19 },
+  subheader: { fontFamily: font.w550, fontSize: 14, lineHeight: 19 },
+  button: { fontFamily: font.w450, fontSize: 15, lineHeight: 20 },
 } as const;
 
 export const radius = { menuRow: 6, button: 10, input: 12, card: 14, sheet: 24, pill: 999 };

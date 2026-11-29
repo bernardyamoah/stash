@@ -101,5 +101,5 @@ export type Msg =
   | { type: 'allow-site'; host: string; tabId: number }
   | { type: 'flush' };
 
-export type PairResult = { ok: true } | { ok: false; status: number; message: string };
+export type PairResult = { ok: true; with?: { name: string; kind: string } } | { ok: false; status: number; message: string };
 export type BoardsResult = { boards: Board[]; covers: Record<string, string> };

@@ -52,8 +52,8 @@ async function library(s: Settings): Promise<HTMLElement> {
     : h(
         'div',
         { class: 'pair-block' },
-        rowText('Connect to your library', 'Type the code from Settings, Devices on your phone or computer. A code lasts 10 minutes.'),
-        pairForm({ large: true, baseUrl: s.baseUrl, onPaired: () => void render() }),
+        rowText('Type the code', 'Open Stash on your other device → Add a device'),
+        pairForm({ large: true, onPaired: () => void render() }),
       );
 
   const input = h('input', { id: 'address', type: 'url', value: s.baseUrl, 'aria-label': 'Library address', spellcheck: 'false' });
@@ -67,7 +67,7 @@ async function library(s: Settings): Promise<HTMLElement> {
   save.addEventListener('click', async () => {
     const origin = libraryOrigin(input.value);
     if (!origin) {
-      error.textContent = 'Use a full address, like http://localhost:8787';
+      error.textContent = 'Use a full address, like https://stash.example.com';
       return;
     }
     // localhost is granted at install; any other library needs its own permission, asked on this click.

@@ -153,6 +153,12 @@ describe('library and devices', () => {
     const r = await send('GET', '/v1/items', { key: key1, headers: { origin: 'http://localhost:8081' } });
     expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:8081');
   });
+
+  it('serves the same routes under /api, as deployed', async () => {
+    expect((await call('GET', '/api/v1/devices', { key: key1 })).status).toBe(200);
+    expect((await call('GET', '/api/v1/devices')).status).toBe(401);
+    expect((await call('GET', '/apiv1/devices', { key: key1 })).status).toBe(404);
+  });
 });
 
 describe('items and boards', () => {

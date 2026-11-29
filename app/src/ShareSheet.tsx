@@ -1,5 +1,5 @@
 // A01 Quick save: slides up over the app that shared, saves on its own, and
-// leaves after 3s unless touched. Every timing is from motion-spec 2.1.
+// leaves after 3s unless touched; the countdown runs under the handle. Every timing is from motion-spec 2.1.
 import { Image } from 'expo-image';
 import {
   AudioLines, Clapperboard, Code, CircleCheck, CloudOff, CopyCheck, Image as ImageIcon, Link, MessageSquareText,
@@ -25,7 +25,7 @@ import { type Item, getItem, updateItem } from './db';
 import { useLive } from './item/parts';
 import { ACTION, type SaveResult, saveShare } from './save';
 import { describeSource, sourceFromReferrer } from './sources';
-import { Spinner } from './ui/Card';
+import { SourceMark, Spinner } from './ui/Card';
 import { Press } from './ui/Press';
 import { ease, radius, spring, t, type as ty, useColors } from './theme';
 
@@ -305,15 +305,18 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
     transform: [{ scale: reduced ? 1 : 0.9 + 0.1 * swap.get() }],
     filter: reduced ? [] : [{ blur: 4 * (1 - swap.get()) }],
   }));
-  const barStyle = useAnimatedStyle(() => ({ opacity: bar.get(), transform: [{ scaleX: countdown.get() }] }));
+  const countdownStyle = useAnimatedStyle(() => ({ opacity: bar.get() }));
+  const remainingStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: countdown.get() }] }));
 
   const done = phase !== 'idle' && phase !== 'saving';
   const label = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Saved offline', duplicate: 'Already saved' }[phase];
+  // Saved: the source's real logo, then "TikTok · @handle".
+  const source = phase === 'saved' && item?.source ? describeSource(item.source, item.type) : null;
   const sub =
     phase === 'saving' ? (from ? `From ${from} · reading the page` : 'Reading the page')
     : phase === 'offline' ? "Syncs when you're back online"
     : phase === 'duplicate' && item ? `In Stash since ${sinceLabel(item.created)}`
-    : phase === 'saved' ? [item?.source && `From ${describeSource(item.source, item.type).label}`, item?.handle].filter(Boolean).join(' · ')
+    : phase === 'saved' ? [source?.label, item?.handle].filter(Boolean).join(' · ')
     : '';
   const ResultIcon = phase === 'offline' ? CloudOff : phase === 'duplicate' ? CopyCheck : CircleCheck;
   const resultColor = phase === 'offline' ? c.textSecondary : phase === 'duplicate' ? c.accentInk : c.success;
@@ -344,6 +347,10 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
           style={[styles.sheet, { backgroundColor: c.surface, paddingBottom: insets.bottom + 4 }, sheetStyle]}
         >
           <View style={styles.handleRow}><View style={[styles.handle, { backgroundColor: c.border }]} /></View>
+          {/* Under the handle, not by Done, so it can't read as Done's progress (MOBILE-PASS quick-save). */}
+          <Animated.View style={[styles.countdown, { backgroundColor: c.sunken }, countdownStyle]}>
+            <Animated.View style={[styles.remaining, { backgroundColor: c.textSecondary }, remainingStyle]} />
+          </Animated.View>
 
           <View style={[styles.header, post && { minHeight: 44 }]}>
             <View style={[styles.thumb, post ? [styles.avatar, { backgroundColor: c.border }] : { backgroundColor: c.sunken }]}>
@@ -365,7 +372,10 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
                   {done ? <Animated.View style={[StyleSheet.absoluteFill, styles.center, resultStyle]}><ResultIcon size={18} color={resultColor} strokeWidth={1.75} /></Animated.View> : null}
                 </View>
               </View>
-              <Text numberOfLines={1} style={[styles.from, { color: c.textSecondary }]}>{sub}</Text>
+              <View style={styles.fromRow}>
+                {source && item ? <SourceMark s={source} icon={item.icon} c={c} /> : null}
+                <Text numberOfLines={1} style={[styles.from, { color: c.textSecondary }]}>{sub}</Text>
+              </View>
             </View>
             {phase === 'duplicate' ? (
               <Press onPress={() => StashShare.openApp()} style={[styles.view, { backgroundColor: c.sunken }]}>
@@ -416,7 +426,6 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
           <View style={{ paddingTop: 4 }}>
             <Press onPress={exit} style={[styles.done, { backgroundColor: c.ink }]}>
               <Text style={[styles.doneLabel, { color: c.onInk }]}>Done</Text>
-              <Animated.View style={[styles.bar, { backgroundColor: c.onInk + '66' }, barStyle]} />
             </Press>
           </View>
         </Animated.View>
@@ -455,10 +464,12 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0,
     // Material 3 sheet metrics, to sit with the native in-app sheets: 28dp corners, 32x4 handle.
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingTop: 0, paddingHorizontal: 16, gap: 20,
+    paddingTop: 0, paddingHorizontal: 16, gap: 16,
   },
-  handleRow: { alignItems: 'center', paddingTop: 22, marginBottom: 2 },
+  handleRow: { height: 48, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 32, height: 4, borderRadius: 2 },
+  countdown: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  remaining: { flex: 1, transformOrigin: 'left' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   thumb: { width: 42, height: 56, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   thumbEdge: { borderRadius: 8, borderWidth: 1 },
@@ -469,16 +480,16 @@ const styles = StyleSheet.create({
   icon: { width: 18, height: 18 },
   stacked: { position: 'absolute', left: 0, top: 0 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  from: { fontFamily: ty.body.fontFamily, fontSize: 13, lineHeight: 16 },
+  fromRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  from: { fontFamily: ty.body.fontFamily, fontSize: 13, lineHeight: 16, flexShrink: 1 },
   view: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', minHeight: 30 },
   typeChip: { minHeight: 30, paddingLeft: 10, paddingRight: 12, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 6 },
   tagChip: { minHeight: 30, paddingLeft: 12, paddingRight: 10, borderRadius: radius.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipLabel: { fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 16 },
   skel: { height: 30, borderRadius: radius.pill },
-  note: { minHeight: 48, borderRadius: radius.input, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5 },
-  input: { flex: 1, minHeight: 48, padding: 0 },
-  done: { minHeight: 52, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  note: { minHeight: 56, borderRadius: radius.input, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5 },
+  input: { flex: 1, minHeight: 52, padding: 0 },
+  done: { minHeight: 52, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center' },
   doneLabel: { fontFamily: ty.cardTitle.fontFamily, fontSize: 15, lineHeight: 19 },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, transformOrigin: 'left' },
 });

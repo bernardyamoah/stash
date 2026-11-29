@@ -84,21 +84,51 @@ export function Menu({ at, items, onClose, width }: { at: { x: number; y: number
   );
 }
 
-export function Dialog({ title, children, onClose, actions }: { title: string; children?: ReactNode; onClose: () => void; actions: ReactNode }) {
+/** Enters by CSS transition from data-state="enter". Parents unmount it when it closes, so the exit
+ *  plays on a copy left in its place, starting from wherever the entrance had got to. Esc closes at
+ *  once (keyboard, no motion). */
+export function Dialog({ title, children, onClose, actions, showTitle = true, icon, className }: {
+  title: string; children?: ReactNode; onClose: () => void; actions: ReactNode; showTitle?: boolean; icon?: ReactNode; className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const instant = useRef(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); instant.current = true; onClose(); } };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
   }, [onClose]);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.getBoundingClientRect(); // the enter state is drawn before it changes, so it transitions
+    el.dataset.state = 'open';
+    return () => { if (!instant.current) exitCopy(el); };
+  }, []);
   return (
-    <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="dialog">
-        <div className="title">{title}</div>
+    <div ref={ref} className="scrim" data-state="enter" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={className ? `dialog ${className}` : 'dialog'}>
+        {showTitle ? <div className="title dialog-title">{icon}{title}</div> : null}
         {children}
         <div className="dialog-actions">{actions}</div>
       </div>
     </div>
   );
+}
+
+function exitCopy(el: HTMLElement) {
+  const box = el.querySelector<HTMLElement>('.dialog');
+  if (!box || !el.isConnected) return;
+  const from = getComputedStyle(box);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.removeAttribute('data-state');
+  copy.style.pointerEvents = 'none';
+  copy.setAttribute('aria-hidden', 'true');
+  document.body.append(copy);
+  const timing = { duration: reduced ? 150 : 250, easing: reduced ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' as const };
+  copy.querySelector('.dialog')!.animate(reduced
+    ? [{ opacity: from.opacity }, { opacity: 0 }]
+    : [{ opacity: from.opacity, transform: from.transform, filter: from.filter }, { opacity: 0, transform: 'translateY(10px) scale(0.95)', filter: 'blur(8px)' }], timing);
+  copy.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], timing).onfinish = () => copy.remove();
 }
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {

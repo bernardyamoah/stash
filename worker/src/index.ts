@@ -83,7 +83,8 @@ export default {
 
 async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  const path = url.pathname.replace(/\/+$/, '');
+  // Deployed under /api on the site's hostname; local dev serves /v1 at the root.
+  const path = url.pathname.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '');
   const m = req.method;
   if (m === 'POST' && path === '/v1/library') return createLibrary(req, env);
   if (m === 'POST' && path === '/v1/pair/claim') return claim(req, env);

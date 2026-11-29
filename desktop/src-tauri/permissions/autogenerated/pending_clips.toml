@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pending-clips"
+description = "Enables the pending_clips command without any pre-configured scope."
+commands.allow = ["pending_clips"]
+
+[[permission]]
+identifier = "deny-pending-clips"
+description = "Denies the pending_clips command without any pre-configured scope."
+commands.deny = ["pending_clips"]

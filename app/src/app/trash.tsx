@@ -1,61 +1,78 @@
-// A14b Trash, reached from Settings. Tap a card to restore it; "Empty Trash" deletes for good
-// behind a confirm. Each item also goes on its own 30 days after it was trashed.
-import { Hourglass } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+// A14b Trash, reached from Settings: a large bar ("8 items · kept 30 days") and the trashed cards,
+// dimmed. Tapping one opens A14d, a sheet with Restore and Delete now; "Empty Trash" deletes
+// everything for good behind a confirm. Each item also goes on its own 30 days after it was trashed.
+import { Trash2, Undo2 } from 'lucide-react-native';
+import { useEffect, useState, type ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TYPE_LABEL } from '../classify';
 import { type Item, purgeItems, restoreItems, subscribe, trashItems, trashedItems } from '../db';
 import { plural, purgeExpired } from '../organise/data';
-import { radius, type as ty, useColors } from '../theme';
+import { describeSource } from '../sources';
+import { type as ty, useColors } from '../theme';
+import { SourceMark } from '../ui/Card';
 import { Dialog } from '../ui/Dialog';
 import { Grid } from '../ui/Grid';
-import { Press } from '../ui/Press';
+import { Sheet } from '../ui/Sheet';
 import { snack } from '../ui/Snackbar';
-import { TopBar } from '../ui/TopBar';
+import { AppBar, useAppBarInset, useAppBarScroll } from '../ui/m3/AppBar';
+import { ListRow, ListThumb } from '../ui/m3/List';
+import { TextButton } from '../ui/m3/TextButton';
 
-const restore = (item: Item) => {
-  restoreItems([item.id]);
-  snack({ text: 'Restored', undo: () => trashItems([item.id]) });
-};
+const DAY = 86_400_000;
+const daysLeft = (deleted: number | null) => Math.max(1, Math.ceil(((deleted ?? Date.now()) + 30 * DAY - Date.now()) / DAY));
+// The pen draws trashed cards at 55%: they read as gone without hiding what they are.
+const dim = (_: Item, card: ReactElement) => <View style={styles.dim}>{card}</View>;
 
 export default function Trash() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Item[]>(trashedItems);
   const [confirm, setConfirm] = useState(false);
+  const [picked, setPicked] = useState<Item | null>(null);
+  const bar = useAppBarScroll();
+  const top = useAppBarInset('large');
   useEffect(() => {
     purgeExpired();
     setItems(trashedItems());
     return subscribe(() => setItems(trashedItems()));
   }, []);
 
+  const restore = (item: Item) => {
+    setPicked(null);
+    restoreItems([item.id]);
+    snack({ text: 'Restored', undo: () => trashItems([item.id]) });
+  };
+  const remove = (item: Item) => {
+    setPicked(null);
+    purgeItems([item.id]);
+    snack({ text: 'Deleted' });
+  };
+
   const n = items.length;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar
-        right={n ? (
-          <Press onPress={() => setConfirm(true)} hitSlop={14} accessibilityRole="button" style={styles.empty}>
-            <Text style={[ty.labelStrong, { color: c.danger }]}>Empty Trash</Text>
-          </Press>
-        ) : null}
-      />
       <Grid
         items={items}
-        onPress={restore}
+        top={top}
+        onScroll={bar.onScroll}
+        onPress={setPicked}
+        wrap={dim}
+        animate
         bottom={insets.bottom + 24}
-        header={
-          <View style={styles.header}>
-            <Text style={[ty.display, { color: c.textPrimary }]}>Trash</Text>
-            {n ? (
-              <View style={[styles.notice, { backgroundColor: c.sunken }]}>
-                <Hourglass size={16} color={c.textSecondary} strokeWidth={1.75} />
-                <Text style={[styles.noticeText, { color: c.textSecondary }]}>{plural(n, 'item')} · each goes 30 days after you trash it</Text>
-              </View>
-            ) : null}
-          </View>
-        }
         empty={<Text style={[ty.body, { color: c.textSecondary, textAlign: 'center', marginTop: 48 }]}>Nothing in Trash</Text>}
       />
+      <AppBar
+        variant="large"
+        back
+        title="Trash"
+        supporting={n ? `${plural(n, 'item')} · kept 30 days` : undefined}
+        scrollY={bar.scrollY}
+        actions={n ? <TextButton label="Empty Trash" tone="danger" onPress={() => setConfirm(true)} /> : null}
+      />
+      <Sheet visible={!!picked} onClose={() => setPicked(null)}>
+        {picked ? <Picked item={picked} onRestore={() => restore(picked)} onDelete={() => remove(picked)} /> : null}
+      </Sheet>
       <Dialog
         visible={confirm}
         title="Empty Trash?"
@@ -70,9 +87,39 @@ export default function Trash() {
   );
 }
 
+/** A14d: the item (thumb, title, source · days left), then Restore and Delete now. */
+function Picked({ item, onRestore, onDelete }: { item: Item; onRestore: () => void; onDelete: () => void }) {
+  const c = useColors();
+  const s = describeSource(item.source, item.type);
+  const left = daysLeft(item.deleted);
+  return (
+    // The sheet pads 16dp; list rows run full bleed.
+    <View style={styles.bleed}>
+      <View style={styles.item}>
+        <ListThumb uri={item.media} />
+        <View style={styles.text}>
+          <Text numberOfLines={1} style={[ty.body, { color: c.textPrimary }]}>{item.title ?? item.text ?? TYPE_LABEL[item.type]}</Text>
+          <View style={styles.meta}>
+            <SourceMark s={s} icon={item.icon} c={c} />
+            <Text numberOfLines={1} style={[ty.label, { color: c.textSecondary, flexShrink: 1 }]}>{s.label}</Text>
+            <Text style={[ty.label, { color: c.textTertiary }]}>·</Text>
+            <Text style={[ty.label, { color: c.textSecondary }]}>{plural(left, 'day')} left</Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.rows}>
+        <ListRow icon={Undo2} title="Restore" onPress={onRestore} />
+        <ListRow icon={Trash2} title="Delete now" danger onPress={onDelete} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  empty: { paddingHorizontal: 12, height: 40, justifyContent: 'center' },
-  header: { gap: 16, paddingHorizontal: 16, paddingBottom: 8 },
-  notice: { minHeight: 44, borderRadius: radius.input, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  noticeText: { flex: 1, fontFamily: ty.body.fontFamily, fontSize: 13, lineHeight: 16 },
+  dim: { opacity: 0.55 },
+  bleed: { marginHorizontal: -16 },
+  item: { height: 72, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
+  text: { flex: 1, gap: 2 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rows: { paddingVertical: 8 },
 });

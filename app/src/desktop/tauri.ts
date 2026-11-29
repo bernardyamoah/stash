@@ -8,6 +8,7 @@ type TauriGlobal = {
   };
   http: { fetch: typeof fetch };
   opener: { openUrl(url: string): Promise<void> };
+  window?: { getCurrentWindow(): { setTheme(theme: 'light' | 'dark' | null): Promise<void> } };
 };
 
 export const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
@@ -24,6 +25,9 @@ export function listen<T>(event: string, fn: (payload: T) => void): Unlisten {
 }
 
 export const emitTo = (target: string, event: string, payload?: unknown) => { tauri?.event.emitTo(target, event, payload); };
+
+/** The window's light or dark appearance (null follows macOS), which the sidebar vibrancy draws in. */
+export const setWindowTheme = (choice: 'light' | 'dark' | 'auto') => { tauri?.window?.getCurrentWindow().setTheme(choice === 'auto' ? null : choice).catch(() => {}); };
 
 /** Web links only, in the default browser. */
 export function openUrl(url: string | null | undefined) {

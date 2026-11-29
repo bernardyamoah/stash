@@ -1,5 +1,6 @@
 // Sync with the library Worker (CONTRACT.md is the interface; worker/API.md the routes).
 // The device key and base URL live in expo-sqlite's kv-store and are never logged.
+import Constants from 'expo-constants';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
@@ -13,7 +14,7 @@ export type Pairing =
   | { state: 'unpaired' }
   | { state: 'paired'; baseUrl: string; deviceId: string; lastSync: number | null; error: string | null };
 
-const K = { key: 'sync.key', url: 'sync.url', device: 'sync.device', last: 'sync.last', typed: 'sync.typedUrl' };
+const K = { key: 'sync.key', url: 'sync.url', device: 'sync.device', last: 'sync.last', typed: 'sync.typedUrl', own: 'sync.ownServer' };
 const cursorKey = (t: Table) => `sync.cursor.${t}`;
 const KIND = Platform.OS === 'web' ? 'desktop' : 'phone';
 
@@ -37,6 +38,12 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => void liste
 export function usePairing(): Pairing {
   return useSyncExternalStore(subscribe, () => snapshot);
 }
+
+// The library this build talks to. Forks change app.json's extra.libraryUrl, nothing else.
+const BUILT_IN: string = Constants.expoConfig?.extra?.libraryUrl ?? 'https://stash.bernardyamoah.com/api';
+
+/** Where a first device creates the library and typed codes go: "Use your own server" if set, else the built-in one. */
+export const libraryUrl = () => Storage.getItemSync(K.own) ?? BUILT_IN;
 
 /** The library URL typed last (kept after unpairing), to prefill the pairing form. */
 export const typedUrl = () => Storage.getItemSync(K.typed) ?? '';
@@ -86,6 +93,24 @@ export async function createLibrary(baseUrl: string, deviceName: string): Promis
     method: 'POST', body: { deviceName: cleanName(deviceName), kind: KIND },
   });
   adopt(base, r);
+}
+
+/**
+ * "No, start fresh" (or "Use your own server" with `ownServer`): creates the library for this first device.
+ * An own server is kept once it answers, so typed codes go there too. 409 means the library already has
+ * devices: the message tells the person to scan a code from one of them.
+ */
+export async function connectFirstDevice(deviceName: string, ownServer?: string): Promise<void> {
+  const base = ownServer ? normalizeUrl(ownServer) : libraryUrl();
+  const keep = () => { if (ownServer) Storage.setItemSync(K.own, base); }; // only once it answered as a library
+  try {
+    await createLibrary(base, deviceName);
+  } catch (e) {
+    if (!(e instanceof SyncError && e.status === 409)) throw e;
+    keep();
+    throw new SyncError(409, 'library_exists', 'Stash is already set up on another device. Scan the code it shows to connect.');
+  }
+  keep();
 }
 
 export async function claimCode(baseUrl: string, code: string, deviceName: string): Promise<void> {

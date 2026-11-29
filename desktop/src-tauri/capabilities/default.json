@@ -9,6 +9,14 @@
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
+    "core:window:allow-set-theme",
+    "allow-set-capture",
+    "allow-set-screenshots",
+    "allow-pending-links",
+    "allow-pending-clips",
+    "allow-show-main",
+    "allow-hide-tray",
+    "allow-save-media",
     "deep-link:default",
     {
       "identifier": "opener:allow-open-url",

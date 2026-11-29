@@ -33,12 +33,6 @@ export function Swap({ on, off, onNode }: { on: boolean; off: ReactNode; onNode:
   );
 }
 
-/** "Type and tags", "Boards", "Note": the 12px section label from stash.pen. */
-export function SectionLabel({ children }: { children: string }) {
-  const c = useColors();
-  return <Text style={{ fontFamily: font.w450, fontSize: 12, lineHeight: 15, letterSpacing: 0.24, color: c.textSecondary }}>{children}</Text>;
-}
-
 /** The ink button (DESIGN.md button-primary at Android height). One per view. */
 export function PrimaryButton({ label, onPress, icon }: { label: string; onPress: () => void; icon?: ReactNode }) {
   const c = useColors();
@@ -55,8 +49,13 @@ export const fullDate = (ms: number) => {
   const d = new Date(ms);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
+/** "12 Nov", with the year only when it isn't this one. */
+export const shortDate = (ms: number) => {
+  const d = new Date(ms);
+  return d.getFullYear() === new Date().getFullYear() ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : fullDate(ms);
+};
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  primary: { height: 48, borderRadius: 10, paddingHorizontal: 20, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  primary: { height: 52, borderRadius: 12, paddingHorizontal: 20, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
 });

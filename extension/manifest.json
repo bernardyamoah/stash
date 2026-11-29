@@ -14,7 +14,7 @@
   "background": { "service_worker": "background.js" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "permissions": ["activeTab", "scripting", "contextMenus", "storage", "alarms"],
-  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "host_permissions": ["https://stash.bernardyamoah.com/*", "http://localhost/*", "http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "commands": {
     "save-page": {

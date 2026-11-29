@@ -13,7 +13,7 @@ import { type Item, db, updateItem } from '../db';
 import { font, radius, t, useColors } from '../theme';
 import { Press } from '../ui/Press';
 import { Sheet } from '../ui/Sheet';
-import { PrimaryButton, SectionLabel, Swap } from './parts';
+import { PrimaryButton, Swap } from './parts';
 
 // stash.pen order. Audio has no pen chip yet; it sits after Video.
 export const TYPE_ICON: Record<ItemType, LucideIcon> = {
@@ -48,17 +48,14 @@ export function TypeSheet({ item, visible, focusTags, onClose }: { item: Item; v
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Type and tags">
-      <View style={styles.section}>
-        <SectionLabel>Type</SectionLabel>
-        <View style={styles.wrap}>
-          {(Object.keys(TYPE_ICON) as ItemType[]).map((type) => (
-            <TypeChip key={type} type={type} on={item.type === type} onPress={() => updateItem(item.id, { type })} />
-          ))}
-        </View>
+      {/* A06d: the chips label themselves, so no "Type" or "Tags" headings. */}
+      <View style={styles.wrap}>
+        {(Object.keys(TYPE_ICON) as ItemType[]).map((type) => (
+          <TypeChip key={type} type={type} on={item.type === type} onPress={() => updateItem(item.id, { type })} />
+        ))}
       </View>
 
       <View style={styles.section}>
-        <SectionLabel>Tags</SectionLabel>
         {item.tags.length ? (
           <View style={styles.wrap}>
             {item.tags.map((tag) => <TagChip key={tag} tag={tag} onRemove={() => updateItem(item.id, { tags: item.tags.filter((x) => x !== tag) })} />)}

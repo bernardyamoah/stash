@@ -26,6 +26,10 @@ type Native = {
   close(): void;
   openApp(): void;
   haptic(kind: HapticKind): void;
+  /** Android 13+: asks the system to add the "Save clipboard" tile. True if it's in the panel now. */
+  addTile(): Promise<boolean>;
+  /** Whether the tile is in the Quick Settings panel, as far as Stash has seen. */
+  tileAdded(): boolean;
 };
 
 export default requireNativeModule<Native>('StashShare');

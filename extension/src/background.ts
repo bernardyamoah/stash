@@ -379,7 +379,13 @@ async function pair(code: string, linkBase?: string): Promise<PairResult> {
     });
     await chrome.storage.local.set({ device: { key: r.deviceKey, id: r.deviceId, name, baseUrl: s.baseUrl, since: Date.now() } satisfies Device });
     void flush();
-    return { ok: true };
+    // "Connected · MacBook Air": the other device seen most recently made the code.
+    // shortcut: lastSeen moves once a minute; use the claim's own answer if the Worker ever names the code's maker.
+    const { devices } = await api<{ devices: { name: string; kind: string; lastSeen: number; current: boolean }[] }>(
+      { baseUrl: s.baseUrl, key: r.deviceKey }, 'GET', '/v1/devices',
+    ).catch(() => ({ devices: [] }));
+    const other = devices.filter((d) => !d.current).sort((a, b) => b.lastSeen - a.lastSeen)[0];
+    return { ok: true, with: other && { name: other.name, kind: other.kind } };
   } catch (e) {
     return { ok: false, status: statusOf(e), message: (e as Error).message };
   }

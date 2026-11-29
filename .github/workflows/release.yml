@@ -1,0 +1,162 @@
+# Builds every installer for a v* tag and attaches them to its GitHub Release under fixed
+# names, so the site can link releases/latest/download/<name>. The release stays a draft
+# until every build has uploaded, then it's published as the latest.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and release, like v0.3.2 (created at this commit if new)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the draft release
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --title "Stash $TAG" --generate-notes --target "$GITHUB_SHA"
+
+  android:
+    needs: draft
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - run: npx expo prebuild -p android --no-install
+      - name: Restore the release key
+        run: printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stash-release.jks"
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Build the APK
+        working-directory: app/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+        env:
+          STASH_UPLOAD_STORE_FILE: ${{ runner.temp }}/stash-release.jks
+          STASH_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STASH_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STASH_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # A missing secret would quietly fall back to the debug key; refuse to ship that.
+      - name: Check the APK carries the release key
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q 'SHA-256 digest: 9a9270b820dcdfb98efb3b26cfd7b62ace8dc5af41cba48bdb09b6ab36625358' certs.txt
+          cp "$apk" Stash-android.apk
+      - run: gh release upload "$TAG" Stash-android.apk --clobber
+
+  mac:
+    needs: draft
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      # beforeBuildCommand exports the web app into app/dist first.
+      - name: Build the dmg
+        working-directory: desktop
+        run: npx tauri build --target aarch64-apple-darwin --bundles dmg
+        env:
+          # Ad-hoc signature: no Developer ID yet, but a whole, consistent bundle.
+          APPLE_SIGNING_IDENTITY: '-'
+      - run: |
+          cp desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg Stash-mac-arm64.dmg
+          gh release upload "$TAG" Stash-mac-arm64.dmg --clobber
+
+  windows:
+    needs: draft
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - name: Build the msi and setup.exe
+        working-directory: desktop
+        run: npx tauri build --bundles msi,nsis
+      - shell: bash
+        run: |
+          cp desktop/src-tauri/target/release/bundle/msi/*.msi Stash-windows-x64.msi
+          cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe Stash-windows-x64-setup.exe
+          gh release upload "$TAG" Stash-windows-x64.msi Stash-windows-x64-setup.exe --clobber
+
+  extension:
+    needs: draft
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          (cd dist && zip -r ../Stash-extension.zip .)
+          gh release upload "$TAG" Stash-extension.zip --clobber
+
+  publish:
+    needs: [android, mac, windows, extension]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$TAG" --draft=false --latest
