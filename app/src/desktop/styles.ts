@@ -286,7 +286,7 @@ a.btn.btn-primary{color:var(--on-ink)}
 .install-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:21px}
 .install-steps li{display:flex;gap:14px;align-items:flex-start}
 .install-steps .num{width:28px;height:28px;border-radius:14px;flex:none;display:grid;place-items:center;background:var(--sunken);font:13px/16px var(--w450);margin-top:-3px}
-.apk-qr{display:flex;gap:20px;align-items:center}
+.apk-meta{display:inline-flex;align-items:center;gap:6px}
 
 /* Pairing v2 (Devices.tsx): D20 popover, D20b/D22 dialogs, D21 to D24 */
 .devpop{width:268px;padding:6px}

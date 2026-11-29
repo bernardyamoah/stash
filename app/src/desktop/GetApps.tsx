@@ -1,10 +1,10 @@
 // W04 "Get the apps" and W04b the extension's install dialog (stash.pen Website › Web app). Web build
 // only: the Mac and Windows apps don't show it. Files are GitHub Release assets under fixed names
 // (.github/workflows/release.yml); version and size come from the Releases API when there is one.
-import { Code, Download, QrCode } from 'lucide-react-native';
+import { Code, Download, QrCode, Smartphone } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useColors } from '../theme';
-import { QR } from './Devices';
+import { Mark, QR } from './Devices';
 import { Dialog } from './ui';
 
 const REPO = 'https://github.com/bernardyamoah/stash';
@@ -88,12 +88,18 @@ export function GetApps({ onPair }: { onPair: () => void }) {
           <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Then pair it with the 8-character code from Devices.</span>
         </Dialog>
       ) : dialog === 'android' ? (
-        <Dialog title="Get Stash for Android" icon={<Android />} onClose={() => setDialog(null)} actions={<>
-          <button className="btn btn-quiet press" onClick={() => setDialog(null)}>Done</button>
-          <a className="btn btn-primary press" href={url('apk')}><Download size={16} color={c.onInk} strokeWidth={1.75} />Download .apk</a>
+        // W04c: the Add a device dialog's family; the QR is the one loud element.
+        <Dialog title="Stash for Android" className="center add-device" onClose={() => setDialog(null)} actions={<>
+          <a className="btn btn-quiet press how" href={url('apk')}><Download size={16} color={c.textSecondary} strokeWidth={1.75} />Download .apk</a>
+          <span className="spacer" />
+          <button className="btn btn-primary press" onClick={() => setDialog(null)}>Done</button>
         </>}>
-          <div className="apk-qr"><span className="qr"><QR text={url('apk')} /></span>
-            <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Scan it with your phone's camera, then allow installs from this source once.</span>
+          <div className="pair-body">
+            <div className="qr big"><QR text={url('apk')} /><span className="qr-mark"><Mark size={26} /></span></div>
+            <span className="label pair-rule">Scan with your phone's camera</span>
+            {release ? (
+              <span className="label tnum apk-meta"><Smartphone size={14} color={c.textSecondary} strokeWidth={1.75} />Version {release.version}{release.sizes.apk ? ` · ${mb(release.sizes.apk)}` : ''}</span>
+            ) : null}
           </div>
         </Dialog>
       ) : null}
