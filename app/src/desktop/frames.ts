@@ -10,6 +10,7 @@ import type { FrameState } from './Frame';
 import { type Rect, defaultWidth, held, isMedia, ratioOf } from './snap';
 import { emitTo, invoke, listen } from './tauri';
 
+// pinned: kept on the desktop it opened on. Unpinned frames show on every desktop (frames.rs).
 type Rec = {
   label: string; id: string; board: string; rect: Rect; opacity: number; locked: boolean; pinned: boolean;
   hidden: boolean; ready: boolean; first?: Pick<FrameState, 'grow' | 'fade'>; carry?: FrameState['carry'];

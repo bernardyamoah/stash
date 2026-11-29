@@ -155,7 +155,7 @@ function Floating({ frames, c }: { frames: TrayFrame[]; c: Colors }) {
           <span className="hov"><button className="ibtn press" aria-label={f.hidden ? 'Show' : 'Hide'} onClick={() => act(f.label, f.hidden ? 'show' : 'hide')}>{icon(f.hidden ? Eye : EyeOff)}</button></span>
           <span className="hov"><button className="ibtn press" aria-label="Close" onClick={() => act(f.label, 'close')}>{icon(X)}</button></span>
           {f.locked ? <button className="ibtn press" aria-label="Turn off click-through" onClick={() => act(f.label, 'lock')}>{icon(Lock)}</button> : null}
-          {f.pinned ? <span className="ibtn" role="img" aria-label="On every Space">{icon(Pin)}</span> : null}
+          {f.pinned ? <span className="ibtn" role="img" aria-label="On its own desktop only">{icon(Pin)}</span> : null}
         </div>
       ))}
     </div>

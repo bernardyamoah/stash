@@ -148,13 +148,14 @@ pub async fn open_frame(app: AppHandle, w: f64, h: f64, x: Option<f64>, y: Optio
         // would hold the shape whenever Shift is down, the opposite of what Shift does here.
         .resizable(false)
         .visible(false)
-        .visible_on_all_workspaces(pinned)
+        // On every desktop, like picture-in-picture, unless pinned to its own.
+        .visible_on_all_workspaces(!pinned)
         // A click on a frame acts at once, even while another app is in front.
         .accept_first_mouse(true)
         .build()
         .map_err(|e| e.to_string())?;
     // Over full-screen apps too: always on top alone stops at a full-screen Space. All Spaces
-    // (CanJoinAllSpaces) follows the pin, above and in frame_flags.
+    // (CanJoinAllSpaces) is off only while pinned, above and in frame_flags.
     #[cfg(target_os = "macos")]
     native(&win, |ns| ns.setCollectionBehavior(ns.collectionBehavior() | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary));
     let state = app.state::<Frames>();
@@ -251,7 +252,7 @@ pub fn frame_place(app: AppHandle, window: WebviewWindow, label: Option<String>,
     }
 }
 
-/// Click-through and all Spaces for one frame.
+/// Click-through, and all Spaces unless pinned to its own, for one frame.
 #[tauri::command]
 pub fn frame_flags(app: AppHandle, label: String, locked: bool, pinned: bool) {
     let Some(w) = frame(&app, &label) else { return };
@@ -259,7 +260,7 @@ pub fn frame_flags(app: AppHandle, label: String, locked: bool, pinned: bool) {
     if !state.growing.lock().unwrap().contains(&label) {
         let _ = w.set_ignore_cursor_events(locked);
     }
-    let _ = w.set_visible_on_all_workspaces(pinned);
+    let _ = w.set_visible_on_all_workspaces(!pinned);
     let mut set = state.locked.lock().unwrap();
     if locked {
         set.insert(label);
@@ -416,6 +417,12 @@ pub fn unlock_all(app: &AppHandle) {
     }
 }
 
+/// The lock badge (Frame.tsx .fr-lock: 22pt, 8pt in from the bottom right) with 4pt to spare, in the
+/// physical pixels `physical` gives.
+fn lock_badge(r: Rect, scale: f64) -> Rect {
+    Rect { x: r.right() - 34.0 * scale, y: r.bottom() - 34.0 * scale, w: 30.0 * scale, h: 30.0 * scale }
+}
+
 fn physical(w: &WebviewWindow) -> Option<Rect> {
     let p = w.outer_position().ok()?;
     let z = w.outer_size().ok()?;
@@ -426,6 +433,7 @@ fn physical(w: &WebviewWindow) -> Option<Rect> {
 /// window, and a frame floating over another app never is, so this tells each frame when the
 /// pointer comes and goes (its hover tools). And a locked frame never takes a click: holding Control
 /// over one for 300ms wakes it, so it takes clicks (its tools show) until the pointer leaves it.
+/// Resting on its lock badge for 300ms wakes it too, with only the badge live, so a click there unlocks.
 /// Reading the modifier state needs no Accessibility or Input Monitoring permission; a key monitor
 /// would need both.
 #[cfg(target_os = "macos")]
@@ -437,7 +445,8 @@ pub fn watch_control(app: AppHandle) {
     const COMBINED_SESSION: i32 = 0;
     const CONTROL: u64 = 0x0004_0000;
     std::thread::spawn(move || {
-        let mut held: Option<(String, Instant)> = None;
+        // The frame being woken, whether by its badge, and since when.
+        let mut held: Option<(String, bool, Instant)> = None;
         let mut awake: Option<String> = None;
         let mut hover: Option<String> = None;
         loop {
@@ -478,22 +487,36 @@ pub fn watch_control(app: AppHandle) {
             }
             // SAFETY: a plain CoreGraphics query with no pointers.
             let control = unsafe { CGEventSourceFlagsState(COMBINED_SESSION) } & CONTROL != 0;
+            let on_badge = |l: &str| {
+                app.get_webview_window(l)
+                    .and_then(|w| Some(lock_badge(physical(&w)?, w.scale_factor().ok()?)))
+                    .is_some_and(|r| r.contains(p.x, p.y))
+            };
             let under = locked.iter().find(|l| awake.as_deref() != Some(l.as_str()) && inside(l)).cloned();
-            match (control, under) {
-                (true, Some(l)) => match &held {
-                    Some((h, since)) if *h == l => {
+            let wake = under.and_then(|l| {
+                if control {
+                    Some((l, false))
+                } else if on_badge(&l) {
+                    Some((l, true))
+                } else {
+                    None
+                }
+            });
+            match wake {
+                Some((l, badge)) => match &held {
+                    Some((h, b, since)) if *h == l && *b == badge => {
                         if since.elapsed() >= Duration::from_millis(300) {
                             if let Some(w) = app.get_webview_window(&l) {
                                 let _ = w.set_ignore_cursor_events(false);
-                                let _ = w.emit_to(l.as_str(), "frame:wake", serde_json::json!({ "label": l, "on": true }));
+                                let _ = w.emit_to(l.as_str(), "frame:wake", serde_json::json!({ "label": l, "on": true, "badge": badge }));
                             }
                             awake = Some(l);
                             held = None;
                         }
                     }
-                    _ => held = Some((l, Instant::now())),
+                    _ => held = Some((l, badge, Instant::now())),
                 },
-                _ => held = None,
+                None => held = None,
             }
         }
     });

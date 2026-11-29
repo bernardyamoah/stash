@@ -88,7 +88,8 @@ html,body{background:transparent}
 .fr-vbar{position:absolute;left:8px;right:8px;bottom:8px;height:28px;border-radius:8px;display:flex;align-items:center;gap:6px;padding-right:8px;color:#fff;font:12px/16px var(--w450)}
 .fr-vbar input{flex:1;min-width:0}
 .fr-swap{display:grid;animation:swap 300ms var(--ease-out)}
-.fr-lock{position:absolute;right:8px;bottom:8px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;opacity:.85;animation:fade 150ms ease}
+.fr-lock{position:absolute;right:8px;bottom:8px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;opacity:.85;animation:fade 150ms ease;transition:opacity 150ms ease,background-color 150ms ease}
+.fr-lock[data-live=true]{opacity:1;background:#FFFFFF40}
 .fr-pos{position:absolute;right:8px;bottom:8px;height:24px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px;color:#fff;font:12px/16px var(--w450);white-space:nowrap;opacity:0;transition:opacity 150ms ease;pointer-events:none}
 .fr-pos[data-on=true]{opacity:1;transition:none}
 .fr-badge{position:absolute;width:22px;height:22px;border-radius:11px;background:var(--ink);box-shadow:0 0 0 1.5px #FFFFFF;display:grid;place-items:center;pointer-events:none}
@@ -105,6 +106,8 @@ export function Frame() {
   const [natural, setNatural] = useState<{ id: string; r: number } | null>(null);
   const [tools, setTools] = useState(false);
   const [awake, setAwake] = useState(false);
+  // Woken by resting on the lock badge (frames.rs): only the badge takes the click, to unlock.
+  const [badgeLive, setBadgeLive] = useState(false);
   const [slider, setSlider] = useState(false);
   const [chip, setChip] = useState<{ n: number; on: boolean } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -138,10 +141,11 @@ export function Frame() {
       setLocked(next.locked);
       setPinned(next.pinned);
     }).then((u) => { if (gone) u(); else { off = u; send('frame:hello'); } });
-    // Control held over this locked frame (frames.rs): it takes clicks until the pointer leaves.
-    const offWake = listen<{ label: string; on: boolean }>('frame:wake', ({ label: to, on }) => {
+    // Control held over this locked frame, or the pointer resting on its badge (frames.rs): it takes
+    // clicks until the pointer leaves.
+    const offWake = listen<{ label: string; on: boolean; badge?: boolean }>('frame:wake', ({ label: to, on, badge }) => {
       if (to !== label) return;
-      setAwake(on); setTools(on); if (!on) setSlider(false);
+      setAwake(on); setBadgeLive(on && !!badge); setTools(on && !badge); if (!on) setSlider(false);
     });
     // Let go outside the main window (F03): it settles with the pointer's speed, on screen, snapping if near.
     const offDrop = listen<{ label: string; v: { x: number; y: number } }>('frame:drop', ({ label: to, v }) => {
@@ -385,7 +389,7 @@ export function Frame() {
 
   if (!s || !item) return null;
   const c = s.colors;
-  const showTools = (tools || slider) && phase === 'still' && (!locked || awake);
+  const showTools = (tools || slider) && phase === 'still' && (!locked || (awake && !badgeLive));
   const icon = (I: typeof X) => <I size={14} color="#FFFFFF" strokeWidth={2} />;
   const pct = Math.round(opacity * 100);
   const wrapStyle: React.CSSProperties = phase === 'grow' && s.grow
@@ -439,7 +443,7 @@ export function Frame() {
               <button className="fr-btn" aria-label="Click-through" aria-pressed={locked} onClick={() => lock(!locked)}>
                 <span key={locked ? 'on' : 'off'} className="fr-swap">{icon(locked ? Lock : LockOpen)}</span>
               </button>
-              <button className="fr-btn" aria-label="Show on every Space" aria-pressed={pinned} onClick={() => pin(!pinned)}>{icon(Pin)}</button>
+              <button className="fr-btn" aria-label="Keep on this desktop" aria-pressed={pinned} onClick={() => pin(!pinned)}>{icon(Pin)}</button>
               <button className="fr-btn" aria-label="Open in Stash" onClick={open}>{icon(Maximize2)}</button>
             </div>
             {video ? (
@@ -454,7 +458,12 @@ export function Frame() {
             ) : null}
           </div>
 
-          {locked && !awake && phase === 'still' && !chip?.on ? <span className="fr-lock fr-glass" aria-label="Click-through on">{<Lock size={12} color="#FFFFFF" strokeWidth={2} />}</span> : null}
+          {locked && (!awake || badgeLive) && phase === 'still' && !chip?.on ? (
+            <button className="fr-lock fr-glass press" data-live={badgeLive} aria-label="Turn off click-through"
+              onClick={() => { lock(false); setBadgeLive(false); setTools(true); }}>
+              <Lock size={12} color="#FFFFFF" strokeWidth={2} />
+            </button>
+          ) : null}
           {s.carry ? (
             <span className="fr-badge" style={{ left: s.carry.x + 8, top: s.carry.y + 10 }}><PictureInPicture2 size={12} color={c.onInk} strokeWidth={2} /></span>
           ) : null}
