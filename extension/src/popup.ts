@@ -4,15 +4,15 @@
 // Chrome draws the popup window with no motion of its own; inside, only the label crossfade and
 // the contextual icon swap move (motion-spec 3.8).
 import {
-  ArrowUpRight, Ban, Check, CircleAlert, CircleCheck, CloudOff, CopyCheck, EyeOff, Laptop, LoaderCircle, PenLine, Plus, Puzzle,
-  RotateCw, Smartphone, Undo2, X,
+  ArrowUpRight, Ban, Check, CircleAlert, CircleCheck, CloudOff, CopyCheck, EyeOff, LoaderCircle, PenLine, Plus,
+  RotateCw, Undo2, X,
 } from 'lucide';
 import { type Conn, mediaUrl } from './lib/api.ts';
 import { h, icon, type IconNode, logo, send, swap, swapIcon } from './lib/dom.ts';
 import { HINT_ICON, slug, TYPE_ICON } from './lib/icons.ts';
 import { pairForm } from './lib/pair.ts';
 import { getDevice } from './lib/store.ts';
-import { type Board, type BoardsResult, type SaveRecord, type SaveState, TYPE_LABEL } from './lib/types.ts';
+import { type Board, type BoardsResult, type Glance, type SaveRecord, type SaveState, TYPE_LABEL } from './lib/types.ts';
 
 const app = document.getElementById('app') as HTMLElement;
 const params = new URLSearchParams(location.search);
@@ -455,6 +455,7 @@ function blockedView(rec: SaveRecord): () => void {
 // ---- not connected: E04 · Pairing v2, type the code from the other device
 
 function pairView(): () => void {
+  app.classList.add('pairing');
   app.replaceChildren(
     h('div', { class: 'pair-mark' }, logo(32)),
     h(
@@ -468,29 +469,40 @@ function pairView(): () => void {
   return () => {};
 }
 
-const KIND_ICON: Record<string, IconNode> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
+const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
-/** Connected: the tick (contextual icon swap), the device it joined through, then back to saving. */
-function connectedView(other?: { name: string; kind: string }): void {
-  const tick = h('span', { class: 'pair-mark' });
+/** Connected (E04 B): the newest saves arrive as proof, then back to saving. */
+function connectedView(glance?: Glance): void {
+  const tiles = (glance?.recent ?? []).map((media, i) => {
+    const tile = h('div', { class: 'glance-tile' });
+    // The fourth picture stands for everything else in the library.
+    if (i === 3 && glance && glance.saves > 4) tile.append(h('span', { class: 'glance-more' }, `+${(glance.saves - 3).toLocaleString()}`));
+    void getConn().then((c) => c && mediaUrl(c, media)).then((src) => {
+      if (!src) return;
+      const img = h('img', { alt: '', src }) as HTMLImageElement;
+      img.onload = () => { img.classList.add('on'); tile.classList.add('has-img'); };
+      tile.prepend(img);
+    });
+    return tile;
+  });
   app.replaceChildren(
-    tick,
+    ...(tiles.length ? [h('div', { class: 'glance' }, ...tiles)] : []),
     h(
       'div',
       { class: 'pair-text' },
-      h('p', { class: 'pair-title' }, 'Connected'),
-      other ? h('p', { class: 'pair-device' }, icon(KIND_ICON[other.kind] ?? Laptop, 16), h('span', {}, other.name)) : null,
+      h('p', { class: 'pair-title pair-title-row' }, icon(CircleCheck, 20), h('span', {}, 'Connected')),
+      glance ? h('p', { class: 'pair-hint' }, count(glance.saves, 'save') + (glance.boards ? ` · ${count(glance.boards, 'board')}` : '')) : null,
     ),
     h('button', {
       type: 'button',
       class: 'btn btn-primary btn-block',
       onclick: async () => {
         if (inWindow) return window.close();
+        app.classList.remove('pairing');
         watch(await saveActiveTab()); // the click that opened the popup was a save: finish it
       },
-    }, 'Done'),
+    }, inWindow ? 'Done' : 'Save this page'),
   );
-  swapIcon(tick, h('span', { class: 'pair-tick' }, icon(Check, 18)));
 }
 
 void main();

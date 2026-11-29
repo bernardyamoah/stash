@@ -8,12 +8,12 @@ import { cleanCode, CODE_LENGTH, isComplete, linkBaseUrl, type PairFail, pairFai
 import { h, icon, send } from './dom.ts';
 import type { PairResult } from './types.ts';
 
-type Paired = Extract<PairResult, { ok: true }>['with'];
+type Paired = Extract<PairResult, { ok: true }>['glance'];
 
 const FAIL_ICON = { expired: TimerOff, offline: WifiOff, unreachable: CloudOff, invalid: CircleX, other: CircleX };
 const retryable = (f: PairFail | null | undefined) => f?.kind === 'offline' || f?.kind === 'unreachable';
 
-export function pairForm(opts: { large?: boolean; autofocus?: boolean; onPaired: (other: Paired) => void }): HTMLFormElement {
+export function pairForm(opts: { large?: boolean; autofocus?: boolean; onPaired: (glance: Paired) => void }): HTMLFormElement {
   const input = h('input', {
     class: 'code-input',
     'aria-label': 'Pairing code',
@@ -58,7 +58,7 @@ export function pairForm(opts: { large?: boolean; autofocus?: boolean; onPaired:
     draw();
     const r = await send<PairResult>({ type: 'pair', code, baseUrl: linkBase });
     busy = false;
-    if (r.ok) return opts.onPaired(r.with);
+    if (r.ok) return opts.onPaired(r.glance);
     show(pairFail(r.status, r.message));
     if (fail?.kind === 'expired') {
       input.value = '';

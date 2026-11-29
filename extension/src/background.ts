@@ -6,7 +6,7 @@ import { cleanCode, formatCode } from './lib/code.ts';
 import { amendSave, drain, enqueue, type Op, type Outcome, outcomeOf, type Pending, without } from './lib/queue.ts';
 import { getDevice, getSettings, setSettings } from './lib/store.ts';
 import type {
-  Board, BoardsResult, Device, Edit, Item, MenuKind, Msg, PairResult, SaveBody, SaveHint, SaveRecord, ToastView,
+  Board, BoardsResult, Device, Edit, Glance, Item, MenuKind, Msg, PairResult, SaveBody, SaveHint, SaveRecord, ToastView,
 } from './lib/types.ts';
 import { blockReason, hostOf, libraryOrigin } from './lib/url.ts';
 
@@ -358,6 +358,16 @@ async function syncCovers(d: Device): Promise<Record<string, string>> {
 
 // ---- pairing
 
+/** Connected (E04 B): live saves and boards plus the four newest pictures. The full pull also seeds the cover cache. */
+async function glanceAt(d: Device): Promise<Glance> {
+  const [items, boards] = await Promise.all([pullAll<Item>(d, '/v1/items', 'items'), pullAll<Board>(d, '/v1/boards', 'boards')]);
+  const live = items.rows.filter((it) => !it.deleted);
+  const pictured = live.filter((it) => it.media).sort((a, b) => b.created - a.created);
+  const media = Object.fromEntries(pictured.map((it) => [it.id, it.media as string]));
+  await chrome.storage.local.set({ covers: { baseUrl: d.baseUrl, cursor: items.cursor, media } satisfies CoverCache });
+  return { saves: live.length, boards: boards.rows.filter((b) => !b.deleted).length, recent: pictured.slice(0, 4).map((it) => it.media as string) };
+}
+
 function deviceName(): string {
   const ua = navigator.userAgent;
   const brands = ((navigator as { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands ?? []).map((b) => b.brand);
@@ -379,13 +389,8 @@ async function pair(code: string, linkBase?: string): Promise<PairResult> {
     });
     await chrome.storage.local.set({ device: { key: r.deviceKey, id: r.deviceId, name, baseUrl: s.baseUrl, since: Date.now() } satisfies Device });
     void flush();
-    // "Connected · MacBook Air": the other device seen most recently made the code.
-    // shortcut: lastSeen moves once a minute; use the claim's own answer if the Worker ever names the code's maker.
-    const { devices } = await api<{ devices: { name: string; kind: string; lastSeen: number; current: boolean }[] }>(
-      { baseUrl: s.baseUrl, key: r.deviceKey }, 'GET', '/v1/devices',
-    ).catch(() => ({ devices: [] }));
-    const other = devices.filter((d) => !d.current).sort((a, b) => b.lastSeen - a.lastSeen)[0];
-    return { ok: true, with: other && { name: other.name, kind: other.kind } };
+    const device = await getDevice();
+    return { ok: true, glance: device ? await glanceAt(device).catch(() => undefined) : undefined };
   } catch (e) {
     return { ok: false, status: statusOf(e), message: (e as Error).message };
   }

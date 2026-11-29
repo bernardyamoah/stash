@@ -101,5 +101,7 @@ export type Msg =
   | { type: 'allow-site'; host: string; tabId: number }
   | { type: 'flush' };
 
-export type PairResult = { ok: true; with?: { name: string; kind: string } } | { ok: false; status: number; message: string };
+/** The Connected screen (E04 B): how big the library is and its four newest pictures. */
+export type Glance = { saves: number; boards: number; recent: string[] };
+export type PairResult = { ok: true; glance?: Glance } | { ok: false; status: number; message: string };
 export type BoardsResult = { boards: Board[]; covers: Record<string, string> };
