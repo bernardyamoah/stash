@@ -4,6 +4,23 @@ A personal inspiration library. Save anything from anywhere (a TikTok, a post on
 
 There are no accounts. Your devices pair once, by QR code or an 8-character code, with one sync backend that you run yourself.
 
+- **Website:** [stash.bernardyamoah.com](https://stash.bernardyamoah.com)
+- **Web app:** [stash.bernardyamoah.com/app](https://stash.bernardyamoah.com/app)
+- **Downloads:** the [latest release](https://github.com/bernardyamoah/stash/releases/latest) has the Android APK, the Mac app (Apple silicon), the Windows installer and the Chrome extension
+
+## Demos
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/phone-save.gif" width="240" alt="Sharing a link to Stash on Android: the quick-save sheet slides up and shows Saved"><br>Save from any app</td>
+    <td align="center"><img src="docs/phone-organise.gif" width="240" alt="Switching tabs on the floating dock, then long-pressing cards to select them"><br>Browse and select</td>
+  </tr>
+</table>
+
+<img src="docs/web-select.gif" width="480" alt="The web app: hovering shows a circle on each card, Select picks three, Move to Trash, then Undo">
+
+The web and Mac app: select cards, move them to Trash, undo.
+
 ## What's here
 
 | Folder | What it is |
