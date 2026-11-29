@@ -6,8 +6,8 @@ import {
   type DragEndEvent, type DragMoveEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowUpRight, Check, CheckSquare, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
-  PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
+  ArrowDownWideNarrow, ArrowUpRight, Check, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
+  ListChecks, PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -33,6 +33,7 @@ import { css, tokens } from './styles';
 import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
+import { MAX_FILE_BYTES, TOO_BIG } from '../save';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
@@ -379,7 +380,7 @@ export function DesktopApp() {
       const files = [...dt.files];
       if (files.length) {
         const ids = await saveFiles(files);
-        if (ids.length < files.length) toast('Stash keeps images, videos, links and text', { error: !ids.length });
+        if (ids.length < files.length) toast(files.some((f) => f.size > MAX_FILE_BYTES) ? TOO_BIG : 'Stash keeps images, videos, links and text', { error: !ids.length });
         return landed(ids);
       }
       const text = dt.getData('text/uri-list').split('\n').find((l) => l && !l.startsWith('#')) || dt.getData('text/plain');
@@ -456,7 +457,7 @@ export function DesktopApp() {
   };
 
   // ── Layout ─────────────────────────────────────────────────────────────
-  const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : board?.name ?? null;
+  const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : view.kind === 'all' ? 'All items' : board?.name ?? null;
   // Same order as the data above: Trash, then search, then the view.
   const empty = view.kind === 'trash' ? <Empty key="trash" id="trash" art={<IlloBoard />} line="Nothing in Trash" />
     : searching ? (
@@ -470,6 +471,42 @@ export function DesktopApp() {
     ) : (
       <FirstRun key="all" pair={pairing.state === 'paired' ? { label: 'Add a device', onClick: () => setPairOpen(true) } : { label: 'Connect', onClick: () => setConnecting('connect') }} />
     );
+
+  // Top bar variant C: sort, view and select sit at the end of the title row as chip-style pills; the top
+  // bar keeps only search and Add. Below 560px they go icon-only (styles: .lc).
+  const sortMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const pick = (s: Sort) => () => { setSort(s); pref.set('sort', s); };
+    setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 180, items: [
+      { label: 'Newest first', icon: sort === 'newest' ? Check : undefined, onSelect: pick('newest') },
+      { label: 'Oldest first', icon: sort === 'oldest' ? Check : undefined, onSelect: pick('oldest') },
+      { label: 'Title', icon: sort === 'title' ? Check : undefined, onSelect: pick('title') },
+    ] });
+  };
+  const flipView = () => { const m = mode === 'grid' ? 'list' : 'grid'; setMode(m); pref.set('view', m); };
+  const sortLabel = sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title';
+  const controls = items.length ? (
+    <span className="lcs">
+      <button className="lc lc-sort press" aria-label={`Sort: ${sortLabel}`} onClick={sortMenu}>
+        <span className="lc-narrow"><ArrowDownWideNarrow size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
+        <span className="lc-label">{sortLabel}</span>
+        <span className="lc-label"><ChevronDown size={14} color={c.textSecondary} strokeWidth={1.75} /></span>
+      </button>
+      <button className="lc lc-icon press" aria-label={mode === 'grid' ? 'Grid view, switch to list' : 'List view, switch to grid'} onClick={flipView}>
+        {mode === 'grid' ? <LayoutGrid size={16} color={c.textPrimary} strokeWidth={1.75} /> : <List size={16} color={c.textPrimary} strokeWidth={1.75} />}
+      </button>
+      {selecting ? (
+        <button className="lc lc-done press" aria-label="Done selecting" onClick={clearSelection}>
+          <Check size={16} color={c.onInk} strokeWidth={2} /><span className="lc-label">Done</span>
+        </button>
+      ) : (
+        <button className="lc press" aria-label="Select" onClick={() => setPicking(true)}>
+          <span className="lc-narrow"><ListChecks size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
+          <span className="lc-label">Select</span>
+        </button>
+      )}
+    </span>
+  ) : null;
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
@@ -500,21 +537,6 @@ export function DesktopApp() {
                   {query ? <button aria-label="Clear search" onClick={() => setQuery('')}><X size={16} color={c.textSecondary} strokeWidth={1.75} /></button> : <span className="kbd">⌘K</span>}
                 </label>
                 <span className="spacer" data-tauri-drag-region />
-                {selecting ? (
-                  <button className="btn btn-soft press" onClick={clearSelection}><Check size={16} color={c.accentInk} strokeWidth={2} />Done</button>
-                ) : items.length ? (
-                  <button className="btn btn-quiet press" style={{ height: 32, padding: '0 10px' }} onClick={() => setPicking(true)}>Select</button>
-                ) : null}
-                <ViewToggle mode={mode} setMode={(m) => { setMode(m); pref.set('view', m); }} />
-                <button className="btn btn-quiet press" style={{ height: 32, padding: '0 10px' }} onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  const pick = (s: Sort) => () => { setSort(s); pref.set('sort', s); };
-                  setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 180, items: [
-                    { label: 'Newest first', icon: sort === 'newest' ? Check : undefined, onSelect: pick('newest') },
-                    { label: 'Oldest first', icon: sort === 'oldest' ? Check : undefined, onSelect: pick('oldest') },
-                    { label: 'Title', icon: sort === 'title' ? Check : undefined, onSelect: pick('title') },
-                  ] });
-                }}>{sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title'}</button>
                 <button className="btn btn-primary press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAdding({ x: r.right, y: r.bottom + 8, alignRight: true }); }}>
                   <Plus size={16} color={c.onInk} strokeWidth={2} />Add
                 </button>
@@ -526,6 +548,8 @@ export function DesktopApp() {
                     <div className="head">
                       <div className="row-line">
                         <span className="display ellipsis">{title}</span>
+                        <span className="row-end">
+                        {controls}
                         {view.kind === 'trash' && items.length ? (
                           <button className="btn btn-danger press" onClick={() => setConfirm({
                             title: 'Empty Trash?', body: `${plural(items.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Empty Trash',
@@ -544,13 +568,14 @@ export function DesktopApp() {
                             ] });
                           }}><span style={{ fontSize: 18, lineHeight: '18px', color: c.textSecondary }}>···</span></IconButton>
                         ) : null}
+                        </span>
                       </div>
                       {board?.description ? <span style={{ color: c.textSecondary }}>{board.description}</span> : null}
                       <span className="label tnum">
                         {view.kind === 'trash' && items.length ? `${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore` : plural(items.length, 'item')}
                       </span>
                     </div>
-                  ) : searching ? <div className="head"><span className="label tnum">{plural(items.length, 'result')}</span></div> : <div style={{ height: 8 }} />}
+                  ) : searching ? <div className="head"><div className="row-line"><span className="label tnum">{plural(items.length, 'result')}</span>{controls}</div></div> : <div style={{ height: 8 }} />}
                   {items.length === 0 ? empty
                     : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
                     : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} frozen={side.moving} />}
@@ -750,21 +775,6 @@ function FirstRun({ pair }: { pair: { label: string; onClick: () => void } }) {
   );
 }
 
-/** Grid / list: the active segment is a copy of the toggle clipped to the chosen half (3.7). */
-function ViewToggle({ mode, setMode }: { mode: 'grid' | 'list'; setMode: (m: 'grid' | 'list') => void }) {
-  const c = useColors();
-  return (
-    <div className="seg" role="radiogroup" aria-label="View">
-      <button role="radio" aria-checked={mode === 'grid'} aria-label="Grid" onClick={() => setMode('grid')}><LayoutGrid size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
-      <button role="radio" aria-checked={mode === 'list'} aria-label="List" onClick={() => setMode('list')}><List size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
-      <div className="on" aria-hidden style={{ clipPath: mode === 'grid' ? 'inset(0 50% 0 0)' : 'inset(0 0 0 50%)' }}>
-        <span><LayoutGrid size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
-        <span><List size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
-      </div>
-    </div>
-  );
-}
-
 /** D06: the left filter column while searching. Colour waits for palette extraction. */
 function FilterColumn({ filters, setFilters }: { filters: AllFilters; setFilters: (f: AllFilters) => void }) {
   const lib = useLive(allItems);
@@ -877,7 +887,10 @@ function AddPopover({ at, onClose, landed }: { at: Anchor; onClose: () => void; 
         <button className="btn btn-primary press" disabled={!text.trim()} onClick={save}>{link ? 'Save link' : 'Save note'}</button>
       </div>
       <input ref={file} type="file" accept="image/*,video/*" multiple hidden onChange={async (e) => {
-        landed(await saveFiles([...(e.target.files ?? [])]));
+        const picked = [...(e.target.files ?? [])];
+        const ids = await saveFiles(picked);
+        if (picked.some((f) => f.size > MAX_FILE_BYTES)) toast(TOO_BIG, { error: !ids.length });
+        landed(ids);
         onClose();
       }} />
       <span className="label" style={{ color: c.textTertiary }}>Or drop files, links and text anywhere in the window.</span>

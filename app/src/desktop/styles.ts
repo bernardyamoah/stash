@@ -117,6 +117,16 @@ body:has(.app[data-shell=true]){background:transparent}
 .scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:48px}
 .head{padding:8px 32px 20px;display:flex;flex-direction:column;gap:6px}
 .head .row-line{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.row-end{display:flex;align-items:center;gap:8px;flex:none}
+.lcs{display:flex;align-items:center;gap:8px;flex:none}
+.lc{height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;gap:4px;font:13px/16px var(--w450);color:var(--text-primary);flex:none;transition:background-color 150ms ease}
+.lc-sort{padding:0 10px 0 14px}
+.lc-icon{width:32px;padding:0}
+.lc-done{background:var(--ink);border-color:var(--ink);color:var(--on-ink);gap:6px}
+.lc .lc-narrow{display:none}
+.lc .lc-label{display:inline-flex}
+@media (hover:hover) and (pointer:fine){.lc:not(.lc-done):hover{background:var(--sunken)}}
+@media (max-width:560px){.lc .lc-label{display:none}.lc .lc-narrow{display:inline-flex}.lc,.lc-sort{width:32px;padding:0}.lc-done{width:auto;padding:0 10px}}
 .cols{display:flex;gap:16px;padding:0 32px;align-items:flex-start}
 .col{display:flex;flex-direction:column;gap:16px;min-width:0}
 .empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:72px 32px;text-align:center}
@@ -145,7 +155,6 @@ img{-webkit-user-drag:none}
 .pick{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:rgb(255 255 255/.85);box-shadow:inset 0 0 0 1.5px rgb(13 13 18/.25);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity 150ms var(--ease-out)}
 .app[data-selecting=true] .pick,.pick:focus-visible{opacity:1;pointer-events:auto}
 @media (hover:hover) and (pointer:fine){.dcard:hover .pick{opacity:1;pointer-events:auto}}
-.btn-soft{height:32px;padding:0 10px;gap:6px;background:var(--accent-soft);color:var(--accent-ink)}
 .check{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:var(--accent);display:grid;place-items:center;pointer-events:none;animation:swap 300ms var(--ease-out)}
 .dcard.enter{animation:enter 200ms var(--ease-out) both}
 .lift{transform:scale(1.03);border-radius:14px;position:relative}
