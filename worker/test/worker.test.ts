@@ -114,6 +114,15 @@ describe('library and devices', () => {
     expect(reuse.status).toBe(410);
   });
 
+  it('renames the calling device only', async () => {
+    expect((await call('PATCH', '/v1/devices/me', { key: key2, body: { name: '  Studio Mac ' } })).data).toEqual({ name: 'Studio Mac' });
+    const names = (await call('GET', '/v1/devices', { key: key1 })).data.devices.map((d: { name: string }) => d.name);
+    expect(names).toEqual(['Pixel', 'Studio Mac']);
+    expect((await call('PATCH', '/v1/devices/me', { key: key2, body: { name: ' ' } })).status).toBe(400);
+    expect((await call('PATCH', '/v1/devices/me', { body: { name: 'x' } })).status).toBe(401);
+    await call('PATCH', '/v1/devices/me', { key: key2, body: { name: 'MacBook' } });
+  });
+
   it('refuses bad, malformed and expired codes', async () => {
     const claim = (code: string) => call('POST', '/v1/pair/claim', { body: { code, deviceName: 'X', kind: 'extension' } });
     expect((await claim('ABCD-EFGH')).status).toBe(404);

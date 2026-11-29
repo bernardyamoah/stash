@@ -53,7 +53,7 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   return allowed
     ? {
       'Access-Control-Allow-Origin': origin!,
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin',
@@ -96,6 +96,7 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   if (m === 'POST' && path === '/v1/pair') return pair(env, me);
   if (m === 'GET' && path === '/v1/devices') return devices(env, me);
+  if (m === 'PATCH' && path === '/v1/devices/me') return rename(req, env, me);
   if (m === 'DELETE' && (id = param(/^\/v1\/devices\/([^/]+)$/))) return forget(env, id);
   if (path === '/v1/items' || path === '/v1/boards') {
     const table = path === '/v1/items' ? 'items' : 'boards';
@@ -312,6 +313,13 @@ async function devices(env: Env, me: Device) {
   const { results } = await env.DB.prepare('SELECT id, name, kind, created, last_seen AS lastSeen FROM devices ORDER BY created')
     .all<{ id: string; name: string; kind: string; created: number; lastSeen: number }>();
   return json({ devices: results.map((d) => ({ ...d, current: d.id === me.id })) });
+}
+
+/** Renames the calling device; the others see the new name on their next device list. */
+async function rename(req: Request, env: Env, me: Device) {
+  const name = need(str((await body(req)).name, 'name', 60)?.trim() ?? null, 'name');
+  await env.DB.prepare('UPDATE devices SET name = ? WHERE id = ?').bind(name, me.id).run();
+  return json({ name });
 }
 
 async function forget(env: Env, deviceId: string) {
