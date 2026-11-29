@@ -269,6 +269,8 @@ img{-webkit-user-drag:none}
 .srow{min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
 .srow:last-child{border-bottom:0}
 .srow .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ubar{display:block;height:3px;margin-top:10px;border-radius:2px;background:var(--border);overflow:hidden}
+.ubar>i{display:block;height:100%;background:var(--accent);transform-origin:left;transition:transform 200ms linear}
 .toggle{width:40px;height:24px;border-radius:12px;background:var(--border);position:relative;flex:none;transition:background-color 150ms ease}
 .toggle::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(13,13,18,.2);transition:transform 160ms var(--ease-out)}
 .toggle[aria-checked=true]{background:var(--accent)}

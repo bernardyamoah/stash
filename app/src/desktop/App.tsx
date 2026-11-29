@@ -28,7 +28,7 @@ import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome,
 import { GetApps } from './GetApps';
 import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag } from './Grid';
 import { Reader } from './Reader';
-import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
+import { DMG, Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
@@ -36,6 +36,7 @@ import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG } from '../save';
 import { backfillThumbs } from '../thumb';
+import { checkForUpdate, useUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
@@ -163,6 +164,17 @@ export function DesktopApp() {
   useEffect(() => { purgeExpired(); void backfillThumbs(); return startSync(); }, []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
+  // Mac only: the swap-in-place install is macOS's. Stash lives in the menu bar for days, so it asks
+  // hourly; checkForUpdate itself goes to GitHub at most every 6 hours.
+  useEffect(() => {
+    if (!tauri || !/Mac/.test(navigator.userAgent)) return;
+    let t: ReturnType<typeof setInterval> | undefined;
+    tauri.app.getVersion().then((v) => {
+      void checkForUpdate(DMG, v);
+      t = setInterval(() => void checkForUpdate(DMG, v), 3600_000);
+    }, () => {});
+    return () => clearInterval(t);
+  }, []);
 
   // ── Navigation, panel, selection ────────────────────────────────────────
   const go = useCallback((v: View) => {
@@ -700,6 +712,7 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
 }) {
   const c = useColors();
   const icon = (on: boolean) => (on ? c.textPrimary : c.textSecondary);
+  const update = useUpdate().update;
   // The cloud opens the devices popover (D20); the gear opens Settings.
   const [devices, setDevices] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
@@ -745,7 +758,10 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
           <IconButton label="Get the apps" up pressed={view.kind === 'apps'} onClick={() => go({ kind: 'apps' })}><Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} /></IconButton>
         )}
         <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
-        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} />
+          {/* A newer release waits in Settings (stash.pen A1). */}
+          {update && view.kind !== 'settings' ? <span className="dot" style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, background: c.accent }} /> : null}
+        </IconButton>
       </div>
       {devices ? (
         <DevicesPopover anchor={devices} pairing={pairing} busy={busy} onClose={() => setDevices(null)} onSync={syncNowHere}

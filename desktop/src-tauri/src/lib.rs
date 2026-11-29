@@ -31,6 +31,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, ShortcutState};
 
 mod frames;
+mod update;
 #[cfg(target_os = "macos")]
 mod pasteboard;
 
@@ -461,7 +462,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media,
             frames::open_frame, frames::frame_place, frames::frame_flags, frames::frame_visible, frames::frames_visible,
-            frames::close_frame, frames::snap_targets, frames::snap_preview
+            frames::close_frame, frames::snap_targets, frames::snap_preview, update::install_update
         ])
         .setup(|app| {
             let handle = app.handle().clone();

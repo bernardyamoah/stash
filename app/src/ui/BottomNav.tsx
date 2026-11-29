@@ -15,6 +15,7 @@ import { AddSheet } from '../organise/AddSheet';
 import { SelectionBar } from '../organise/SelectionBar';
 import { useSelecting } from '../organise/selection';
 import { cssEase, ease, font, useColors } from '../theme';
+import { useUpdate } from '../update/store';
 import { Press } from './Press';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -56,6 +57,7 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
   const keyboard = useKeyboardShown();
   const [adding, setAdding] = useState(false);
   const route = state.routes[state.index].name;
+  const update = useUpdate().update;
   const add = () => (adders[route] ?? (() => setAdding(true)))();
   // One width on every tab, so the dock never resizes; narrow phones keep the active tab to its icon.
   const { width } = useWindowDimensions();
@@ -109,6 +111,10 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
               <Animated.View key={r.key} layout={resize} style={{ width: on ? active : TAB, overflow: 'hidden' }}>
                 <Press onPress={go} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} style={styles.tab}>
                   <Icon size={22} color={on ? c.textPrimary : c.textSecondary} strokeWidth={1.75} />
+                  {/* A newer release waits in Settings (stash.pen A1). */}
+                  {r.name === 'settings' && update && !on ? (
+                    <View style={[styles.dot, { backgroundColor: c.accent, borderColor: dark ? c.surfaceRaised : c.surface }]} />
+                  ) : null}
                   {on && labelled ? (
                     <Animated.Text
                       // The old label goes at once (fading, it spilled over the next icon as its tab shrank).
@@ -156,5 +162,6 @@ const styles = StyleSheet.create({
   tab: { height: TAB, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   pill: { position: 'absolute', left: 6, top: 5, height: TAB, borderRadius: 26 },
   label: { fontFamily: font.w450, fontSize: 14, lineHeight: 18 },
+  dot: { position: 'absolute', left: 30, top: 10, width: 13, height: 13, borderRadius: 6.5, borderWidth: 2 },
   add: { width: DOCK, height: DOCK, borderRadius: 32, alignItems: 'center', justifyContent: 'center', boxShadow: DOCK_SHADOW },
 });

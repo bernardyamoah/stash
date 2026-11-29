@@ -1,17 +1,25 @@
 import * as SystemUI from 'expo-system-ui';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { startSync, usePairing } from '../sync';
 import { useColors } from '../theme';
 import { SnackHost } from '../ui/Snackbar';
+import { checkForUpdate } from '../update/store';
+import { APK } from '../update/UpdateRow';
 
 export default function RootLayout() {
   const c = useColors();
   const paired = usePairing().state === 'paired';
   useEffect(() => void SystemUI.setBackgroundColorAsync(c.bg), [c.bg]);
   useEffect(() => (paired ? startSync() : undefined), [paired]);
+  useEffect(() => {
+    void checkForUpdate(APK);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void checkForUpdate(APK));
+    return () => sub.remove();
+  }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>

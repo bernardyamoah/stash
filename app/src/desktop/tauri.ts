@@ -6,6 +6,7 @@ type TauriGlobal = {
     listen<T>(event: string, fn: (e: { payload: T }) => void): Promise<Unlisten>;
     emitTo(target: string, event: string, payload?: unknown): Promise<void>;
   };
+  app: { getVersion(): Promise<string> };
   http: { fetch: typeof fetch };
   opener: { openUrl(url: string): Promise<void> };
   window?: { getCurrentWindow(): { setTheme(theme: 'light' | 'dark' | null): Promise<void> } };

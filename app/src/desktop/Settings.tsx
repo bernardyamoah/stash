@@ -10,8 +10,9 @@ import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../the
 import { toast } from './toast';
 import { pref, useLive } from './data';
 import { DEVICE_NAME, defaultLibrary } from './Devices';
-import { invoke, tauri } from './tauri';
+import { invoke, listen, openUrl, tauri } from './tauri';
 import { Dialog, Toggle } from './ui';
+import { setUpdateProgress, useUpdate } from '../update/store';
 
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
 
@@ -64,6 +65,8 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
           ) : <span role="img" aria-label="Not paired" title="Not paired" style={{ display: 'flex' }}><Laptop size={16} color={c.textTertiary} strokeWidth={1.75} /></span>}
           <span className="label">{paired ? '· ' : ''}{plural(counts.items, 'save')} · {plural(counts.boards, 'board')}</span>
         </div>
+
+        <UpdateGroup />
 
         <Group label="Clipboard">
           <Row title="Save what I copy" sub="Links, text and images you copy land in Clipboard. Passwords are never kept.">
@@ -141,6 +144,33 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </Dialog>
       ) : null}
     </div>
+  );
+}
+
+export const DMG = 'Stash-mac-arm64.dmg';
+
+/** A2/A3 in stash.pen "Update variants · Mac": the shell downloads the dmg, checks its SHA-256, swaps
+ *  Stash.app in place and relaunches. If that fails (dev build, read-only folder) the dmg opens in the browser. */
+function UpdateGroup() {
+  const { update, progress, installed } = useUpdate();
+  if (!update) return null;
+  const install = () => {
+    setUpdateProgress(0);
+    const off = listen<[number, number]>('update-progress', ([done, total]) => setUpdateProgress(done / (total || update.size)));
+    invoke('install_update', { url: update.url, sha256: update.sha256 }).catch((e) => {
+      off();
+      setUpdateProgress(null);
+      toast(typeof e === 'string' ? e : message(e), { error: true });
+      openUrl(update.url);
+    });
+  };
+  const status = progress === null ? `Installed ${installed}` : progress >= 1 ? 'Relaunching' : `Downloading · ${Math.round(progress * 100)}%`;
+  return (
+    <Group label="Update">
+      <Row title={`Stash ${update.version}`} sub={<>{status}{progress !== null && progress < 1 ? <span className="ubar"><i style={{ transform: `scaleX(${progress})` }} /></span> : null}</>}>
+        {progress === null ? <button className="btn btn-primary press" style={{ height: 32 }} onClick={install}>Install</button> : null}
+      </Row>
+    </Group>
   );
 }
 

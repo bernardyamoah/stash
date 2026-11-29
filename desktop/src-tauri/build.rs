@@ -18,6 +18,8 @@ fn main() {
         "close_frame",
         "snap_targets",
         "snap_preview",
+        // Update (update.rs)
+        "install_update",
     ])))
     .expect("failed to run tauri-build")
 }

@@ -27,6 +27,7 @@
     "allow-close-frame",
     "allow-snap-targets",
     "allow-snap-preview",
+    "allow-install-update",
     "deep-link:default",
     {
       "identifier": "opener:allow-open-url",

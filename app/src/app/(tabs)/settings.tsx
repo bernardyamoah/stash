@@ -21,6 +21,7 @@ import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { ListDivider, ListRow, ListSubheader } from '../../ui/m3/List';
 import { TextButton } from '../../ui/m3/TextButton';
 import { Press } from '../../ui/Press';
+import { UpdateRow } from '../../update/UpdateRow';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -71,6 +72,7 @@ export default function SettingsScreen() {
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />
       <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: dockInset }}>
+        <UpdateRow />
         {paired ? (
           <ListRow
             leading={paired.error
