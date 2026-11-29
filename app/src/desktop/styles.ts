@@ -92,8 +92,8 @@ body:has(.app[data-shell=true]){background:transparent}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
 .app[data-laid=closed][data-shell=true] .topbar{padding-left:84px}
 .topbar{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 32px 8px;position:relative}
-.search{flex:1;max-width:520px;height:40px;border-radius:12px;background:var(--sunken);display:flex;align-items:center;gap:10px;padding:0 12px;position:relative}
-.search input{flex:1;border:0;background:none;outline:none;font:15px/22px var(--w400);caret-color:var(--accent)}
+.search{flex:1;min-width:180px;max-width:520px;height:40px;border-radius:12px;background:var(--sunken);display:flex;align-items:center;gap:10px;padding:0 12px;position:relative}
+.search input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;font:15px/22px var(--w400);caret-color:var(--accent)}
 .search input::placeholder{color:var(--text-tertiary)}
 .search:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .kbd{font:12px/16px var(--w450);color:var(--text-tertiary);flex:none}
@@ -141,6 +141,10 @@ img{-webkit-user-drag:none}
 @media (hover:hover) and (pointer:fine){.dcard[data-ready=true]:hover>div>div[tabindex]::after{opacity:1}}
 .dcard>div>div[tabindex]{outline:2px solid transparent;outline-offset:0;transition:outline-color 120ms var(--ease-out)}
 .dcard[data-selected=true]>div>div[tabindex],.dcard[data-open=true]>div>div[tabindex]{outline-color:var(--accent)}
+.pick{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:rgb(255 255 255/.85);box-shadow:inset 0 0 0 1.5px rgb(13 13 18/.25);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity 150ms var(--ease-out)}
+.app[data-selecting=true] .pick,.pick:focus-visible{opacity:1;pointer-events:auto}
+@media (hover:hover) and (pointer:fine){.dcard:hover .pick{opacity:1;pointer-events:auto}}
+.btn-soft{height:32px;padding:0 10px;gap:6px;background:var(--accent-soft);color:var(--accent-ink)}
 .check{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:var(--accent);display:grid;place-items:center;pointer-events:none;animation:swap 300ms var(--ease-out)}
 .dcard.enter{animation:enter 200ms var(--ease-out) both}
 .lift{transform:scale(1.03);border-radius:14px;position:relative}
@@ -235,9 +239,11 @@ img{-webkit-user-drag:none}
 .dropzone[data-on=true]>div{transform:none}
 
 /* Multi-select bar (D18) */
-.selbar{position:absolute;left:50%;bottom:24px;translate:-50% 0;z-index:22;background:var(--ink);color:var(--on-ink);border-radius:14px;box-shadow:var(--float);display:flex;align-items:center;gap:4px;padding:6px 6px 6px 16px;animation:rise 200ms var(--ease-out)}
+.selbar{position:absolute;left:50%;width:max-content;bottom:24px;translate:-50% 0;z-index:22;background:var(--ink);color:var(--on-ink);border-radius:14px;box-shadow:var(--float);display:flex;align-items:center;gap:4px;padding:6px 6px 6px 16px;animation:rise 200ms var(--ease-out)}
 .selbar .btn{height:36px;padding:0 12px;color:var(--on-ink)}
-.selbar .btn:hover{background:rgba(255,255,255,.08)}
+.selbar .btn:hover,.selbar .ibtn:hover{background:rgba(255,255,255,.08)}
+/* On the ink bar the light hover fill hid the icon; hover lifts the muted icon to full on-ink instead. */
+.selbar .btn:hover svg *,.selbar .ibtn:hover svg *{stroke:var(--on-ink)}
 
 /* Settings (D09, D15) */
 .settings{max-width:640px;padding:8px 32px 48px;display:flex;flex-direction:column;gap:28px}

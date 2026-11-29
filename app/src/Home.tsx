@@ -2,25 +2,23 @@
 // 2-column masonry, FAB (A11 Add). Long-press a card for multi-select (A12, motion-spec 2.4): the
 // bar crossfades to the selection bar and the action bar sits in the nav.
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { ListChecks, X } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
-import StashShare from '../modules/stash-share';
 import { FILTERS } from './classify';
 import { type Item, allItems, subscribe } from './db';
 import { AddSheet } from './organise/AddSheet';
 import { purgeExpired } from './organise/data';
 import { Fab } from './organise/Fab';
-import { SelectedCount, Selectable, selection, useSelecting } from './organise/selection';
+import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from './organise/selection';
 import { Grid, MARGIN, openItem } from './ui/Grid';
 import { FirstRise, IlloHome } from './ui/Illo';
 import { ClipboardRow } from './capture/ClipboardRow';
 import { Press } from './ui/Press';
-import { sheetStore } from './ui/Sheet';
 import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
 import { IconButton } from './ui/m3/IconButton';
 import { cssEase, ease, radius, spring, t, type as ty, useColors } from './theme';
@@ -46,15 +44,6 @@ function useItems() {
   return items;
 }
 
-// Stable, so a toggle re-renders only the cards it touches, never the grid.
-const onPress = (item: Item) => (selection.active ? selection.toggle(item.id) : openItem(item));
-const onLongPress = (item: Item) => {
-  if (selection.active) return selection.toggle(item.id);
-  if (item.status !== 'ready') return;
-  StashShare.haptic('long-press'); // lands with the ring
-  selection.start(item.id);
-};
-const wrap = (item: Item, card: ReactElement) => <Selectable item={item}>{card}</Selectable>;
 const CHIPS = 48; // the filter row pinned under the bar
 
 export function Home() {
@@ -84,13 +73,7 @@ export function Home() {
     return types ? items.filter((i) => types.includes(i.type)) : items;
   }, [items, filter]);
 
-  useEffect(() => {
-    if (!selecting) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => (selection.end(), true));
-    return () => sub.remove();
-  }, [selecting]);
-  // Leaving Home ends selecting, but an in-app sheet (the board picker, a route of its own) doesn't.
-  useFocusEffect(useCallback(() => () => { if (!sheetStore.get()) selection.end(); }, []));
+  const sel = useSelectableGrid(openItem);
 
   const pick = (i: number) => {
     bar.scrollY.set(0); // the fresh grid starts at the top, so the bar reopens with it (2.5)
@@ -134,9 +117,7 @@ export function Home() {
                   bottom={88}
                   animate
                   onScroll={bar.onScroll}
-                  onPress={onPress}
-                  onLongPress={onLongPress}
-                  wrap={wrap}
+                  {...sel}
                   empty={<Text style={[ty.body, { color: c.textSecondary, textAlign: 'center', marginTop: 48 }]}>Nothing here yet</Text>}
                 />
               </Animated.View>
@@ -159,7 +140,7 @@ export function Home() {
           visible: selecting,
           leading: <IconButton icon={X} label="Close" onPress={selection.end} />,
           title: (big) => <SelectedCount big={big} />,
-          actions: <IconButton icon={ListChecks} label="Select all" onPress={() => selection.set(shown.filter((i) => i.status === 'ready').map((i) => i.id))} />,
+          actions: <IconButton icon={ListChecks} label="Select all" onPress={() => selectAll(shown)} />,
         }}
       />
 

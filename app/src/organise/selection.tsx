@@ -1,12 +1,15 @@
-// A12 multi-select. One store shared by Home, its cards and the action bar inside the bottom
-// nav, so a toggle re-renders only the cards whose state changed. Motion: motion-spec 2.4.
+// A12 multi-select. One store shared by the grids (Home, a board, search results), their cards and
+// the action bar, so a toggle re-renders only the cards whose state changed. Motion: motion-spec 2.4.
 import { Check } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactElement } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactElement } from 'react';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
+import StashShare from '../../modules/stash-share';
 import type { Item } from '../db';
+import { sheetStore } from '../ui/Sheet';
 import { cssEase, ease, radius, spring, t, type as ty, useColors } from '../theme';
 
 let ids: ReadonlySet<string> = new Set();
@@ -48,6 +51,36 @@ export const selection = {
 };
 
 export const useSelecting = () => useSyncExternalStore(subscribe, () => active);
+
+/**
+ * A12 on any grid: long-press starts selecting, a tap toggles while it lasts, otherwise `open`.
+ * Back ends it, and so does leaving the screen, unless an in-app sheet (the board picker) opened over it.
+ */
+export function useSelectableGrid(open: (item: Item) => void) {
+  const selecting = useSelecting();
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (!selecting) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (selection.end(), true));
+    return () => sub.remove();
+  }, [selecting]);
+  useFocusEffect(useCallback(() => () => { if (!sheetStore.get()) selection.end(); }, []));
+  // Stable, so a toggle re-renders only the cards it touches, never the grid.
+  return useMemo(() => ({
+    onPress: (item: Item) => (active ? selection.toggle(item.id) : openRef.current(item)),
+    onLongPress: (item: Item) => {
+      if (active) return selection.toggle(item.id);
+      if (item.status !== 'ready') return;
+      StashShare.haptic('long-press'); // lands with the ring
+      selection.start(item.id);
+    },
+    wrap: (item: Item, card: ReactElement) => <Selectable item={item}>{card}</Selectable>,
+  }), []);
+}
+
+/** Select all on whatever the grid shows. */
+export const selectAll = (items: Item[]) => selection.set(items.filter((i) => i.status === 'ready').map((i) => i.id));
 const useSelected = (id: string) => useSyncExternalStore(subscribe, () => ids.has(id));
 const useCount = () => useSyncExternalStore(subscribe, () => ids.size);
 const useSession = () => useSyncExternalStore(subscribe, () => session);

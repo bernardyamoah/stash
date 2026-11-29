@@ -4,12 +4,13 @@
 // the masonry grid with no count row. No results is A15.
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowUpLeft, Check, ChevronDown, History } from 'lucide-react-native';
+import { ArrowUpLeft, Check, ChevronDown, History, ListChecks, X } from 'lucide-react-native';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Item, allItems } from '../../db';
+import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from '../../organise/selection';
 import {
   type FilterKey, type Filters, type Option, addRecent, filterOptions, find, recentSearches, topTags, useLibraryVersion,
 } from '../../find/query';
@@ -66,6 +67,8 @@ export default function SearchScreen() {
   const run = (s: string) => { show(false); setQ(s); remember(s); Keyboard.dismiss(); };
   const edit = (s: string) => { setQ(s); show(true); };
   const openResult = (item: Item) => { remember(q); openItem(item); };
+  const sel = useSelectableGrid(openResult);
+  const selecting = useSelecting();
   const label = (k: FilterKey) => options[k].find((o) => o.value === filters[k])?.label;
   const filtered = !!(filters.type || filters.source || filters.board);
 
@@ -127,7 +130,20 @@ export default function SearchScreen() {
                 style={styles.dockedBar}
               />
             </View>
-            {chips(styles.filtersOpen)}
+            {/* Chips sit out selection, dimmed and inert, as on Home (2.4). */}
+            <View pointerEvents={selecting ? 'none' : 'auto'} style={{ opacity: selecting ? 0.38 : 1 }}>{chips(styles.filtersOpen)}</View>
+            {selecting ? (
+              // The contextual bar takes the docked search bar's place: close, count, select all.
+              <Animated.View
+                entering={FadeIn.duration(180).easing(ease.out).reduceMotion(ReduceMotion.Never)}
+                exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.Never)}
+                style={[styles.docked, styles.context, { top: insets.top, backgroundColor: c.bg, borderBottomColor: c.border }]}
+              >
+                <IconButton icon={X} label="Close" onPress={selection.end} />
+                <View style={styles.grow}><SelectedCount /></View>
+                <IconButton icon={ListChecks} label="Select all" onPress={() => results && selectAll(results)} />
+              </Animated.View>
+            ) : null}
           </View>
           <View style={{ flex: 1 }}>
             {results ? (
@@ -140,7 +156,7 @@ export default function SearchScreen() {
                   exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
                 >
                   {results.length ? (
-                    <Grid items={results} onPress={openResult} />
+                    <Grid items={results} {...sel} />
                   ) : (
                     <View style={styles.none}>
                       <EmptyState
@@ -242,6 +258,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   pillWrap: { paddingHorizontal: 16, paddingBottom: 8 },
   docked: { height: 72, justifyContent: 'center', borderBottomWidth: 1 },
+  grow: { flex: 1 },
+  context: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 4 },
   dockedBar: { backgroundColor: 'transparent', borderRadius: 0 },
   filters: { paddingHorizontal: 12, gap: 8 },
   filtersRest: { height: 40, paddingBottom: 8 },

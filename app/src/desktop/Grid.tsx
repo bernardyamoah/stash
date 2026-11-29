@@ -14,6 +14,8 @@ import { shown } from './data';
 export type CardHandlers = {
   open: (item: Item) => void;
   toggle: (item: Item, range: boolean) => void;
+  /** Something is selected or Select is on: a plain click toggles instead of opening. */
+  selecting: boolean;
   menu: (item: Item, at: { x: number; y: number }) => void;
 };
 
@@ -162,11 +164,15 @@ const GridCard = memo(function GridCard({ item, width, open, selected, enter, ha
         onRetry={retry}
         onPress={() => {
           if (Date.now() - drag.endedAt < 250) return;
-          if (mods.current.meta || mods.current.shift) handlers.toggle(item, mods.current.shift);
+          if (handlers.selecting || mods.current.meta || mods.current.shift) handlers.toggle(item, mods.current.shift);
           else handlers.open(item);
         }}
       />
-      {selected ? <span className="check"><Check size={14} color="#FFFFFF" strokeWidth={2.25} /></span> : null}
+      {selected ? <span className="check"><Check size={14} color="#FFFFFF" strokeWidth={2.25} /></span>
+        : item.status === 'ready' ? (
+          // The circle the check grows into: shown on hover and while selecting. Kept out of the drag.
+          <button className="pick" aria-label="Select" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); handlers.toggle(item, e.shiftKey); }} />
+        ) : null}
     </div>
   );
 });
@@ -203,10 +209,10 @@ const ListRow = memo(function ListRow({ item, open, selected, handlers }: { item
       {...listeners}
       onClick={(e) => {
         if (Date.now() - drag.endedAt < 250) return;
-        if (e.metaKey || e.shiftKey) handlers.toggle(item, e.shiftKey);
+        if (handlers.selecting || e.metaKey || e.shiftKey) handlers.toggle(item, e.shiftKey);
         else handlers.open(item);
       }}
-      onKeyDown={(e) => { if (e.key === 'Enter') handlers.open(item); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (handlers.selecting ? handlers.toggle(item, false) : handlers.open(item)); }}
       onContextMenu={(e) => { e.preventDefault(); handlers.menu(item, { x: e.clientX, y: e.clientY }); }}
     >
       <span className="lthumb">{v.media ? <img src={v.media} alt="" /> : <SourceMark s={s} icon={v.icon} c={c} size={16} />}</span>

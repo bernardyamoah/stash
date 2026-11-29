@@ -2,7 +2,7 @@
 // description, masonry. The more menu (A08b) renames, edits the description or deletes the board
 // (A08c); its items stay in the library.
 import { router, useLocalSearchParams } from 'expo-router';
-import { EllipsisVertical, FileText, PencilLine, Trash2 } from 'lucide-react-native';
+import { EllipsisVertical, FileText, ListChecks, PencilLine, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion, useReducedMotion, withTiming } from 'react-native-reanimated';
@@ -13,10 +13,13 @@ import { AddSheet } from '../../organise/AddSheet';
 import { FieldSheet } from '../../organise/BoardSheets';
 import { boardUpdated, plural } from '../../organise/data';
 import { Fab } from '../../organise/Fab';
+import { SelectionBar } from '../../organise/SelectionBar';
+import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from '../../organise/selection';
 import { timeAgo } from '../../sources';
-import { ease, radius, t, type as ty, useColors } from '../../theme';
+import { cssEase, ease, radius, t, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
-import { Grid } from '../../ui/Grid';
+import { Grid, openItem } from '../../ui/Grid';
+import { NAV_HEIGHT } from '../../ui/BottomNav';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { IconButton } from '../../ui/m3/IconButton';
@@ -38,6 +41,8 @@ export default function BoardScreen() {
   const [adding, setAdding] = useState(false);
   const bar = useAppBarScroll();
   const top = useAppBarInset('large');
+  const sel = useSelectableGrid(openItem);
+  const selecting = useSelecting();
   useEffect(() => subscribe(() => { setBoard(getBoard(id)); setItems(boardItems(id)); }), [id]);
 
   // Keep drawing the board while the screen pops after a delete, so it never flashes blank.
@@ -54,6 +59,7 @@ export default function BoardScreen() {
         top={top}
         onScroll={bar.onScroll}
         animate
+        {...sel}
         header={b.description ? <Text style={[styles.description, { color: c.textSecondary }]}>{b.description}</Text> : undefined}
         bottom={insets.bottom + 96}
         empty={
@@ -73,9 +79,25 @@ export default function BoardScreen() {
         supporting={`${plural(b.count, 'item')}${updated ? ` · updated ${ago(updated)}` : ''}`}
         scrollY={bar.scrollY}
         actions={<IconButton icon={EllipsisVertical} label="More" onPress={() => setMenu(true)} />}
+        context={{
+          visible: selecting,
+          leading: <IconButton icon={X} label="Close" onPress={selection.end} />,
+          title: (big) => <SelectedCount big={big} />,
+          actions: <IconButton icon={ListChecks} label="Select all" onPress={() => selectAll(items)} />,
+        }}
       />
       {/* An empty board's illustration already carries the screen's one cobalt. */}
-      {items.length ? <Fab onPress={() => setAdding(true)} bottom={insets.bottom + 16} /> : null}
+      {items.length ? <Fab onPress={() => setAdding(true)} bottom={insets.bottom + 16} hidden={selecting} /> : null}
+      {/* No bottom nav on a board: the A12 bar rises from the bottom edge at the nav's height instead. */}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.selbar, {
+          height: NAV_HEIGHT + 1 + insets.bottom, borderTopColor: selecting ? c.border : 'transparent',
+          transitionProperty: 'borderTopColor', transitionDuration: selecting ? 200 : 160, transitionTimingFunction: cssEase.out,
+        }]}
+      >
+        <SelectionBar />
+      </Animated.View>
 
       {menu ? (
         <Menu
@@ -180,6 +202,7 @@ function IlloBoard() {
 }
 
 const styles = StyleSheet.create({
+  selbar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1 },
   description: { ...ty.body, paddingHorizontal: 16, paddingBottom: 12 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 32, paddingHorizontal: 24 },
   quiet: { height: 40, borderRadius: radius.button, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },

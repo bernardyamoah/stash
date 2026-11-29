@@ -58,6 +58,10 @@ export function DesktopApp() {
   const [sort, setSort] = useState<Sort>(() => pref.get('sort', 'newest') as Sort);
   const [mode, setMode] = useState<'grid' | 'list'>(() => pref.get('view', 'grid') as 'grid' | 'list');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Select mode from the top bar (D18b): plain clicks toggle until Done, Esc or an empty selection after an action.
+  const [picking, setPicking] = useState(false);
+  const clearSelection = useCallback(() => { setSelected(new Set()); setPicking(false); }, []);
+  const selecting = picking || selected.size > 0;
   const anchorId = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -147,7 +151,7 @@ export function DesktopApp() {
   // ── Navigation, panel, selection ────────────────────────────────────────
   const go = useCallback((v: View) => {
     setView(v);
-    setSelected(new Set());
+    clearSelection();
     setQuery('');
     setFilters({});
     setPanelOpen(false);
@@ -162,7 +166,7 @@ export function DesktopApp() {
       toast('Restored', { action: { label: 'Undo', onClick: () => { arrive([item.id]); trashItems([item.id]); } } });
       return;
     }
-    setSelected(new Set());
+    clearSelection();
     showItem(item.id);
   }, [view.kind, showItem]);
   const closePanel = useCallback((now = false) => { setInstant(now); setPanelOpen(false); }, []);
@@ -194,7 +198,7 @@ export function DesktopApp() {
     if (!keyboard) beforeLayoutChange(ids);
     trashItems(ids);
     setPanelOpen((open) => (open && openId && ids.includes(openId) ? false : open));
-    setSelected(new Set());
+    clearSelection();
     toast(ids.length === 1 ? 'Moved to Trash' : `${plural(ids.length, 'item')} moved to Trash`, { action: { label: 'Undo', onClick: () => { arrive(ids); restoreItems(ids); } } });
   }, [openId, arrive]);
 
@@ -245,7 +249,7 @@ export function DesktopApp() {
     ] });
   }, [selected, view, openItem, boardMenu, trash, toggle]);
 
-  const handlers = useMemo<CardHandlers>(() => ({ open: openItem, toggle, menu: cardMenu }), [openItem, toggle, cardMenu]);
+  const handlers = useMemo<CardHandlers>(() => ({ open: openItem, toggle, menu: cardMenu, selecting }), [openItem, toggle, cardMenu, selecting]);
 
   // ── Keyboard: ⌘K focuses search; Esc closes at once (no motion on keyboard actions) ──
   useEffect(() => {
@@ -260,7 +264,7 @@ export function DesktopApp() {
       if (e.key === 'Escape') {
         if (reading) return setReading(null);
         if (panelOpen) return closePanel(true);
-        if (selected.size) return setSelected(new Set());
+        if (selected.size || picking) return clearSelection();
         if (e.target === searchRef.current) { setQuery(''); searchRef.current?.blur(); }
       }
       if ((e.key === 'Backspace' || e.key === 'Delete') && e.metaKey && !typing && view.kind !== 'trash') {
@@ -270,7 +274,7 @@ export function DesktopApp() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [reading, panelOpen, selected, view.kind, openId, closePanel, trash]);
+  }, [reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
   const shell = useRef({ library, clipAt: 0 });
@@ -449,7 +453,7 @@ export function DesktopApp() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
-      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} onPointerDown={(e) => {
+      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
@@ -474,6 +478,11 @@ export function DesktopApp() {
                   {query ? <button aria-label="Clear search" onClick={() => setQuery('')}><X size={16} color={c.textSecondary} strokeWidth={1.75} /></button> : <span className="kbd">⌘K</span>}
                 </label>
                 <span className="spacer" data-tauri-drag-region />
+                {selecting ? (
+                  <button className="btn btn-soft press" onClick={clearSelection}><Check size={16} color={c.accentInk} strokeWidth={2} />Done</button>
+                ) : items.length ? (
+                  <button className="btn btn-quiet press" style={{ height: 32, padding: '0 10px' }} onClick={() => setPicking(true)}>Select</button>
+                ) : null}
                 <ViewToggle mode={mode} setMode={(m) => { setMode(m); pref.set('view', m); }} />
                 <button className="btn btn-quiet press" style={{ height: 32, padding: '0 10px' }} onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
@@ -540,14 +549,14 @@ export function DesktopApp() {
             <div className="selbar" role="toolbar" aria-label="Selection">
               <span className="strong tnum" style={{ fontSize: 14, marginRight: 8 }}>{plural(selected.size, 'item')} selected</span>
               {view.kind === 'trash' ? (
-                <button className="btn press" onClick={() => { beforeLayoutChange([...selected]); restoreItems([...selected]); setSelected(new Set()); }}>Restore</button>
+                <button className="btn press" onClick={() => { beforeLayoutChange([...selected]); restoreItems([...selected]); clearSelection(); }}><RotateCcw size={15} color={c.onInkMuted} strokeWidth={1.75} />Restore</button>
               ) : (
                 <>
-                  <button className="btn press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); boardMenu([...selected], { x: r.left, y: r.top - 8 }); }}>Add to board</button>
-                  <button className="btn press" onClick={() => trash([...selected])}>Move to Trash</button>
+                  <button className="btn press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); boardMenu([...selected], { x: r.left, y: r.top - 8 }); }}><LayoutGrid size={15} color={c.onInkMuted} strokeWidth={1.75} />Add to board</button>
+                  <button className="btn press" onClick={() => trash([...selected])}><Trash2 size={15} color={c.onInkMuted} strokeWidth={1.75} />Move to Trash</button>
                 </>
               )}
-              <IconButton label="Clear selection" up onClick={() => setSelected(new Set())}><X size={18} color={c.onInk} strokeWidth={1.75} /></IconButton>
+              <IconButton label="Clear selection" up onClick={clearSelection}><X size={16} color={c.onInkMuted} strokeWidth={1.75} /></IconButton>
             </div>
           ) : null}
         </main>
