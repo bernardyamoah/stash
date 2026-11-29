@@ -6,9 +6,10 @@ import { AddTagChip } from '../ui/m3/AddTagChip';
 import { radius, type as ty, useColors } from '../theme';
 import { slug } from './text';
 
-export function AddTag({ onAdd }: { onAdd: (tag: string) => void }) {
+/** `startOpen`: the sheet's Tag button opens straight into the field. */
+export function AddTag({ onAdd, startOpen = false }: { onAdd: (tag: string) => void; startOpen?: boolean }) {
   const c = useColors();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState('');
 
   if (!open) return <AddTagChip onPress={() => setOpen(true)} />;

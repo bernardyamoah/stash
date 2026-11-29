@@ -1,7 +1,7 @@
-// A01 board row in the quick-save sheet: a "Boards" heading with a "New" text button, then recent
-// boards by their cover. Tapping a board toggles the item in it: the ring fades over t-micro and the
-// check uses the contextual icon swap (motion-spec 2.1). Nothing else moves. "New" turns the row
-// into a name field in place.
+// Boards in the quick-save sheet (A01, "B · Receipt"): a "Boards" heading with a "New" text button,
+// then recent boards as rows (cover, name, count, a check circle). Tapping a row toggles the item in
+// that board; the check uses the contextual icon swap (motion-spec 2.1). Past three rows the list
+// scrolls, a half row showing that there is more. "New" turns the list into a name field in place.
 import { Image } from 'expo-image';
 import { Check, Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -77,15 +77,15 @@ export function BoardRow({ itemId }: { itemId: string | null }) {
           </View>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.bleed} contentContainerStyle={styles.row}>
-          {boards.map((b) => <Tile key={b.id} board={b} on={picked.has(b.id)} onPress={() => toggle(b.id)} />)}
+        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={[styles.list, { maxHeight: ROW * 3.5 }]}>
+          {boards.map((b) => <Row key={b.id} board={b} on={picked.has(b.id)} onPress={() => toggle(b.id)} />)}
         </ScrollView>
       )}
     </View>
   );
 }
 
-function Tile({ board, on, onPress }: { board: Board; on: boolean; onPress: () => void }) {
+function Row({ board, on, onPress }: { board: Board; on: boolean; onPress: () => void }) {
   const c = useColors();
   const reduced = useReducedMotion();
   const p = useSharedValue(on ? 1 : 0);
@@ -93,47 +93,45 @@ function Tile({ board, on, onPress }: { board: Board; on: boolean; onPress: () =
     p.set(reduced ? withTiming(on ? 1 : 0, { duration: t.micro, reduceMotion: ReduceMotion.Never }) : withSpring(on ? 1 : 0, spring.snap));
   }, [on]);
   // Contextual icon swap: scale 0.9 to 1, opacity and blur 4px to 0; reduced motion keeps the fade only.
-  const badge = useAnimatedStyle(() => ({
+  const tick = useAnimatedStyle(() => ({
     opacity: p.get(),
     transform: [{ scale: reduced ? 1 : 0.9 + 0.1 * p.get() }],
     filter: reduced ? [] : [{ blur: 4 * (1 - p.get()) }],
   }));
-  const fade = { transitionDuration: t.micro, transitionTimingFunction: 'ease' } as const;
   const cover = board.covers[0];
 
   return (
-    <Press onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={board.name} style={styles.tileCol}>
-      <View>
-        <View style={[styles.tile, { backgroundColor: c.sunken }]}>
-          {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.edge, { borderColor: c.mediaOutline }]} />
-        </View>
-        <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: c.accent, opacity: on ? 1 : 0, transitionProperty: 'opacity', ...fade }]} />
-        <Animated.View pointerEvents="none" style={[styles.badge, { backgroundColor: c.accent }, badge]}>
-          <Check size={12} color="#FFFFFF" strokeWidth={1.75} />
+    <Press onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={board.name} style={styles.row}>
+      <View style={[styles.cover, { backgroundColor: c.sunken }]}>
+        {/* Screenshots are tall: their tops say what they are. */}
+        {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" /> : null}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.edge, { borderColor: c.mediaOutline }]} />
+      </View>
+      <View style={styles.text}>
+        <Text numberOfLines={1} style={[ty.body, { color: c.textPrimary }]}>{board.name}</Text>
+        <Text numberOfLines={1} style={[ty.label, { color: c.textSecondary }]}>{board.count}</Text>
+      </View>
+      <View style={[styles.circle, { borderColor: c.border }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.checked, { backgroundColor: c.accent }, tick]}>
+          <Check size={14} color="#FFFFFF" strokeWidth={2} />
         </Animated.View>
       </View>
-      <Animated.Text numberOfLines={1} style={[styles.name, { color: on ? c.textPrimary : c.textSecondary, transitionProperty: 'color', ...fade }]}>
-        {board.name}
-      </Animated.Text>
     </Press>
   );
 }
 
-const TILE = 64;
+const ROW = 56;
 const styles = StyleSheet.create({
   heading: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   new: { marginRight: -12 }, // the label's right edge sits on the sheet's 16dp margin
-  // The row runs to the screen edges, and 2dp past its own so the selection ring isn't clipped.
-  bleed: { marginHorizontal: -16, marginVertical: -2 },
-  row: { paddingHorizontal: 16, paddingVertical: 2, gap: 8 },
-  rowSpace: { minHeight: TILE + 22 }, // same height as the tiles, so the sheet doesn't jump
-  tileCol: { width: TILE + 8, alignItems: 'center', gap: 6 },
-  tile: { width: TILE, height: TILE, borderRadius: radius.input, overflow: 'hidden' },
-  edge: { borderRadius: radius.input, borderWidth: 1 },
-  ring: { position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, borderRadius: radius.card, borderWidth: 2 },
-  badge: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  name: { ...ty.labelStrong, width: TILE + 8, textAlign: 'center' },
+  list: { flexGrow: 0 },
+  row: { height: ROW, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  rowSpace: { minHeight: ROW }, // one row's height, so the sheet doesn't jump
+  cover: { width: 40, height: 40, borderRadius: 8, overflow: 'hidden' },
+  edge: { borderRadius: 8, borderWidth: 1 },
+  text: { flex: 1, minWidth: 0, gap: 1 },
+  circle: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5 },
+  checked: { margin: -1.5, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   field: { minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: { flex: 1, minHeight: 48, padding: 0 },
 });
