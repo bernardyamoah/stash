@@ -693,11 +693,7 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
       <nav className="rows" aria-label="Boards">
         {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
       </nav>
-      {tauri ? null : (
-        <button className="row press get-apps" aria-current={view.kind === 'apps' ? 'page' : undefined} onClick={() => go({ kind: 'apps' })}>
-          <Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} />Get the apps
-        </button>
-      )}
+      {/* One row, as drawn: sync on the left, then (web only) Get the apps, Trash and Settings. */}
       <div className="side-foot">
         <span data-devices-trigger style={{ display: 'contents' }}>
           <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} up pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
@@ -705,6 +701,9 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
           </IconButton>
         </span>
         <span className="spacer" />
+        {tauri ? null : (
+          <IconButton label="Get the apps" up pressed={view.kind === 'apps'} onClick={() => go({ kind: 'apps' })}><Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} /></IconButton>
+        )}
         <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
         <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} /></IconButton>
       </div>

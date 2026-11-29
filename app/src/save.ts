@@ -7,7 +7,10 @@ import { pref } from './settings/prefs';
 import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
 import { addThumb } from './thumb';
-import { OfflineError, imageSize, unfurl } from './unfurl';
+import { Platform } from 'react-native';
+import { isPaired, unfurlViaLibrary } from './sync';
+import { SyncError } from './sync/engine';
+import { OfflineError, type Unfurl, imageSize, unfurl } from './unfurl';
 
 export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item } | { kind: 'tooBig' };
 /** One file's ceiling, the same as the library's (worker/src/index.ts MAX_MEDIA). */
@@ -80,10 +83,23 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
   return Promise.race([fill(item), slow]);
 }
 
+// A browser can't read other sites' pages (CORS), so the web build asks its library's Worker once paired.
+// The Mac app's fetch already goes through Tauri, and the phone has no CORS.
+const browserOnly = Platform.OS === 'web' && !(globalThis as { __TAURI__?: unknown }).__TAURI__;
+async function preview(url: string): Promise<Unfurl> {
+  if (!browserOnly || !isPaired()) return unfurl(url);
+  try {
+    return await unfurlViaLibrary(url);
+  } catch (e) {
+    if (e instanceof SyncError && e.status === 0) throw new OfflineError(); // the library can't be reached
+    throw e;
+  }
+}
+
 export async function fill(item: Item): Promise<SaveResult> {
   if (!item.url) return { kind: 'saved', item };
   try {
-    const u = await unfurl(item.url);
+    const u = await preview(item.url);
     const sort = pref('sortSaves');
     // Keep the preview in app storage: CDN links (TikTok covers) are signed and expire.
     const media = u.image ? await keep(item.id, u.image) : null;

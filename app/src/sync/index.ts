@@ -73,6 +73,12 @@ const cleanName = (name: string) => name.trim().slice(0, 60) || (KIND === 'phone
 
 // ── Calls ────────────────────────────────────────────────────────────────
 
+/** True once this device is paired with a library. */
+export const isPaired = () => !!Storage.getItemSync(K.key) && !!Storage.getItemSync(K.url);
+
+/** Card fields for a link, read by the library's Worker (the web build can't read other sites' pages). */
+export const unfurlViaLibrary = (url: string) => call<import('../unfurl').Unfurl>('/v1/unfurl', { method: 'POST', body: { url } });
+
 /** An authenticated call. A 401 means this device was forgotten elsewhere: drop the dead key. */
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const key = Storage.getItemSync(K.key);

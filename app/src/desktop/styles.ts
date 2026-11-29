@@ -279,8 +279,7 @@ img{-webkit-user-drag:none}
 .qr svg{width:100%;height:100%;display:block}
 
 
-/* Get the apps (W04, web only): a row above the sync, Trash and Settings icons */
-.get-apps{gap:10px;margin-top:6px;padding:0 10px}
+/* Get the apps page (W04, web only) */
 .apps .app-row{min-height:72px}
 .app-mark{width:28px;display:grid;place-items:center;flex:none}
 .app-btns{display:flex;gap:8px;align-items:center;flex:none}
