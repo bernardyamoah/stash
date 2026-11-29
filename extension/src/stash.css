@@ -355,6 +355,8 @@ button.chip::before { content: ""; position: absolute; inset: -3px; } /* a 30px 
   border-top: 1px solid var(--border);
 }
 .foot-start { display: flex; }
+.foot-end { display: flex; align-items: center; }
+.foot-gear { color: var(--text-tertiary); }
 .foot-note { padding: 0 8px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--text-secondary); }
 
 /* ---- pairing code: eight boxes, two groups of four */

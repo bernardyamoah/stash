@@ -5,7 +5,7 @@
 // the contextual icon swap move (motion-spec 3.8).
 import {
   ArrowUpRight, Ban, Check, CircleAlert, CircleCheck, CloudOff, CopyCheck, EyeOff, LoaderCircle, PenLine, Plus,
-  RotateCw, Undo2, X,
+  RotateCw, Settings, Undo2, X,
 } from 'lucide';
 import { type Conn, mediaUrl } from './lib/api.ts';
 import { h, icon, type IconNode, logo, send, swap, swapIcon } from './lib/dom.ts';
@@ -32,6 +32,10 @@ async function activeTabId(): Promise<number | undefined> {
 }
 
 const saveActiveTab = async () => send<string>({ type: 'save-tab', tabId: await activeTabId() });
+
+/** The footer's last control (E01): the options page, which the popup had no way into. */
+const settingsBtn = () =>
+  h('button', { type: 'button', class: 'icon-btn foot-gear', 'aria-label': 'Settings', title: 'Settings', onclick: () => void chrome.runtime.openOptionsPage() }, icon(Settings, 16));
 
 const openInStash = (id?: string) =>
   // shortcut: the desktop app (M4) will own stash://; until then this opens nothing useful.
@@ -138,7 +142,7 @@ function saveView(first: SaveRecord, focusBoards: boolean): (rec: SaveRecord) =>
     chips,
     picker.el,
     note.el,
-    h('footer', { class: 'foot' }, h('div', { class: 'foot-start' }, undoBtn, retryBtn), openBtn),
+    h('footer', { class: 'foot' }, h('div', { class: 'foot-start' }, undoBtn, retryBtn), h('div', { class: 'foot-end' }, openBtn, settingsBtn())),
   );
 
   let latest = first;
@@ -447,7 +451,7 @@ function blockedView(rec: SaveRecord): () => void {
       h('div', { class: 'thumb thumb-square' }, icon(rec.blocked === 'never' ? EyeOff : Ban, 20)),
       h('div', { class: 'status' }, h('p', { class: 'status-label' }, "Can't save this page"), h('p', { class: 'sub sub-wrap' }, reason)),
     ),
-    h('footer', { class: 'foot' }, allow, h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => openInStash() }, 'Open in Stash', icon(ArrowUpRight, 18))),
+    h('footer', { class: 'foot' }, allow, h('div', { class: 'foot-end' }, h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => openInStash() }, 'Open in Stash', icon(ArrowUpRight, 18)), settingsBtn())),
   );
   return () => {};
 }
