@@ -1,0 +1,459 @@
+// Runs the Worker inside workerd with local D1 and R2 (Miniflare). The tests
+// share one library and run in order: each builds on the devices made above it.
+import { env } from 'cloudflare:test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import worker, { type Env, type Item } from '../src/index';
+
+const BASE = 'http://stash.test';
+type Opts = { key?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string>; env?: Partial<Env> };
+
+async function send(method: string, path: string, o: Opts = {}) {
+  const headers = new Headers(o.headers);
+  if (o.key) headers.set('authorization', `Bearer ${o.key}`);
+  let body = o.raw;
+  if (o.body !== undefined) {
+    body = JSON.stringify(o.body);
+    headers.set('content-type', 'application/json');
+  }
+  return worker.fetch(new Request(BASE + path, { method, headers, body }), o.env ? { ...env, ...o.env } : env);
+}
+
+async function call(method: string, path: string, o: Opts = {}) {
+  const res = await send(method, path, o);
+  const text = await res.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data, text, headers: res.headers };
+}
+
+const sha256 = async (s: string) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+const item = (id: string, over: Partial<Item> = {}): Item => ({
+  id, type: 'link', status: 'ready', url: `https://example.com/${id}`, title: id, text: null, author: null,
+  handle: null, source: 'example.com', media: null, file: null, duration: null, w: null, h: null, icon: null,
+  readMin: null, tags: [], note: null, created: 1000, updated: 1000, deleted: null, ...over,
+});
+
+/** Mocks outbound fetch. Each route is a URL prefix; anything else fails the test. */
+function web(routes: Record<string, (req: Request) => Response | Promise<Response>>) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const req = new Request(input as RequestInfo, init);
+    const hit = Object.keys(routes).sort((a, b) => b.length - a.length).find((k) => req.url.startsWith(k));
+    if (!hit) throw new Error(`unexpected fetch ${req.url}`);
+    return routes[hit](req);
+  });
+}
+const html = (s: string, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/html' } });
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+let key1 = '';
+let id1 = '';
+let key2 = '';
+let id2 = '';
+const head = async () => (await call('POST', '/v1/items', { key: key1, body: { items: [] } })).data.cursor as string;
+
+describe('library and devices', () => {
+  it('rejects a bad first-device body without creating the library', async () => {
+    expect((await call('POST', '/v1/library', { body: { deviceName: 'Pixel', kind: 'toaster' } })).status).toBe(400);
+    expect((await call('POST', '/v1/library', { body: { kind: 'phone' } })).status).toBe(400);
+  });
+
+  it('creates the library once and stores only the key hash', async () => {
+    const r = await call('POST', '/v1/library', { body: { deviceName: 'Pixel', kind: 'phone' } });
+    expect(r.status).toBe(201);
+    expect(r.data.deviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    key1 = r.data.deviceKey;
+    id1 = r.data.deviceId;
+    const row = await env.DB.prepare('SELECT key_hash FROM devices WHERE id = ?').bind(id1).first<{ key_hash: string }>();
+    expect(row!.key_hash).toBe(await sha256(key1));
+    expect(JSON.stringify(row)).not.toContain(key1);
+
+    const again = await call('POST', '/v1/library', { body: { deviceName: 'Intruder', kind: 'desktop' } });
+    expect(again.status).toBe(409);
+    expect(again.data.error).toBe('library_exists');
+  });
+
+  it('requires a valid device key everywhere else', async () => {
+    expect((await call('GET', '/v1/items')).status).toBe(401);
+    expect((await call('GET', '/v1/items', { headers: { authorization: 'Bearer nope' } })).status).toBe(401);
+    expect((await call('GET', '/v1/items', { key: 'A'.repeat(43) })).status).toBe(401);
+    expect((await call('POST', '/v1/pair')).status).toBe(401);
+    expect((await call('PUT', '/v1/media/x', { raw: 'x', headers: { 'content-type': 'image/png' } })).status).toBe(401);
+    expect((await call('POST', '/v1/save', { body: { text: 'hi' } })).status).toBe(401);
+    const ok = await call('GET', '/v1/items', { key: key1 });
+    expect(ok.status).toBe(200);
+    expect(ok.data).toEqual({ items: [], cursor: '0' });
+  });
+
+  it('pairs a second device with a single-use code', async () => {
+    const p = await call('POST', '/v1/pair', { key: key1 });
+    expect(p.status).toBe(200);
+    expect(p.data.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(p.data.expiresAt - Date.now()).toBeGreaterThan(9 * 60_000);
+    expect(p.data.expiresAt - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+
+    // Typed loosely: lower case, no dash.
+    const typed = p.data.code.replace('-', '').toLowerCase();
+    const c = await call('POST', '/v1/pair/claim', { body: { code: typed, deviceName: 'MacBook', kind: 'desktop' } });
+    expect(c.status).toBe(200);
+    key2 = c.data.deviceKey;
+    id2 = c.data.deviceId;
+    expect(key2).not.toBe(key1);
+
+    const list = await call('GET', '/v1/devices', { key: key2 });
+    expect(list.data.devices.map((d: { name: string }) => d.name)).toEqual(['Pixel', 'MacBook']);
+    expect(list.data.devices.find((d: { current: boolean }) => d.current).id).toBe(id2);
+    expect(list.data.devices[0]).toMatchObject({ kind: 'phone', created: expect.any(Number), lastSeen: expect.any(Number) });
+
+    const reuse = await call('POST', '/v1/pair/claim', { body: { code: p.data.code, deviceName: 'Again', kind: 'extension' } });
+    expect(reuse.status).toBe(410);
+  });
+
+  it('refuses bad, malformed and expired codes', async () => {
+    const claim = (code: string) => call('POST', '/v1/pair/claim', { body: { code, deviceName: 'X', kind: 'extension' } });
+    expect((await claim('ABCD-EFGH')).status).toBe(404);
+    expect((await claim('short')).status).toBe(400);
+    const expired = 'ZZZZ9999';
+    await env.DB.prepare('INSERT INTO pair_codes (code_hash, created_by, expires) VALUES (?, ?, ?)')
+      .bind(await sha256(expired), id1, Date.now() - 1).run();
+    const r = await claim('zzzz-9999');
+    expect(r.status).toBe(410);
+    expect(r.data.error).toBe('code_expired');
+  });
+
+  it('rate-limits wrong codes per IP', async () => {
+    const headers = { 'cf-connecting-ip': '203.0.113.7' };
+    for (let i = 0; i < 10; i++) {
+      const r = await call('POST', '/v1/pair/claim', { headers, body: { code: `WRNG-${String(i).padStart(4, '0')}`, deviceName: 'X', kind: 'phone' } });
+      expect(r.status).toBe(404);
+    }
+    const good = (await call('POST', '/v1/pair', { key: key1 })).data.code;
+    const blocked = await call('POST', '/v1/pair/claim', { headers, body: { code: good, deviceName: 'X', kind: 'phone' } });
+    expect(blocked.status).toBe(429);
+    // Another IP is unaffected, and the code is still good.
+    const other = await call('POST', '/v1/pair/claim', { headers: { 'cf-connecting-ip': '198.51.100.2' }, body: { code: good, deviceName: 'Chrome', kind: 'extension' } });
+    expect(other.status).toBe(200);
+    await call('DELETE', `/v1/devices/${other.data.deviceId}`, { key: key1 });
+  });
+
+  it('allows CORS only for the extension, Tauri, localhost and configured origins', async () => {
+    const origin = async (o: string, extra?: Partial<Env>) =>
+      (await send('OPTIONS', '/v1/items', { headers: { origin: o }, env: extra })).headers.get('access-control-allow-origin');
+    expect(await origin('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBe('chrome-extension://abcdefghijklmnopabcdefghijklmnop');
+    expect(await origin('tauri://localhost')).toBe('tauri://localhost');
+    expect(await origin('http://localhost:5173')).toBe('http://localhost:5173');
+    expect(await origin('https://evil.example')).toBeNull();
+    expect(await origin('http://localhost.evil.example')).toBeNull();
+    expect(await origin('https://stash.example.com', { ALLOWED_ORIGINS: 'https://stash.example.com' })).toBe('https://stash.example.com');
+    const r = await send('GET', '/v1/items', { key: key1, headers: { origin: 'http://localhost:8081' } });
+    expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:8081');
+  });
+});
+
+describe('items and boards', () => {
+  it('upserts with last write wins on updated', async () => {
+    const start = await head();
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('lww', { title: 'first', updated: 1000 })] } });
+    let r = await call('GET', `/v1/items?since=${start}`, { key: key2 });
+    expect(r.data.items).toHaveLength(1);
+    expect(r.data.items[0]).toMatchObject({ id: 'lww', title: 'first', updated: 1000, deleted: null });
+    const afterFirst = r.data.cursor;
+
+    // Older and equal writes lose, and don't show up as changes.
+    await call('POST', '/v1/items', { key: key2, body: { items: [item('lww', { title: 'stale', updated: 900 })] } });
+    await call('POST', '/v1/items', { key: key2, body: { items: [item('lww', { title: 'tie', updated: 1000 })] } });
+    r = await call('GET', `/v1/items?since=${afterFirst}`, { key: key1 });
+    expect(r.data.items).toEqual([]);
+    expect(r.data.cursor).toBe(afterFirst);
+
+    const w = await call('POST', '/v1/items', { key: key2, body: { items: [item('lww', { title: 'second', updated: 2000, tags: ['Motion', 'motion'] })] } });
+    r = await call('GET', `/v1/items?since=${afterFirst}`, { key: key1 });
+    expect(r.data.items.map((i: Item) => i.title)).toEqual(['second']);
+    expect(r.data.items[0].tags).toEqual(['motion']);
+    expect(w.data.cursor).toBe(r.data.cursor);
+  });
+
+  it('pages with the since cursor, oldest first, 500 at a time', async () => {
+    const start = await head();
+    const ids = Array.from({ length: 1001 }, (_, i) => `p${String(i).padStart(4, '0')}`);
+    for (let i = 0; i < ids.length; i += 500) {
+      const r = await call('POST', '/v1/items', { key: key1, body: { items: ids.slice(i, i + 500).map((id) => item(id)) } });
+      expect(r.status).toBe(200);
+    }
+    const seen: string[] = [];
+    let cursor = start;
+    const sizes: number[] = [];
+    for (;;) {
+      const r = await call('GET', `/v1/items?since=${cursor}`, { key: key2 });
+      sizes.push(r.data.items.length);
+      if (!r.data.items.length) {
+        expect(r.data.cursor).toBe(cursor);
+        break;
+      }
+      seen.push(...r.data.items.map((i: Item) => i.id));
+      cursor = r.data.cursor;
+    }
+    expect(sizes).toEqual([500, 500, 1, 0]);
+    expect(seen).toEqual(ids);
+    expect((await call('GET', '/v1/items?since=abc', { key: key1 })).status).toBe(400);
+    expect((await call('POST', '/v1/items', { key: key1, body: { items: ids.concat('x').map((id) => item(id)) } })).status).toBe(400);
+  });
+
+  it('syncs tombstones', async () => {
+    const start = await head();
+    await call('POST', '/v1/items', { key: key2, body: { items: [item('lww', { title: 'second', updated: 3000, deleted: 3000 })] } });
+    const r = await call('GET', `/v1/items?since=${start}`, { key: key1 });
+    expect(r.data.items).toHaveLength(1);
+    expect(r.data.items[0]).toMatchObject({ id: 'lww', deleted: 3000 });
+  });
+
+  it('validates item fields', async () => {
+    const push = (it: unknown) => call('POST', '/v1/items', { key: key1, body: { items: [it] } });
+    expect((await push(item('f1', { media: 'file:///data/user/0/app.stash/files/media/x.img' }))).status).toBe(400);
+    expect((await push(item('f2', { file: 'javascript:alert(1)' }))).status).toBe(400);
+    expect((await push(item('f3', { type: 'gif' as never }))).status).toBe(400);
+    expect((await push(item('f4', { updated: Date.now() + 7 * 86_400_000 }))).status).toBe(400);
+    expect((await push(item('bad id!')))).toMatchObject({ status: 400 });
+    expect((await push({ ...item('f5'), tags: 'motion' })).status).toBe(400);
+    expect((await call('POST', '/v1/items', { key: key1, body: { items: 'nope' } })).status).toBe(400);
+    const ok = await push(item('f6', { media: '/v1/media/pic1', file: 'https://cdn.example.com/v.mp4' }));
+    expect(ok.status).toBe(200);
+  });
+
+  it('syncs boards the same way', async () => {
+    const board = { id: 'b1', name: 'Paywalls', description: 'Upgrade screens', created: 1000, updated: 1000, deleted: null, items: ['f6'] };
+    const w = await call('POST', '/v1/boards', { key: key1, body: { boards: [board] } });
+    expect(w.status).toBe(200);
+    await call('POST', '/v1/boards', { key: key2, body: { boards: [{ ...board, name: 'Old', updated: 500 }] } });
+    const r = await call('GET', '/v1/boards?since=0', { key: key2 });
+    expect(r.data.boards).toEqual([board]);
+    expect(r.data.cursor).toBe(w.data.cursor);
+  });
+});
+
+describe('media', () => {
+  it('stores and serves files from R2', async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+    const put = await call('PUT', '/v1/media/pic1', { key: key1, raw: bytes, headers: { 'content-type': 'image/png' } });
+    expect(put.status).toBe(200);
+    expect(put.data).toEqual({ path: '/v1/media/pic1' });
+
+    const res = await send('GET', '/v1/media/pic1', { key: key2 });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+
+    expect((await call('PUT', '/v1/media/page', { key: key1, raw: '<script>', headers: { 'content-type': 'text/html' } })).status).toBe(400);
+    expect((await call('PUT', '/v1/media/svg', { key: key1, raw: '<svg/>', headers: { 'content-type': 'image/svg+xml' } })).status).toBe(400);
+    expect((await call('PUT', '/v1/media/a%2F..%2Fb', { key: key1, raw: 'x', headers: { 'content-type': 'image/png' } })).status).toBe(400);
+    expect((await call('GET', '/v1/media/missing', { key: key1 })).status).toBe(404);
+    expect((await call('GET', '/v1/media/pic1')).status).toBe(401);
+  });
+});
+
+describe('saving', () => {
+  const article = `<html><head>
+    <meta property="og:title" content="Paywalls that don&#39;t annoy">
+    <meta property="og:description" content="A guide to onboarding and paywall design">
+    <meta property="og:type" content="article">
+    <meta property="og:image" content="/cover.jpg">
+    <link rel="icon" href="/favicon.png">
+  </head><body><p>${'word '.repeat(460)}</p></body></html>`;
+
+  it('unfurls, classifies and dedupes on the cleaned URL', async () => {
+    const spy = web({ 'https://blog.example.com/': () => html(article) });
+    const start = await head();
+    const first = await call('POST', '/v1/save', { key: key1, body: { url: 'https://blog.example.com/post/1?id=7&utm_source=x&fbclid=abc', source: 'Chrome' } });
+    expect(first.status).toBe(200);
+    expect(first.data.status).toBe('saved');
+    expect(first.data.item).toMatchObject({
+      url: 'https://blog.example.com/post/1?id=7', type: 'article', status: 'ready', source: 'blog.example.com',
+      title: "Paywalls that don't annoy", media: 'https://blog.example.com/cover.jpg', icon: 'https://blog.example.com/favicon.png', readMin: 2,
+    });
+    expect(first.data.item.tags).toEqual(['onboarding', 'paywall']);
+    expect(first.data.classification.engine).toBe('rules');
+    expect(spy.mock.calls[0][0]).toBe('https://blog.example.com/post/1?id=7');
+
+    const again = await call('POST', '/v1/save', { key: key2, body: { url: 'https://blog.example.com/post/1?utm_medium=y&id=7' } });
+    expect(again.data.status).toBe('duplicate');
+    expect(again.data.item.id).toBe(first.data.item.id);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // The saved item syncs like any other.
+    const pulled = await call('GET', `/v1/items?since=${start}`, { key: key2 });
+    expect(pulled.data.items.some((i: Item) => i.id === first.data.item.id)).toBe(true);
+
+    // Once it's in Trash, saving it again makes a new item.
+    await call('POST', '/v1/items', { key: key1, body: { items: [{ ...first.data.item, deleted: Date.now(), updated: Date.now() }] } });
+    const fresh = await call('POST', '/v1/save', { key: key1, body: { url: 'https://blog.example.com/post/1?id=7' } });
+    expect(fresh.data.status).toBe('saved');
+    expect(fresh.data.item.id).not.toBe(first.data.item.id);
+  });
+
+  it('keeps a link whose page fails to load, marked failed', async () => {
+    web({ 'https://down.example.com/': () => html('nope', 503) });
+    const r = await call('POST', '/v1/save', { key: key1, body: { url: 'https://down.example.com/x', title: 'Tab title' } });
+    expect(r.data.status).toBe('saved');
+    expect(r.data.item).toMatchObject({ status: 'failed', type: 'link', title: 'Tab title', url: 'https://down.example.com/x' });
+  });
+
+  it('falls back to the rules for text, selections, images and TikTok', async () => {
+    const spy = web({
+      'https://www.tiktok.com/': () => html(`<script>{"desc":"Paywall animation idea","nickname":"Jo","uniqueId":"jo.design","originCover":"https:\\/\\/p16.tiktokcdn.com\\/cover.jpg"}</script>`),
+    });
+    const code = await call('POST', '/v1/save', { key: key1, body: { text: 'const add = (a, b) => {\n  return a + b;\n};', source: 'VS Code' } });
+    expect(code.data.item).toMatchObject({ type: 'code', url: null, source: 'VS Code' });
+    expect(code.data.classification).toEqual({ engine: 'rules', confidence: null, ask: null, board: null });
+
+    const colour = await call('POST', '/v1/save', { key: key1, body: { text: '#ff6600' } });
+    expect(colour.data.item.type).toBe('colour');
+
+    const quote = await call('POST', '/v1/save', { key: key1, body: { text: 'Good onboarding gets out of the way.', pageUrl: 'https://essays.example.com/onboarding?utm_source=t', title: 'On onboarding' } });
+    expect(quote.data.item).toMatchObject({ type: 'quote', url: 'https://essays.example.com/onboarding', source: 'essays.example.com', title: 'On onboarding' });
+    expect(quote.data.item.tags).toEqual(['onboarding']);
+    // A second quote from the same page is not a duplicate.
+    const quote2 = await call('POST', '/v1/save', { key: key1, body: { text: 'Another line.', pageUrl: 'https://essays.example.com/onboarding' } });
+    expect(quote2.data.status).toBe('saved');
+
+    const image = await call('POST', '/v1/save', { key: key1, body: { imageUrl: 'https://cdn.example.com/a.jpg?si=1', pageUrl: 'https://dribbble.com/shots/1-fintech' } });
+    expect(image.data.item).toMatchObject({ type: 'image', url: 'https://cdn.example.com/a.jpg', media: 'https://cdn.example.com/a.jpg?si=1', source: 'dribbble.com' });
+    expect(image.data.item.tags).toEqual(['fintech']);
+    expect((await call('POST', '/v1/save', { key: key1, body: { imageUrl: 'https://cdn.example.com/a.jpg' } })).data.status).toBe('duplicate');
+
+    const tt = await call('POST', '/v1/save', { key: key1, body: { url: 'https://www.tiktok.com/@jo.design/video/123?_r=1&_t=abc' } });
+    expect(tt.data.item).toMatchObject({
+      type: 'video', url: 'https://www.tiktok.com/@jo.design/video/123', title: 'Paywall animation idea',
+      author: 'Jo', handle: '@jo.design', media: 'https://p16.tiktokcdn.com/cover.jpg', source: 'tiktok.com',
+    });
+    expect(tt.data.item.tags).toEqual(['paywall', 'motion']);
+    expect(spy).toHaveBeenCalledTimes(1); // only TikTok; text, quotes and images fetch nothing
+
+    const re = await call('POST', `/v1/items/${code.data.item.id}/classify`, { key: key1 });
+    expect(re.status).toBe(200);
+    expect(re.data.classification.engine).toBe('rules');
+    expect(re.data.item.type).toBe('code');
+    expect(re.data.item.updated).toBeGreaterThan(code.data.item.updated);
+    expect((await call('POST', '/v1/items/nope/classify', { key: key1 })).status).toBe(404);
+
+    expect((await call('POST', '/v1/save', { key: key1, body: {} })).status).toBe(400);
+    expect((await call('POST', '/v1/save', { key: key1, body: { url: 'javascript:alert(1)' } })).status).toBe(400);
+  });
+
+  it('uses Jev when TYPESAFE_API_KEY is set, and never leaks the key', async () => {
+    const KEY = 'ts-test-secret-key';
+    const jevEnv = { TYPESAFE_API_KEY: KEY };
+    let answer: (questions: Record<string, { instructions: string }>) => Record<string, unknown> = () => ({});
+    let seen: { auth: string | null; body: { model: string; state: unknown; questions: Record<string, { type: string; instructions: string; criteria?: Record<string, string> }> } } | null = null;
+    web({
+      'https://api.typesafe.ai/v1/systemone': async (req) => {
+        const body = await req.json() as NonNullable<typeof seen>['body'];
+        seen = { auth: req.headers.get('authorization'), body };
+        return Response.json({ model: 'jev-1.14.0', answers: answer(body.questions), usage: { input_tokens: 1, output_tokens: 1 } });
+      },
+      'https://shots.example.com/': () => html('<meta property="og:title" content="Checkout screen">'),
+    });
+    const tagKey = (qs: Record<string, { instructions: string }>, word: string) => Object.keys(qs).find((k) => qs[k].instructions.includes(word))!;
+
+    // Confident: Jev's type and tags replace the rules, and a board is suggested.
+    answer = (qs) => ({
+      type: { type: 'choice', choice: 'design', confidence: 0.92, probabilities: { design: 0.92, link: 0.05, image: 0.03 } },
+      [tagKey(qs, 'checkout')]: { type: 'noul', noul: 0.95 },
+      [tagKey(qs, 'fintech')]: { type: 'noul', noul: 0.71 },
+      [tagKey(qs, 'motion')]: { type: 'noul', noul: 0.4 },
+      board: { type: 'choice', choice: 'b1', confidence: 0.9, probabilities: { b1: 0.9, none: 0.1 } },
+    });
+    const r = await call('POST', '/v1/save', { key: key1, body: { url: 'https://shots.example.com/1' }, env: jevEnv });
+    expect(r.data.item).toMatchObject({ type: 'design', tags: ['checkout', 'fintech'] });
+    expect(r.data.classification).toEqual({ engine: 'jev', confidence: 0.92, ask: null, board: { id: 'b1', confidence: 0.9 } });
+    expect(seen!.auth).toBe(`Bearer ${KEY}`);
+    expect(seen!.body.model).toBe('jev-latest');
+    expect(seen!.body.questions.type.type).toBe('choice');
+    expect(Object.keys(seen!.body.questions.type.criteria!)).toContain('colour');
+    expect(seen!.body.questions.board.criteria).toMatchObject({ none: expect.any(String), b1: 'Paywalls: Upgrade screens' });
+    expect(Object.values(seen!.body.questions).filter((q) => q.type === 'noul').length).toBeGreaterThanOrEqual(18);
+    expect(r.text).not.toContain(KEY);
+
+    // Unsure: the sheet gets the top two to ask between.
+    answer = () => ({ type: { type: 'choice', choice: 'post', confidence: 0.45, probabilities: { post: 0.5, video: 0.42, link: 0.08 } } });
+    const unsure = await call('POST', `/v1/items/${r.data.item.id}/classify`, { key: key1, env: jevEnv });
+    expect(unsure.data.item.type).toBe('post');
+    expect(unsure.data.item.tags).toEqual(['checkout', 'fintech']); // kept: they may be the user's
+    expect(unsure.data.classification).toMatchObject({ engine: 'jev', confidence: 0.45, ask: ['post', 'video'], board: null });
+
+    // Text stays text whatever Jev says.
+    answer = () => ({ type: { type: 'choice', choice: 'article', confidence: 0.9, probabilities: { article: 0.9, quote: 0.1 } } });
+    const q = await call('POST', '/v1/save', { key: key1, body: { text: 'Less, but better.', pageUrl: 'https://essays.example.com/rams' }, env: jevEnv });
+    expect(q.data.item.type).toBe('quote');
+    expect(q.data.classification.ask).toBeNull();
+
+    // Jev down: the rules answer, and the key still never appears.
+    vi.restoreAllMocks();
+    web({ 'https://api.typesafe.ai/': () => new Response(`bad key ${KEY}`, { status: 401 }) });
+    const down = await call('POST', '/v1/save', { key: key1, body: { text: 'select * from items;\n  where id = 1;' }, env: jevEnv });
+    expect(down.data.item.type).toBe('code');
+    expect(down.data.classification.engine).toBe('rules');
+    expect(down.text).not.toContain(KEY);
+  });
+});
+
+describe('unfurl and SSRF', () => {
+  it('returns card fields without storing anything', async () => {
+    web({ 'https://www.youtube.com/oembed': () => Response.json({ title: 'Motion talk', author_name: 'Emil', thumbnail_url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', thumbnail_width: 480, thumbnail_height: 360 }) });
+    const before = await head();
+    const r = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'https://www.youtube.com/watch?v=abcdefghijk&si=xyz' } });
+    expect(r.status).toBe(200);
+    expect(r.data).toEqual({ title: 'Motion talk', author: 'Emil', image: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', w: 480, h: 360 });
+    expect(await head()).toBe(before);
+  });
+
+  it('refuses localhost, private ranges and non-web schemes', async () => {
+    const spy = web({});
+    for (const url of ['http://127.0.0.1:8787/', 'http://localhost/', 'http://api.localhost/', 'http://[::1]/', 'http://2130706433/',
+      'http://0x7f.1/', 'http://10.0.0.5/', 'http://172.20.1.1/', 'http://192.168.1.1/', 'http://169.254.169.254/latest/meta-data', 'http://100.64.0.1/']) {
+      const r = await call('POST', '/v1/unfurl', { key: key1, body: { url } });
+      expect(r.status, url).toBe(400);
+      expect(r.data.error, url).toBe('blocked_url');
+    }
+    expect((await call('POST', '/v1/unfurl', { key: key1, body: { url: 'file:///etc/passwd' } })).status).toBe(400);
+    expect((await call('POST', '/v1/unfurl', { key: key1, body: { url: 'ftp://example.com/' } })).status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('checks every redirect hop', async () => {
+    const spy = web({ 'https://short.example.com/': () => new Response(null, { status: 302, headers: { location: 'http://192.168.1.1/admin' } }) });
+    const r = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'https://short.example.com/x' } });
+    expect(r.status).toBe(400);
+    expect(r.data.error).toBe('blocked_url');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reaches private hosts only with ALLOW_PRIVATE_FETCH=1', async () => {
+    web({ 'http://127.0.0.1:3000/': () => html('<title>Local page</title>') });
+    const r = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'http://127.0.0.1:3000/' }, env: { ALLOW_PRIVATE_FETCH: '1' } });
+    expect(r.status).toBe(200);
+    expect(r.data.title).toBe('Local page');
+  });
+
+  it('says when a page cannot be read', async () => {
+    web({ 'https://gone.example.com/': () => html('', 404) });
+    const r = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'https://gone.example.com/' } });
+    expect(r.status).toBe(502);
+  });
+});
+
+describe('forgetting devices', () => {
+  it('revokes the key and its pairing codes, and keeps the last device', async () => {
+    const code = (await call('POST', '/v1/pair', { key: key2 })).data.code;
+    expect((await call('DELETE', `/v1/devices/${id2}`, { key: key1 })).status).toBe(204);
+    expect((await call('GET', '/v1/items', { key: key2 })).status).toBe(401);
+    expect((await call('POST', '/v1/pair/claim', { body: { code, deviceName: 'X', kind: 'phone' } })).status).toBe(404);
+    expect((await call('DELETE', `/v1/devices/${id2}`, { key: key1 })).status).toBe(404);
+    const last = await call('DELETE', `/v1/devices/${id1}`, { key: key1 });
+    expect(last.status).toBe(409);
+    expect(last.data.error).toBe('last_device');
+  });
+});

@@ -1,0 +1,506 @@
+// Stash sync Worker: one personal library, no accounts (brief A1). The contract
+// is API.md; keep the two in step.
+import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
+import { type Classification, type Verdict, jev, rules } from './jev';
+import { BlockedUrl, unfurl } from './unfurl';
+
+export interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  TYPESAFE_API_KEY?: string;
+  ALLOW_PRIVATE_FETCH?: string;
+  ALLOWED_ORIGINS?: string;
+}
+
+/** The phone's Item (app/src/db.ts) plus updated. */
+export type Item = {
+  id: string; type: ItemType; status: 'processing' | 'ready' | 'failed';
+  url: string | null; title: string | null; text: string | null; author: string | null; handle: string | null;
+  source: string | null; media: string | null; file: string | null; duration: number | null;
+  w: number | null; h: number | null; icon: string | null; readMin: number | null;
+  tags: string[]; note: string | null; created: number; updated: number; deleted: number | null;
+};
+type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
+type Device = { id: string; key_hash: string; last_seen: number };
+
+const KINDS = ['phone', 'desktop', 'extension'];
+const TYPES: ItemType[] = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', 'quote', 'note', 'code', 'colour'];
+const TEXT_TYPES: ItemType[] = ['quote', 'note', 'code', 'colour'];
+const PAGE = 500;
+const CODE_TTL = 10 * 60_000;
+const MAX_BAD_CLAIMS = 10; // per IP per hour
+const MAX_MEDIA = 100 * 1024 * 1024; // Cloudflare's own request limit on Free and Pro
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+// ── HTTP ─────────────────────────────────────────────────────────────────
+
+class HttpError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}
+const fail = (status: number, code: string, message: string): never => { throw new HttpError(status, code, message); };
+const bad = (message: string): never => fail(400, 'bad_request', message);
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+function corsHeaders(origin: string | null, env: Env): Record<string, string> {
+  const extra = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const allowed = !!origin && (
+    /^chrome-extension:\/\/[a-p]{32}$/.test(origin) ||
+    // tauri://localhost on macOS; Tauri 2 on Windows serves from http(s)://tauri.localhost
+    /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost)$/.test(origin) ||
+    /^http:\/\/localhost(:\d{1,5})?$/.test(origin) ||
+    extra.includes(origin)
+  );
+  return allowed
+    ? {
+      'Access-Control-Allow-Origin': origin!,
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
+    }
+    : { Vary: 'Origin' };
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const cors = corsHeaders(request.headers.get('origin'), env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    let res: Response;
+    try {
+      res = await route(request, env);
+    } catch (e) {
+      if (e instanceof HttpError) res = json({ error: e.code, message: e.message }, e.status);
+      else {
+        console.error('unhandled', e instanceof Error ? e.message : String(e));
+        res = json({ error: 'internal', message: 'Something went wrong' }, 500);
+      }
+    }
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+    return out;
+  },
+};
+
+async function route(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, '');
+  const m = req.method;
+  if (m === 'POST' && path === '/v1/library') return createLibrary(req, env);
+  if (m === 'POST' && path === '/v1/pair/claim') return claim(req, env);
+  if (!path.startsWith('/v1/')) fail(404, 'not_found', 'No such route');
+
+  const me = await authenticate(req, env);
+  const param = (re: RegExp) => path.match(re)?.[1];
+  let id: string | undefined;
+
+  if (m === 'POST' && path === '/v1/pair') return pair(env, me);
+  if (m === 'GET' && path === '/v1/devices') return devices(env, me);
+  if (m === 'DELETE' && (id = param(/^\/v1\/devices\/([^/]+)$/))) return forget(env, id);
+  if (path === '/v1/items' || path === '/v1/boards') {
+    const table = path === '/v1/items' ? 'items' : 'boards';
+    if (m === 'GET') return pull(env, table, url.searchParams.get('since'));
+    if (m === 'POST') return push(req, env, table);
+  }
+  if (m === 'POST' && (id = param(/^\/v1\/items\/([^/]+)\/classify$/))) return reclassify(env, id);
+  if ((id = param(/^\/v1\/media\/([^/]+)$/))) {
+    if (m === 'PUT') return putMedia(req, env, id);
+    if (m === 'GET') return getMedia(env, id);
+  }
+  if (m === 'POST' && path === '/v1/save') return save(req, env);
+  if (m === 'POST' && path === '/v1/unfurl') return unfurlRoute(req, env);
+  return fail(404, 'not_found', 'No such route');
+}
+
+// ── Validation ───────────────────────────────────────────────────────────
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+
+async function body(req: Request): Promise<Obj> {
+  if (Number(req.headers.get('content-length') ?? 0) > 5_000_000) fail(413, 'too_large', 'Send at most 5 MB of JSON');
+  const v = await req.json().catch(() => null);
+  return isObj(v) ? v : bad('Send a JSON object');
+}
+
+function str(v: unknown, name: string, max: number): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string' || v.length > max) bad(`${name} must be a string of at most ${max} characters`);
+  return v as string;
+}
+function need<T>(v: T | null, name: string): T {
+  if (v === null || v === '') bad(`${name} is required`);
+  return v as T;
+}
+function int(v: unknown, name: string): number | null {
+  if (v === undefined || v === null) return null;
+  if (!Number.isSafeInteger(v) || (v as number) < 0) bad(`${name} must be a whole number of 0 or more`);
+  return v as number;
+}
+function time(v: unknown, name: string): number {
+  const t = need(int(v, name), name);
+  // A device clock far ahead would win last-write-wins forever.
+  if (t > Date.now() + 86_400_000) bad(`${name} is more than a day in the future`);
+  return t;
+}
+function web(v: unknown, name: string): string | null {
+  const s = str(v, name, 2048);
+  if (s === null) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return s;
+  } catch {}
+  return bad(`${name} must be an http or https URL`);
+}
+function oneOf<T extends string>(v: unknown, list: readonly T[], name: string): T {
+  if (!list.includes(v as T)) bad(`${name} must be one of ${list.join(', ')}`);
+  return v as T;
+}
+function id(v: unknown, name: string): string {
+  if (typeof v !== 'string' || !ID.test(v)) bad(`${name} must be 1-64 letters, digits, - or _`);
+  return v as string;
+}
+// media and file: an uploaded /v1/media/<id> path or an external URL, never file://
+function mediaRef(v: unknown, name: string): string | null {
+  if (typeof v === 'string' && v.startsWith('/v1/media/')) {
+    id(v.slice('/v1/media/'.length), name);
+    return v;
+  }
+  return web(v, name);
+}
+function strings(v: unknown, name: string, maxCount: number, check: (s: unknown, n: string) => string): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > maxCount) bad(`${name} must be an array of at most ${maxCount}`);
+  return [...new Set((v as unknown[]).map((s, i) => check(s, `${name}[${i}]`)))];
+}
+const tag = (s: unknown, n: string) => need(str(s, n, 50), n).trim().toLowerCase();
+
+function cleanItem(x: unknown, at: string): Item {
+  if (!isObj(x)) bad(`${at} must be an object`);
+  const o = x as Obj;
+  return {
+    id: id(o.id, `${at}.id`),
+    type: oneOf(o.type, TYPES, `${at}.type`),
+    status: oneOf(o.status, ['processing', 'ready', 'failed'] as const, `${at}.status`),
+    url: web(o.url, `${at}.url`),
+    title: str(o.title, `${at}.title`, 1000),
+    text: str(o.text, `${at}.text`, 20_000),
+    author: str(o.author, `${at}.author`, 200),
+    handle: str(o.handle, `${at}.handle`, 200),
+    source: str(o.source, `${at}.source`, 200),
+    media: mediaRef(o.media, `${at}.media`),
+    file: mediaRef(o.file, `${at}.file`),
+    duration: int(o.duration, `${at}.duration`),
+    w: int(o.w, `${at}.w`),
+    h: int(o.h, `${at}.h`),
+    icon: web(o.icon, `${at}.icon`),
+    readMin: int(o.readMin, `${at}.readMin`),
+    tags: strings(o.tags, `${at}.tags`, 30, tag),
+    note: str(o.note, `${at}.note`, 10_000),
+    created: time(o.created, `${at}.created`),
+    updated: time(o.updated, `${at}.updated`),
+    deleted: o.deleted == null ? null : time(o.deleted, `${at}.deleted`),
+  };
+}
+
+function cleanBoard(x: unknown, at: string): Board {
+  if (!isObj(x)) bad(`${at} must be an object`);
+  const o = x as Obj;
+  return {
+    id: id(o.id, `${at}.id`),
+    name: need(str(o.name, `${at}.name`, 100), `${at}.name`),
+    description: str(o.description, `${at}.description`, 1000),
+    created: time(o.created, `${at}.created`),
+    updated: time(o.updated, `${at}.updated`),
+    deleted: o.deleted == null ? null : time(o.deleted, `${at}.deleted`),
+    items: strings(o.items, `${at}.items`, 10_000, id),
+  };
+}
+
+// ── Keys and devices ─────────────────────────────────────────────────────
+
+const enc = new TextEncoder();
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function authenticate(req: Request, env: Env): Promise<Device> {
+  const key = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+  if (!key) return fail(401, 'unauthorized', 'Send Authorization: Bearer <deviceKey>');
+  const hash = await sha256(key);
+  const dev = await env.DB.prepare('SELECT id, key_hash, last_seen FROM devices WHERE key_hash = ?').bind(hash).first<Device>();
+  // The lookup is by hash; the compare is constant-time anyway, so nothing depends on how much matched.
+  if (!dev || !crypto.subtle.timingSafeEqual(enc.encode(dev.key_hash), enc.encode(hash))) {
+    return fail(401, 'unauthorized', 'Unknown or revoked device key');
+  }
+  const now = Date.now();
+  if (now - dev.last_seen > 60_000) await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, dev.id).run();
+  return dev;
+}
+
+async function newDevice(b: Obj) {
+  const name = need(str(b.deviceName, 'deviceName', 60)?.trim() ?? null, 'deviceName');
+  const kind = oneOf(b.kind, KINDS, 'kind');
+  const deviceKey = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  return { deviceId: crypto.randomUUID(), deviceKey, name, kind, keyHash: await sha256(deviceKey) };
+}
+
+const insertDevice = (env: Env, d: Awaited<ReturnType<typeof newDevice>>, now: number, onlyIfNoLibrary = false) =>
+  env.DB.prepare(
+    `INSERT INTO devices (id, name, kind, key_hash, created, last_seen) SELECT ?1, ?2, ?3, ?4, ?5, ?5
+     ${onlyIfNoLibrary ? 'WHERE NOT EXISTS (SELECT 1 FROM library)' : ''}`,
+  ).bind(d.deviceId, d.name, d.kind, d.keyHash, now);
+
+async function createLibrary(req: Request, env: Env) {
+  const d = await newDevice(await body(req));
+  const now = Date.now();
+  // One transaction: the device lands only if no library existed, then the library row is made.
+  const [added] = await env.DB.batch([
+    insertDevice(env, d, now, true),
+    env.DB.prepare('INSERT OR IGNORE INTO library (id, created) VALUES (1, ?)').bind(now),
+  ]);
+  if (!added.meta.changes) fail(409, 'library_exists', 'This Worker already has a library. Pair from a device that is in it.');
+  return json({ deviceKey: d.deviceKey, deviceId: d.deviceId }, 201);
+}
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+async function pair(env: Env, me: Device) {
+  const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => CROCKFORD[b & 31]).join('');
+  const now = Date.now();
+  const expiresAt = now + CODE_TTL;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM pair_codes WHERE expires < ?').bind(now - 86_400_000),
+    env.DB.prepare('INSERT INTO pair_codes (code_hash, created_by, expires) VALUES (?, ?, ?)').bind(await sha256(code), me.id, expiresAt),
+  ]);
+  return json({ code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt });
+}
+
+async function claim(req: Request, env: Env) {
+  const ip = req.headers.get('cf-connecting-ip') ?? 'local';
+  const now = Date.now();
+  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM claim_failures WHERE ip = ? AND at > ?').bind(ip, now - 3_600_000).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= MAX_BAD_CLAIMS) fail(429, 'too_many_attempts', 'Too many wrong codes. Try again in an hour.');
+
+  const b = await body(req);
+  const d = await newDevice(b);
+  const strike = () => env.DB.batch([
+    env.DB.prepare('DELETE FROM claim_failures WHERE at < ?').bind(now - 3_600_000),
+    env.DB.prepare('INSERT INTO claim_failures (ip, at) VALUES (?, ?)').bind(ip, now),
+  ]);
+  // Crockford decoding: case-insensitive, dashes optional, O reads as 0 and I/L as 1.
+  const code = String(b.code ?? '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (!/^[0-9A-HJKMNP-TV-Z]{8}$/.test(code)) {
+    await strike();
+    bad('code must be 8 characters, like ABCD-EFGH');
+  }
+  const hash = await sha256(code);
+  const won = await env.DB.prepare('UPDATE pair_codes SET used = ?1 WHERE code_hash = ?2 AND used IS NULL AND expires > ?1 RETURNING code_hash')
+    .bind(now, hash).first();
+  if (!won) {
+    await strike();
+    const known = await env.DB.prepare('SELECT 1 FROM pair_codes WHERE code_hash = ?').bind(hash).first();
+    if (known) fail(410, 'code_expired', 'That code has expired or was already used. Make a new one.');
+    fail(404, 'bad_code', 'No such code. Check it and try again.');
+  }
+  await insertDevice(env, d, now).run();
+  return json({ deviceKey: d.deviceKey, deviceId: d.deviceId });
+}
+
+async function devices(env: Env, me: Device) {
+  const { results } = await env.DB.prepare('SELECT id, name, kind, created, last_seen AS lastSeen FROM devices ORDER BY created')
+    .all<{ id: string; name: string; kind: string; created: number; lastSeen: number }>();
+  return json({ devices: results.map((d) => ({ ...d, current: d.id === me.id })) });
+}
+
+async function forget(env: Env, deviceId: string) {
+  // Never the last device: with no device left, nobody could pair again.
+  const [gone] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM devices WHERE id = ? AND (SELECT COUNT(*) FROM devices) > 1').bind(deviceId),
+    env.DB.prepare('DELETE FROM pair_codes WHERE created_by = ? AND NOT EXISTS (SELECT 1 FROM devices WHERE id = ?)').bind(deviceId, deviceId),
+  ]);
+  if (!gone.meta.changes) {
+    const exists = await env.DB.prepare('SELECT 1 FROM devices WHERE id = ?').bind(deviceId).first();
+    if (exists) fail(409, 'last_device', 'This is the only device in the library. Pair another one first.');
+    fail(404, 'not_found', 'No such device');
+  }
+  return new Response(null, { status: 204 });
+}
+
+// ── Items and boards ─────────────────────────────────────────────────────
+
+type Table = 'items' | 'boards';
+
+/** Last write wins on updated; a write that wins takes the next seq, which is what the cursor follows. */
+const upsertStmt = (env: Env, table: Table, row: Item | Board) =>
+  env.DB.prepare(
+    `INSERT INTO ${table} (id, seq, data) VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM ${table}), ?2)
+     ON CONFLICT (id) DO UPDATE SET seq = excluded.seq, data = excluded.data
+     WHERE json_extract(excluded.data, '$.updated') > ${table}.updated`,
+  ).bind(row.id, JSON.stringify(row));
+
+async function writeRows(env: Env, table: Table, rows: (Item | Board)[]): Promise<string> {
+  const head = env.DB.prepare(`SELECT COALESCE(MAX(seq), 0) AS head FROM ${table}`);
+  const results = await env.DB.batch([...rows.map((r) => upsertStmt(env, table, r)), head]);
+  return String((results.at(-1)!.results[0] as { head: number }).head);
+}
+
+async function pull(env: Env, table: Table, since: string | null) {
+  if (since !== null && !/^\d{1,15}$/.test(since)) bad('since must be a cursor from an earlier response');
+  const after = Number(since ?? 0);
+  const { results } = await env.DB.prepare(`SELECT seq, data FROM ${table} WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`)
+    .bind(after).all<{ seq: number; data: string }>();
+  return json({ [table]: results.map((r) => JSON.parse(r.data)), cursor: String(results.at(-1)?.seq ?? after) });
+}
+
+async function push(req: Request, env: Env, table: Table) {
+  const list = (await body(req))[table];
+  if (!Array.isArray(list) || list.length > PAGE) bad(`${table} must be an array of at most ${PAGE}`);
+  const rows = (list as unknown[]).map((x, i) => (table === 'items' ? cleanItem : cleanBoard)(x, `${table}[${i}]`));
+  return json({ cursor: await writeRows(env, table, rows) });
+}
+
+// ── Media ────────────────────────────────────────────────────────────────
+
+async function putMedia(req: Request, env: Env, mediaId: string) {
+  id(mediaId, 'media id');
+  const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+  // Pictures, video and audio only: nothing a browser would run if it opened the link.
+  if (!/^(image|video|audio)\/[a-z0-9.+-]+$/.test(type) || type === 'image/svg+xml') bad('Content-Type must be an image, video or audio type (not SVG)');
+  if (Number(req.headers.get('content-length')) > MAX_MEDIA) fail(413, 'too_large', 'Files can be at most 100 MB');
+  if (!req.body) bad('Send the file as the request body');
+  try {
+    await env.MEDIA.put(mediaId, req.body, { httpMetadata: { contentType: type } });
+  } catch (e) {
+    // R2 needs the length up front; a chunked upload without Content-Length lands here.
+    if (!req.headers.has('content-length')) bad('Send Content-Length with the file');
+    throw e;
+  }
+  return json({ path: `/v1/media/${mediaId}` });
+}
+
+async function getMedia(env: Env, mediaId: string) {
+  id(mediaId, 'media id');
+  const obj = await env.MEDIA.get(mediaId);
+  if (!obj) return fail(404, 'not_found', 'No such file');
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+      ETag: obj.httpEtag,
+    },
+  });
+}
+
+// ── Saving, unfurling, classifying ───────────────────────────────────────
+
+function newId() {
+  const rand = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => (b % 36).toString(36)).join('');
+  return Date.now().toString(36) + rand; // the phone's id format (db.ts newId)
+}
+
+function base(partial: Partial<Item>): Item {
+  const now = Date.now();
+  return {
+    id: newId(), type: 'link', status: 'ready', url: null, title: null, text: null, author: null,
+    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null,
+    readMin: null, tags: [], note: null, created: now, updated: now, deleted: null, ...partial,
+  };
+}
+
+/**
+ * Jev when it's configured and answers, else the rules. Jev may only move an item
+ * within its family (text stays text, web stays web), and never retypes a note or
+ * a shared file, which it has nothing to judge by.
+ */
+async function decide(env: Env, item: Item, fallback: Verdict, fixed = item.type === 'note' || (!item.url && !item.text)): Promise<Verdict> {
+  const v = await jev(env, item);
+  if (!v) return fallback;
+  const text = TEXT_TYPES.includes(item.type);
+  const fits = (t: ItemType) => TEXT_TYPES.includes(t) === text;
+  const type = !fixed && fits(v.type) ? v.type : item.type;
+  const ask = type === v.type && v.classification.ask?.every(fits) ? v.classification.ask : null;
+  return { type, tags: v.tags, classification: { ...v.classification, ask } };
+}
+
+const findSaved = (env: Env, url: string) =>
+  env.DB.prepare(
+    `SELECT data FROM items WHERE url = ? AND deleted IS NULL AND type NOT IN ('quote', 'note', 'code', 'colour') LIMIT 1`,
+  ).bind(url).first<{ data: string }>();
+
+async function save(req: Request, env: Env) {
+  const b = await body(req);
+  const url = web(b.url, 'url');
+  const imageUrl = web(b.imageUrl, 'imageUrl');
+  const pageUrl = web(b.pageUrl, 'pageUrl');
+  const text = str(b.text, 'text', 20_000)?.trim() || null;
+  const title = str(b.title, 'title', 1000)?.trim() || null;
+  const source = str(b.source, 'source', 100)?.trim() || null;
+
+  let item: Item;
+  let fallback: Verdict;
+  let fixed: boolean | undefined;
+  if (imageUrl || url) {
+    const clean = cleanUrl((imageUrl ?? url)!);
+    const dup = await findSaved(env, clean);
+    if (dup) return json({ status: 'duplicate', item: JSON.parse(dup.data) });
+    if (imageUrl) {
+      // shortcut: keeps the remote image URL; signed CDN links can expire. Clients that
+      // have the bytes should PUT /v1/media first and push the item themselves.
+      item = base({ type: 'image', url: clean, media: imageUrl, title, source: hostOf(pageUrl ?? imageUrl) });
+      fallback = { ...rules({ url: clean, tagText: [title, pageUrl] }), type: 'image' };
+      fixed = true; // "Save image" says what it is
+    } else {
+      item = base({ type: classify({ url: clean }), url: clean, title, source: hostOf(clean) });
+      let ogType: string | undefined;
+      try {
+        const u = await unfurl(env, clean);
+        ogType = u.ogType;
+        Object.assign(item, {
+          title: u.title ?? title, text: u.text ?? null, author: u.author ?? null, handle: u.handle ?? null,
+          media: u.image ?? null, w: u.w ?? null, h: u.h ?? null, icon: u.icon ?? null, readMin: u.readMin ?? null,
+        });
+      } catch {
+        item.status = 'failed'; // the phone shows Retry and can fetch it itself (A01d)
+      }
+      fallback = rules({ url: clean, ogType, tagText: [item.title, item.text, clean] });
+    }
+  } else if (text) {
+    // A selection keeps its page (brief, extension right-click).
+    const page = pageUrl ? cleanUrl(pageUrl) : null;
+    item = base({ type: classify({ text }), text, url: page, title, source: page ? hostOf(page) : source });
+    fallback = rules({ text, tagText: [text, title] });
+  } else {
+    return bad('Send url, text or imageUrl');
+  }
+
+  item.type = fallback.type;
+  const v = await decide(env, item, fallback, fixed);
+  Object.assign(item, { type: v.type, tags: v.tags });
+  await writeRows(env, 'items', [item]);
+  return json({ status: 'saved', item, classification: v.classification });
+}
+
+async function unfurlRoute(req: Request, env: Env) {
+  const url = need(web((await body(req)).url, 'url'), 'url');
+  try {
+    return json(await unfurl(env, cleanUrl(url)));
+  } catch (e) {
+    if (e instanceof BlockedUrl) fail(400, 'blocked_url', `Can't fetch that address: ${e.message}`);
+    return fail(502, 'unfurl_failed', "Couldn't read that page");
+  }
+}
+
+async function reclassify(env: Env, itemId: string) {
+  const row = await env.DB.prepare('SELECT data FROM items WHERE id = ?').bind(id(itemId, 'id')).first<{ data: string }>();
+  if (!row) return fail(404, 'not_found', 'No such item');
+  const item = JSON.parse(row.data) as Item;
+  // Without Jev the rules can't do better than at save time (they no longer have the
+  // page's og:type or the file's MIME type), so the type stays and the rule tags are re-added.
+  const keep: Classification = { engine: 'rules', confidence: null, ask: null, board: null };
+  const v = await decide(env, item, { type: item.type, tags: tagsFor(item.title, item.text, item.url), classification: keep });
+  // Tags already on the item may be the user's own, so they stay.
+  const next: Item = { ...item, type: v.type, tags: [...new Set([...item.tags, ...v.tags])], updated: Math.max(Date.now(), item.updated + 1) };
+  await writeRows(env, 'items', [next]);
+  return json({ item: next, classification: v.classification });
+}

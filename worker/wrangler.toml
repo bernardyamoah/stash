@@ -1,0 +1,27 @@
+name = "stash"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Items, boards, devices and pairing codes. Local dev needs no real id; before
+# the first deploy run `npx wrangler d1 create stash` and paste its id here.
+[[d1_databases]]
+binding = "DB"
+database_name = "stash"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Uploaded pictures, videos and audio (PUT /v1/media/:id).
+# Before the first deploy: npx wrangler r2 bucket create stash-media
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "stash-media"
+
+[vars]
+# Extra CORS origins, comma-separated (for example a hosted web build).
+# chrome-extension://, tauri://localhost and http://localhost:* are always allowed.
+ALLOWED_ORIGINS = ""
+
+# Secrets (never in this file):
+#   npx wrangler secret put TYPESAFE_API_KEY   turns on Jev classification
+# Local only, in .dev.vars:
+#   ALLOW_PRIVATE_FETCH=1                      lets unfurl reach localhost and private IPs

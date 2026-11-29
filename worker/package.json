@@ -1,0 +1,19 @@
+{
+  "name": "stash-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run migrate && wrangler dev --local",
+    "migrate": "CI=1 wrangler d1 migrations apply DB --local",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.8.2",
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "typescript": "~5.9.0",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12",
+    "wrangler": "4.162.0"
+  }
+}
