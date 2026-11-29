@@ -31,7 +31,8 @@ import { Reader } from './Reader';
 import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
-import { allFrames, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
+import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
+import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG } from '../save';
 import { backfillThumbs } from '../thumb';
@@ -240,9 +241,10 @@ export function DesktopApp() {
   }, [addTo]);
 
   // Floating frames (FRAMES.md): from the board on screen. The teaching demo (F10) shows on the first float.
+  const teach = () => { if (pref.get('frames.demo', '') !== '1') { pref.set('frames.demo', '1'); setDemo(true); } };
   const floatItem = useCallback((item: Item, from?: DOMRect) => {
     float(item, view.kind === 'board' ? view.id : null, from);
-    if (pref.get('frames.demo', '') !== '1') { pref.set('frames.demo', '1'); setDemo(true); }
+    teach();
   }, [view]);
 
   // D13 card menu (right-click). With a selection, it acts on all of it.
@@ -366,7 +368,7 @@ export function DesktopApp() {
       listen<string>('tray:search', (q) => { invoke('show_main'); setView({ kind: 'all' }); setQuery(q); addRecent(q); }),
       listen('tray:main', () => invoke('show_main')),
       listen<{ label: string; act: 'show' | 'hide' | 'close' | 'lock' }>('tray:frame', ({ label, act }) => frameAction(label, act)),
-      listen<'show' | 'hide' | 'close'>('tray:frames', allFrames),
+      listen<'show' | 'hide' | 'close' | 'unlock'>('tray:frames', allFrames),
     ];
     // Copies made while the page loaded: the shell holds them until now and sends them as `clip` events.
     invoke('pending_clips', capturePrefs());
@@ -436,11 +438,48 @@ export function DesktopApp() {
   const [landing, setLanding] = useState(false); // dropped on a board: no fly-back, the Ghost flies in
   const velocity = useRef({ x: 0, t: 0, vx: 0 });
   const [ghost, setGhost] = useState<{ item: Item; width: number; from: DOMRect; to: DOMRect } | null>(null);
+  // Carried past the window's edge, the card becomes its floating frame (F03); while that shows, the
+  // lifted card hides. The pointer keeps reporting from outside the window while the button is down.
+  const out = useRef<{ carry: ReturnType<typeof carry> | null; outside: boolean; hist: { x: number; y: number; t: number }[]; off: () => void } | null>(null);
+  const [floated, setFloated] = useState(false);
   const onDragStart = (e: DragStartEvent) => {
     const d = e.active.data.current as { item: Item; width: number };
     setActive({ item: d.item, width: Math.min(d.width, 300) });
     velocity.current = { x: 0, t: performance.now(), vx: 0 };
     setMenu(null);
+    if (!tauri || view.kind === 'trash') return;
+    const at = e.activatorEvent as PointerEvent;
+    const card = document.querySelector(`[data-card="${CSS.escape(d.item.id)}"]`)?.getBoundingClientRect();
+    const grab = card ? { x: (at.clientX - card.left) / card.width, y: (at.clientY - card.top) / card.height } : { x: 0.5, y: 0.5 };
+    const board = view.kind === 'board' ? view.id : null;
+    const o: NonNullable<typeof out.current> = { carry: null, outside: false, hist: [], off: () => {} };
+    const move = (ev: PointerEvent) => {
+      const p = { x: ev.screenX, y: ev.screenY };
+      o.outside = ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight;
+      sample(o.hist, p.x, p.y, performance.now());
+      if (o.outside && !o.carry) o.carry = carry(d.item, board, grab, p, setFloated);
+      o.carry?.move(p, o.outside);
+    };
+    addEventListener('pointermove', move);
+    o.off = () => removeEventListener('pointermove', move);
+    out.current = o;
+  };
+  /** Ends a carry: true when the card was let go outside the window and stays floating. */
+  const endCarry = (dropped: boolean) => {
+    const o = out.current;
+    out.current = null;
+    setFloated(false);
+    if (!o) return false;
+    o.off();
+    const kept = dropped && o.outside && !!o.carry;
+    o.carry?.end(dropped && o.outside, speedAt(o.hist, performance.now()));
+    if (kept) {
+      // No fly home: the card left as its frame.
+      setLanding(true);
+      setTimeout(() => setLanding(false), 350);
+      teach();
+    }
+    return kept;
   };
   const onDragMove = (e: DragMoveEvent) => {
     const now = performance.now();
@@ -452,11 +491,12 @@ export function DesktopApp() {
   const onDragOver = (e: DragOverEvent) => setOver(e.over ? String(e.over.id) : null);
   const onDragEnd = (e: DragEndEvent) => {
     drag.endedAt = Date.now();
+    const kept = endCarry(true);
     const target = e.over ? String(e.over.id) : null;
     const lifted = active;
     setActive(null);
     setOver(null);
-    if (!lifted || !target?.startsWith('board:')) return;
+    if (kept || !lifted || !target?.startsWith('board:')) return;
     setLanding(true);
     setTimeout(() => setLanding(false), 350);
     const boardId = target.slice(6);
@@ -522,7 +562,7 @@ export function DesktopApp() {
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
-      onDragCancel={() => { drag.endedAt = Date.now(); setActive(null); setOver(null); }}>
+      onDragCancel={() => { drag.endedAt = Date.now(); endCarry(false); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
       <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
@@ -625,7 +665,7 @@ export function DesktopApp() {
       </div>
 
       <DragOverlay dropAnimation={landing || over?.startsWith('board:') ? null : { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }}>
-        {active ? <DragCard item={active.item} width={active.width} velocity={velocity} /> : null}
+        {active ? <div style={floated ? { opacity: 0 } : undefined}><DragCard item={active.item} width={active.width} velocity={velocity} /></div> : null}
       </DragOverlay>
       {ghost ? <Ghost {...ghost} done={() => setGhost(null)} /> : null}
 

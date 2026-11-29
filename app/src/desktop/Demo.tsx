@@ -2,8 +2,7 @@
 // demo"): one 16:9 stage, a 12s loop, shown once on the first float and again from Settings. Stash
 // bleeds off the left, a design app fills the rest. Beat 4 is the poster: the base styles below are
 // that frame, so reduced motion (and a stalled animation) still tell the whole story.
-// Beat 1 floats from the card menu rather than F10's drag out of the window: that drag isn't built
-// yet, and the demo shows only what the app does.
+// Beat 1 is F03's drag out of the window: past Stash's edge the lifted card becomes its frame.
 import { Dialog } from './ui';
 
 const W = 592;
@@ -21,18 +20,19 @@ const demoCss = String.raw`
 .dm-insp{right:0;top:26px;bottom:0;width:90px;background:var(--surface);border-left:1px solid var(--border)}
 .dm-art{left:${ART.x}px;top:${ART.y}px;width:${ART.w}px;height:${ART.h}px;background:var(--surface);border-radius:4px;box-shadow:0 0 0 1px var(--border)}
 .dm-art-label{left:${ART.x}px;top:${ART.y - 14}px;color:var(--text-secondary);font-family:var(--w400)}
-.dm-win{left:-16px;top:18px;width:252px;height:340px;background:var(--surface);border-radius:12px;box-shadow:0 0 0 1px var(--border),var(--float)}
+.dm-win{left:-16px;top:18px;width:252px;height:340px;background:var(--surface);border-radius:12px;box-shadow:0 0 0 1px var(--border),var(--float);overflow:hidden}
 .dm-tile{position:absolute;border-radius:8px;background:var(--sunken);overflow:hidden}
 .dm-pay{position:absolute;left:0;top:0;width:${ART.w}px;height:${ART.h}px;transform-origin:0 0}
 .dm-pay>.hd{position:absolute;left:0;right:0;top:0;height:84px;background:var(--accent-soft)}
 .dm-pay .opt{position:absolute;left:10px;right:10px;height:26px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--border);background:var(--surface)}
 .dm-pay .opt.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .dm-pay .btn{position:absolute;left:10px;right:10px;top:200px;height:20px;border-radius:10px;background:var(--ink)}
-.dm-menu{left:80px;top:152px;width:116px;padding:4px;border-radius:9px;background:var(--surface);box-shadow:0 0 0 1px var(--border),var(--float);transform-origin:0 0;opacity:0;animation:dm-menu 12s infinite both}
-.dm-row{position:relative;height:22px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:5px;font-family:var(--w400)}
-.dm-row .k{color:var(--text-tertiary);font-family:var(--w450)}
-.dm-hl{position:absolute;inset:0;border-radius:5px;background:var(--sunken);opacity:0;animation:dm-hl 12s infinite both}
-.dm-frame{left:${ART.x}px;top:${ART.y}px;width:${ART.w}px;height:${ART.h}px;transform-origin:0 0;animation:dm-frame 12s infinite both}
+.dm-slot{animation:dm-slot 12s infinite both}
+.dm-lift{left:44px;top:32px;width:100px;height:171px;opacity:0;animation:dm-lift-go 12s infinite both,dm-lift-on 12s infinite both}
+.dm-lift-in{position:absolute;inset:0;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--border),var(--float);animation:dm-lift-up 12s infinite both}
+.dm-frame{left:${ART.x}px;top:${ART.y}px;width:${ART.w}px;height:${ART.h}px;transform-origin:0 0;animation:dm-frame 12s infinite both,dm-frame-on 12s infinite both}
+.dm-badge{left:39px;top:33px;width:11px;height:11px;border-radius:6px;background:var(--ink);box-shadow:0 0 0 1px #fff;opacity:0;animation:dm-badge 12s infinite both}
+.dm-badge::after{content:'';position:absolute;left:3px;top:3.5px;width:5px;height:4px;border-radius:1px;box-shadow:inset 0 0 0 1px var(--on-ink)}
 .dm-frame-in{position:absolute;inset:0;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--media-outline),0 8px 20px rgba(13,13,18,.16)}
 .dm-ref{position:absolute;inset:0;opacity:.5;animation:dm-ref 12s infinite both}
 .dm-glass{position:absolute;background:#0D0D12A6;border-radius:5px}
@@ -57,15 +57,22 @@ const demoCss = String.raw`
 .dm-beats span:nth-child(4){opacity:1;animation:dm-b4 12s infinite both}
 @media (prefers-reduced-motion:reduce){.dm *,.dm-beats span{animation:none!important}}
 
-/* 1% = 120ms. Beat 1 (0-28%): right-click the card, Float, it grows out (350ms). */
-@keyframes dm-menu{0%,9.4%{opacity:0;transform:scale(.96)}10.6%,15.5%{opacity:1;transform:none}15.6%,100%{opacity:0}}
-@keyframes dm-hl{0%,12.5%{opacity:0}13%,15.5%{opacity:1}15.6%,100%{opacity:0}}
+/* 1% = 120ms. Beat 1 (0-28%): the card lifts (spring-lift) and is dragged past Stash's edge, its
+   slot at 35%. Where the pointer leaves the window (15.8%) it becomes the frame, the float badge on
+   the pointer; let go, it settles beside the artboard (spring-release). The pointer holds the frame
+   30,20 in from its corner; card, frame and pointer share one curve, so they stay together. */
+@keyframes dm-slot{0%,9%{opacity:1}9.6%,24.6%{opacity:.35}25.8%,100%{opacity:1}}
+@keyframes dm-lift-go{0%,9%{transform:none;animation-timing-function:cubic-bezier(.4,0,.6,1)}24%,100%{transform:translate(377px,-62px)}}
+@keyframes dm-lift-on{0%,8.99%{opacity:0}9%,15.79%{opacity:1}15.8%,100%{opacity:0}}
+@keyframes dm-lift-up{0%,9%{transform:none;animation-timing-function:cubic-bezier(.34,1.56,.64,1)}11%,100%{transform:scale(1.03) rotate(2deg)}}
+@keyframes dm-badge{0%,15.79%{opacity:0}15.8%,24.4%{opacity:1}24.6%,100%{opacity:0}}
 @keyframes dm-frame{
-  0%,15.6%{opacity:0;transform:translate(-262px,2px) scale(.714)}
-  15.61%{opacity:1;transform:translate(-262px,2px) scale(.714);animation-timing-function:cubic-bezier(.77,0,.175,1)}
-  18.5%,29%{opacity:1;transform:translate(150px,12px);animation-timing-function:cubic-bezier(.45,0,.25,1)}
-  38%,94%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.23,1,.32,1)}
-  95.5%,100%{opacity:0;transform:scale(.96)}}
+  0%,9%{transform:translate(-242px,82px);animation-timing-function:cubic-bezier(.4,0,.6,1)}
+  24%{transform:translate(135px,20px);animation-timing-function:cubic-bezier(.34,1.3,.64,1)}
+  27%,29%{transform:translate(150px,12px);animation-timing-function:cubic-bezier(.45,0,.25,1)}
+  38%,94%{transform:none;animation-timing-function:cubic-bezier(.23,1,.32,1)}
+  95.5%,100%{transform:scale(.96)}}
+@keyframes dm-frame-on{0%,15.79%{opacity:0}15.8%,94%{opacity:1;animation-timing-function:cubic-bezier(.23,1,.32,1)}95.5%,100%{opacity:0}}
 /* Beat 3 (40-62%): tools, the slider opens out of its icon, 100% down to 50%. */
 @keyframes dm-tools{0%,40%{opacity:0}41.2%,62.6%{opacity:1}63.6%,100%{opacity:0}}
 @keyframes dm-gone{0%,44.6%{opacity:1}44.7%,100%{opacity:0}}
@@ -81,12 +88,10 @@ const demoCss = String.raw`
 @keyframes dm-cursor{
   0%{transform:translate(250px,300px);animation-timing-function:ease-in-out}
   7%{transform:translate(78px,150px)}
-  9%{transform:translate(78px,150px) scale(.9)}
-  9.6%{transform:translate(78px,150px);animation-timing-function:ease-in-out}
-  13%{transform:translate(100px,189px)}
-  15%{transform:translate(100px,189px) scale(.9)}
-  15.6%,19%{transform:translate(100px,189px);animation-timing-function:ease-in-out}
-  26%{transform:translate(510px,180px)}
+  9%{transform:translate(78px,150px) scale(.9);animation-timing-function:cubic-bezier(.4,0,.6,1)}
+  24%{transform:translate(455px,88px) scale(.9)}
+  24.6%{transform:translate(455px,88px);animation-timing-function:ease-in-out}
+  27%{transform:translate(510px,180px)}
   28%{transform:translate(510px,180px) scale(.9)}
   29%{transform:translate(510px,180px) scale(.9);animation-timing-function:cubic-bezier(.45,0,.25,1)}
   38%{transform:translate(360px,168px) scale(.9)}
@@ -166,7 +171,7 @@ export function FramesDemo({ onClose }: { onClose: () => void }) {
         {/* Stash, off the left edge, on the Paywalls board. */}
         <div className="dm-abs dm-win">
           <span className="dm-abs" style={{ left: 44, top: 14, font: '12px/16px var(--w550)', letterSpacing: '-.01em' }}>Paywalls</span>
-          <div className="dm-tile" style={{ left: 44, top: 32, width: 100, height: 171, boxShadow: 'inset 0 0 0 1px var(--border)' }}><Paywall scale={100 / ART.w} /></div>
+          <div className="dm-tile dm-slot" style={{ left: 44, top: 32, width: 100, height: 171, boxShadow: 'inset 0 0 0 1px var(--border)' }}><Paywall scale={100 / ART.w} /></div>
           <span className="dm-bar" style={{ left: 46, top: 210, width: 44 }} />
           <div className="dm-tile" style={{ left: 44, top: 226, width: 100, height: 130 }} />
           <div className="dm-tile" style={{ left: 152, top: 32, width: 100, height: 120 }}>
@@ -174,11 +179,8 @@ export function FramesDemo({ onClose }: { onClose: () => void }) {
           </div>
           <span className="dm-bar" style={{ left: 154, top: 159, width: 52 }} />
           <div className="dm-tile" style={{ left: 152, top: 175, width: 100, height: 170 }} />
-        </div>
-        <div className="dm-abs dm-menu">
-          <div className="dm-row">Open</div>
-          <div className="dm-row"><span className="dm-hl" /><span style={{ position: 'relative' }}>Float</span><span className="k" style={{ position: 'relative' }}>F</span></div>
-          <div className="dm-row">Add to board</div>
+          {/* The lifted card, clipped by the window's edge until it becomes the frame. */}
+          <div className="dm-abs dm-lift"><div className="dm-lift-in"><Paywall scale={100 / ART.w} /></div></div>
         </div>
 
         {/* The frame, at its rest spot over the artboard. */}
@@ -193,6 +195,7 @@ export function FramesDemo({ onClose }: { onClose: () => void }) {
             </span>
           </div>
           <span className="dm-glass dm-lock" />
+          <span className="dm-abs dm-badge" />
         </div>
         <Cursor />
       </div>

@@ -7,12 +7,12 @@ import type { Colors } from '../theme';
 import { codeLanguage } from '../ui/Card';
 import { type Sort, pref, shown, sortItems } from './data';
 import type { FrameState } from './Frame';
-import { type Rect, defaultWidth, isMedia, ratioOf } from './snap';
+import { type Rect, defaultWidth, held, isMedia, ratioOf } from './snap';
 import { emitTo, invoke, listen } from './tauri';
 
 type Rec = {
   label: string; id: string; board: string; rect: Rect; opacity: number; locked: boolean; pinned: boolean;
-  hidden: boolean; ready: boolean; first?: Pick<FrameState, 'grow' | 'fade'>;
+  hidden: boolean; ready: boolean; first?: Pick<FrameState, 'grow' | 'fade'>; carry?: FrameState['carry'];
 };
 type Saved = Pick<Rec, 'id' | 'board' | 'rect' | 'opacity' | 'locked' | 'pinned'>;
 /** Where a board's frames last sat. Cards floated from All items, Clipboard or a search share 'all'. */
@@ -54,23 +54,24 @@ function stateOf(r: Rec): FrameState | null {
   return {
     item: shown(item), colors, lang: item.type === 'code' ? codeLanguage(item.text ?? '') : null,
     board: boardName(r.board), pos: items.findIndex((i) => i.id === r.id) + 1, count: items.length,
-    opacity: r.opacity, locked: r.locked, pinned: r.pinned, rect: r.rect, ...r.first, to: r.label,
+    opacity: r.opacity, locked: r.locked, pinned: r.pinned, rect: r.rect, ...r.first, carry: r.carry, to: r.label,
   };
 }
 const push = (r: Rec) => { const s = stateOf(r); if (s) emitTo(r.label, 'frame:state', s); };
 
-async function open(id: string, board: string, at: Partial<Rect> & { w: number; h: number }, o: Pick<Rec, 'opacity' | 'locked' | 'pinned'> & { from?: DOMRect; fade?: boolean }) {
+async function open(id: string, board: string, at: Partial<Rect> & { w: number; h: number }, o: Pick<Rec, 'opacity' | 'locked' | 'pinned' | 'carry'> & { from?: DOMRect; fade?: boolean }) {
   const from = o.from ? { x: o.from.left, y: o.from.top, w: o.from.width, h: o.from.height } : null;
   const made = await invoke<Opened | undefined>('open_frame', { w: at.w, h: at.h, x: at.x ?? null, y: at.y ?? null, from, locked: o.locked, pinned: o.pinned }).catch(() => undefined);
   if (!made) return;
   const rel = (q: Rect) => ({ ...q, x: q.x - made.union!.x, y: q.y - made.union!.y });
   const r: Rec = {
-    label: made.label, id, board, rect: made.rect, opacity: o.opacity, locked: o.locked, pinned: o.pinned, hidden: false, ready: false,
+    label: made.label, id, board, rect: made.rect, opacity: o.opacity, locked: o.locked, pinned: o.pinned, hidden: false, ready: false, carry: o.carry,
     first: made.union && made.from ? { grow: { from: rel(made.from), to: rel(made.rect) } } : o.fade ? { fade: true } : undefined,
   };
   recs.set(r.label, r);
   save(r);
   changed();
+  return r.label;
 }
 
 /** Floats a card from the board it's shown on (null: All items, Clipboard or a search). `from` is its
@@ -89,6 +90,71 @@ export function float(item: Item, board: string | null, from?: DOMRect) {
     opacity: spot?.opacity ?? 1, locked: spot?.locked ?? false, pinned: spot?.pinned ?? false,
     from: reduced ? undefined : from, fade: reduced && !!from,
   });
+}
+
+type Point = { x: number; y: number };
+/** The frame being carried out of the window, told when its page has laid it out. */
+let carried: { label?: string; placed: () => void } | null = null;
+
+/** Drag out of the window (F03). Called when the dragged card first leaves the window: the card
+ *  becomes its frame, held under the pointer where the card was held (`grab`, fractions of the card),
+ *  and shown while the pointer is outside. `shown` says when the page should hide its lifted card.
+ *  Let go outside and the frame stays, settling with the pointer's speed; inside, it closes. A card
+ *  already floating comes forward instead. */
+export function carry(item: Item, board: string | null, grab: Point, pointer: Point, shown: (on: boolean) => void) {
+  const there = [...recs.values()].find((r) => r.id === item.id);
+  const key = board ?? ALL;
+  const spot = spots()[key];
+  const w = spot?.w ?? defaultWidth(item);
+  const h = isMedia(item) ? Math.round(w * (ratioOf(item) ?? 1)) : 200; // text frames measure themselves
+  const off = held(grab, w, h);
+  let at = pointer;
+  let out = true;
+  let done = false;
+  let placed = false;
+  let raf = 0;
+  let speed: Point = { x: 0, y: 0 };
+  const c: NonNullable<typeof carried> = { placed: () => { placed = true; sync(); } };
+  const place = () => { raf = 0; if (c.label) invoke('frame_place', { label: c.label, x: at.x - off.x, y: at.y - off.y }); };
+  // While carried, this window shows the frame (not its page), only while the pointer is out. Once
+  // let go outside, its page settles it.
+  function sync() {
+    if (!c.label || !placed) return;
+    invoke('frame_visible', { label: c.label, on: out, focus: false });
+    if (!done) return shown(out);
+    emitTo(c.label, 'frame:drop', { label: c.label, v: speed });
+    carried = null;
+  }
+  function release() {
+    const r = c.label ? recs.get(c.label) : undefined;
+    if (!r) return;
+    if (!out) { carried = null; invoke('close_frame', { label: r.label }); return; }
+    place();
+    r.carry = undefined;
+    if (r.ready) push(r);
+    sync(); // not laid out yet: its page shows itself, or says it's placed and this runs then
+  }
+  if (!there) {
+    carried = c;
+    open(item.id, key, { x: at.x - off.x, y: at.y - off.y, w, h }, { opacity: spot?.opacity ?? 1, locked: spot?.locked ?? false, pinned: spot?.pinned ?? false, carry: off })
+      .then((label) => { c.label = label; if (done) release(); else place(); });
+  }
+  return {
+    move(p: Point, isOut: boolean) {
+      at = p;
+      if (isOut !== out) { out = isOut; sync(); }
+      if (!raf) raf = requestAnimationFrame(place);
+    },
+    /** `v`: the pointer's speed at release, in pt/s. */
+    end(isOut: boolean, v: Point) {
+      if (done) return;
+      [done, out, speed] = [true, isOut, v];
+      cancelAnimationFrame(raf);
+      shown(false);
+      if (there) { if (isOut) frameAction(there.label, 'show'); }
+      else release();
+    },
+  };
 }
 
 export function frameColors(c: Colors) {
@@ -113,10 +179,11 @@ export function frameAction(label: string, act: 'show' | 'hide' | 'close' | 'loc
   changed();
 }
 
-/** The popover's Floating label row: Hide all / Show all (⌃⌥⌘F does the same), Close all. Close all
- *  keeps each board's spot. */
-export function allFrames(act: 'show' | 'hide' | 'close') {
+/** The popover's Floating label row: Hide all / Show all (⌃⌥⌘F does the same), Unlock all (⌃⌥⌘U),
+ *  Close all. Close all keeps each board's spot. */
+export function allFrames(act: 'show' | 'hide' | 'close' | 'unlock') {
   if (act === 'close') recs.forEach((r) => invoke('close_frame', { label: r.label }));
+  else if (act === 'unlock') recs.forEach((r) => r.locked && frameAction(r.label, 'lock'));
   else invoke('frames_visible', { on: act === 'show' });
 }
 
@@ -145,6 +212,7 @@ export function startFrames(opts: { openItem: (id: string) => void; changed: () 
       changed();
     })),
     listen<{ label: string }>('frame:open', ({ label }) => at(label, (r) => opts.openItem(r.id))),
+    listen<{ label: string }>('frame:placed', ({ label }) => { if (carried?.label === label) carried.placed(); }),
     listen<Rect & { label: string }>('frame:geom', ({ label, x, y, w, h }) => at(label, (r) => { r.rect = { x, y, w, h }; save(r); })),
     listen<string>('frame:gone', (label) => at(label, (r) => { recs.delete(label); save(r); changed(); })),
     listen<{ label: string; locked: boolean }>('frame:locked', ({ label, locked }) => at(label, (r) => { r.locked = locked; save(r); push(r); changed(); })),

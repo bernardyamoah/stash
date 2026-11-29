@@ -3,13 +3,13 @@
 // popover, this web view never opens the library (SQLite's web storage belongs to the main window):
 // the main window sends the card (frames.ts) and acts on what's done here. The window is the
 // shell's (frames.rs): borderless, transparent, with macOS's own shadow following the content.
-import { Contrast, Lock, LockOpen, Maximize2, Pause, Pin, Play, Volume2, VolumeX, X } from 'lucide-react-native';
+import { Contrast, Lock, LockOpen, Maximize2, Pause, PictureInPicture2, Pin, Play, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Item } from '../db';
 import { describeSource, logoColor, timeAgo } from '../sources';
 import type { Colors } from '../theme';
-import { type Rect, isMedia, landing, ratioOf, snapRect } from './snap';
+import { type Edges, type Rect, edgesAt, isMedia, landing, ratioOf, resized, sample, snapRect, velocity, within } from './snap';
 import { css, tokens } from './styles';
 import { emitTo, invoke, listen, tauri, windowLabel } from './tauri';
 
@@ -21,12 +21,19 @@ export type FrameState = {
   rect: Rect;
   /** First state only: grow out of the card (rects inside the oversized grow window), or fade in. */
   grow?: { from: Rect; to: Rect }; fade?: boolean;
+  /** A card being carried out of the main window (F03): where the pointer holds the frame. The main
+   *  window shows the frame then, and the float badge rides the pointer. */
+  carry?: { x: number; y: number };
   /** The frame it's for. Tauri's global listen hears events sent to every window, so each frame checks. */
   to: string;
 };
 
 type Targets = { me: Rect; area: Rect; others: Rect[] };
-type Drag = { id: number; sx: number; sy: number; t?: Targets; moved: boolean; x: number; y: number; hist: { x: number; y: number; t: number }[]; snap: Rect | null; raf: number };
+type Drag = {
+  id: number; sx: number; sy: number; t?: Targets; moved: boolean; x: number; y: number; hist: { x: number; y: number; t: number }[]; snap: Rect | null; raf: number;
+  /** Pressed in the 8pt band at the edges: a resize, to `size`. */
+  edges?: Edges; size?: Rect;
+};
 
 const label = windowLabel;
 const send = (event: string, payload: object = {}) => emitTo('main', event, { label, ...payload });
@@ -39,7 +46,7 @@ const OVERLAY = '#0D0D12A6';
 
 const frameCss = String.raw`
 html,body{background:transparent}
-.fr-root{position:fixed;inset:0}
+.fr-root{position:fixed;inset:0;-webkit-user-select:none;user-select:none}
 .fr-wrap{position:absolute;inset:0}
 .fr-wrap[data-text=true]{bottom:auto}
 .fr{position:absolute;inset:0;border-radius:14px;overflow:hidden}
@@ -84,6 +91,7 @@ html,body{background:transparent}
 .fr-lock{position:absolute;right:8px;bottom:8px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;opacity:.85;animation:fade 150ms ease}
 .fr-pos{position:absolute;right:8px;bottom:8px;height:24px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px;color:#fff;font:12px/16px var(--w450);white-space:nowrap;opacity:0;transition:opacity 150ms ease;pointer-events:none}
 .fr-pos[data-on=true]{opacity:1;transition:none}
+.fr-badge{position:absolute;width:22px;height:22px;border-radius:11px;background:var(--ink);box-shadow:0 0 0 1.5px #FFFFFF;display:grid;place-items:center;pointer-events:none}
 @media (prefers-reduced-transparency:reduce){.fr-glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:#221E27}}
 @media (prefers-reduced-motion:reduce){.fr-swap{animation:fade 150ms ease}}
 `;
@@ -110,6 +118,7 @@ export function Frame() {
   const spring = useRef(0);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
   const chipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const ctxPress = useRef<{ b: Element; t: number } | null>(null);
   const now = useRef({ s, opacity, locked, pinned });
   now.current = { s, opacity, locked, pinned };
 
@@ -134,7 +143,24 @@ export function Frame() {
       if (to !== label) return;
       setAwake(on); setTools(on); if (!on) setSlider(false);
     });
-    return () => { gone = true; off(); offWake(); };
+    // Let go outside the main window (F03): it settles with the pointer's speed, on screen, snapping if near.
+    const offDrop = listen<{ label: string; v: { x: number; y: number } }>('frame:drop', ({ label: to, v }) => {
+      if (to !== label) return;
+      invoke<Targets | null>('snap_targets').then((t) => {
+        if (!t) return;
+        const r = within(landing(t.me, v, t.area, t.others) ?? t.me, t.area);
+        if (r.x !== t.me.x || r.y !== t.me.y) settle(t.me, r, v);
+      });
+    });
+    // The pointer coming and going (frames.rs): WebKit reports hover only in the key window, and a
+    // frame over another app never is.
+    const offHover = listen<{ label: string; on: boolean }>('frame:hover', ({ label: to, on }) => {
+      if (to !== label || drag.current) return;
+      clearTimeout(rest.current);
+      if (on) rest.current = setTimeout(() => setTools(true), 80);
+      else { setTools(false); setSlider(false); }
+    });
+    return () => { gone = true; off(); offWake(); offDrop(); offHover(); };
   }, []);
 
   const item = s?.item ?? null;
@@ -151,10 +177,10 @@ export function Frame() {
     const el = wrap.current!;
     const w = s.grow?.to.w ?? s.rect.w;
     const h = fit(w);
-    const aspect = media ? ratio : 0;
     if (!s.grow) {
-      invoke('frame_place', { w, h, aspect })
-        .then(() => invoke('frame_visible', { label, on: true, focus: false }))
+      invoke('frame_place', { w, h })
+        // Carried out of the main window, it's the main window that shows it, while the pointer is out.
+        .then(() => (s.carry ? send('frame:placed') : invoke('frame_visible', { label, on: true, focus: false })))
         .then(() => {
           setPhase('still');
           if (s.fade) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' });
@@ -173,7 +199,7 @@ export function Frame() {
         let done = false;
         const settle = () => { if (done) return; done = true; removeEventListener('resize', settle); flushSync(() => setPhase('still')); };
         addEventListener('resize', settle);
-        invoke('frame_place', { x: s.rect.x, y: s.rect.y, w, h, aspect }).then(() => setTimeout(settle, 120));
+        invoke('frame_place', { x: s.rect.x, y: s.rect.y, w, h }).then(() => setTimeout(settle, 120));
       };
     });
   }, [s]);
@@ -183,7 +209,7 @@ export function Frame() {
   const refit = () => {
     if (!wrap.current || phase !== 'still') return;
     const h = fit(innerWidth);
-    if (Math.abs(h - innerHeight) > 1) invoke('frame_place', { w: innerWidth, h, aspect: media ? ratio : 0 });
+    if (Math.abs(h - innerHeight) > 1) invoke('frame_place', { w: innerWidth, h });
   };
   useLayoutEffect(refit, [item?.id, natural, phase]);
   useEffect(() => {
@@ -251,7 +277,8 @@ export function Frame() {
       const it = now.current.s?.item;
       if (!it) return;
       if (e.metaKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copy(it); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Control may still be down from waking a locked frame: L unlocks it all the same.
+      if (e.metaKey || e.altKey || (e.ctrlKey && e.key.toLowerCase() !== 'l')) return;
       if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return; // the slider's own keys
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepping.current = true; send('frame:step', { dir: e.key === 'ArrowLeft' ? -1 : 1 }); }
       else if (/^[0-9]$/.test(e.key)) setOp(e.key === '0' ? 1 : Number(e.key) / 10);
@@ -263,12 +290,21 @@ export function Frame() {
     return () => removeEventListener('keydown', key);
   });
 
-  // ── Moving: a custom drag, so the snap preview and the throw have the pointer's stream ──
+  // ── Moving: a custom drag, so the snap preview and the throw have the pointer's stream. Resizing
+  // from the edges is custom too, so Shift can free media's shape (FRAMES.md) ──
+  // Text frames resize from the sides only: their height is their text's.
+  const edgeOf = (x: number, y: number) => {
+    const e = edgesAt(x, y, innerWidth, innerHeight);
+    return !e || media ? e : e.l || e.r ? { ...e, t: false, b: false } : null;
+  };
+  const cursorOf = (e: Edges | null) =>
+    !e ? '' : (e.l && e.t) || (e.r && e.b) ? 'nwse-resize' : (e.r && e.t) || (e.l && e.b) ? 'nesw-resize' : e.l || e.r ? 'ew-resize' : 'ns-resize';
+  const sizeTo = (z: Rect) => invoke('frame_place', { x: z.x, y: z.y, w: z.w, h: media ? z.h : Math.ceil(wrap.current?.offsetHeight ?? z.h) });
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0 || phase !== 'still' || (e.target as Element).closest('button,input')) return;
     cancelAnimationFrame(spring.current);
     e.currentTarget.setPointerCapture(e.pointerId);
-    const d: Drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false, x: 0, y: 0, hist: [], snap: null, raf: 0 };
+    const d: Drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false, x: 0, y: 0, hist: [], snap: null, raf: 0, edges: edgeOf(e.clientX, e.clientY) ?? undefined };
     drag.current = d;
     invoke<Targets | null>('snap_targets').then((t) => { if (drag.current === d && t) d.t = t; });
   };
@@ -282,6 +318,7 @@ export function Frame() {
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) {
+      (e.currentTarget as HTMLElement).style.cursor = phase === 'still' ? cursorOf(edgeOf(e.clientX, e.clientY)) : '';
       // Hover tools: once the pointer has rested 80ms.
       if (!tools && phase === 'still') { clearTimeout(rest.current); rest.current = setTimeout(() => setTools(true), 80); }
       return;
@@ -291,11 +328,15 @@ export function Frame() {
     const dy = e.screenY - d.sy;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
     if (!d.moved) { d.moved = true; clearTimeout(rest.current); setTools(false); setSlider(false); }
+    if (d.edges) {
+      // Follows the pointer 1:1. Media keeps its shape unless Shift is down.
+      d.size = resized(d.t.me, d.edges, dx, dy, media && !e.shiftKey ? ratio : null, { w: d.t.area.w * 0.8, h: d.t.area.h * 0.8 });
+      if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; sizeTo(d.size!); });
+      return;
+    }
     d.x = d.t.me.x + dx;
     d.y = d.t.me.y + dy;
-    const t = performance.now();
-    d.hist.push({ x: e.screenX, y: e.screenY, t });
-    while (d.hist.length > 2 && t - d.hist[0].t > 100) d.hist.shift();
+    sample(d.hist, e.screenX, e.screenY, performance.now());
     // One move per frame, following the pointer 1:1.
     if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; invoke('frame_place', { x: d.x, y: d.y }); preview(d); });
   };
@@ -305,10 +346,8 @@ export function Frame() {
     drag.current = null;
     if (!d.moved || !d.t) return;
     cancelAnimationFrame(d.raf);
-    const first = d.hist[0];
-    const last = d.hist[d.hist.length - 1];
-    const dt = first && last && last.t > first.t ? (last.t - first.t) / 1000 : 0;
-    const v = dt && performance.now() - last.t < 80 ? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt } : { x: 0, y: 0 };
+    if (d.size) return void sizeTo(d.size);
+    const v = velocity(d.hist, performance.now());
     const r = { x: d.x, y: d.y, w: d.t.me.w, h: d.t.me.h };
     if (d.snap) emitTo('snap', 'snap:on', { on: false, color: s!.colors.accent });
     invoke('snap_preview', { rect: null });
@@ -359,7 +398,19 @@ export function Frame() {
       <style>{tokens(c) + css + frameCss + `:root{--fr-h:${Math.round(screen.availHeight * 0.7)}px}`}</style>
       <div className="fr-root" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         onPointerLeave={() => { clearTimeout(rest.current); if (!drag.current) { setTools(false); setSlider(false); } }}
-        onDoubleClick={(e) => { if (!(e.target as Element).closest('button,input')) open(); }}>
+        onDoubleClick={(e) => { if (!(e.target as Element).closest('button,input')) open(); }}
+        // A locked frame wakes while Control is held, and a Control-click is a right-click: it still
+        // presses the tool it lands on (the lock, to unlock), and never opens the page's own menu.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const b = (e.target as Element).closest('button');
+          if (b) { ctxPress.current = { b, t: performance.now() }; b.click(); }
+        }}
+        // If WebKit follows the Control-click with a click of its own, one press is still one click.
+        onClickCapture={(e) => {
+          const p = ctxPress.current;
+          if (p && e.nativeEvent.isTrusted && p.b.contains(e.target as Node) && performance.now() - p.t < 600) { e.stopPropagation(); ctxPress.current = null; }
+        }}>
         <div ref={wrap} className="fr-wrap" data-text={!media} style={wrapStyle}>
           {phase === 'grow' ? <div ref={shadow} className="fr-shadow" /> : null}
           <div className="fr" style={{ opacity, maxHeight: media ? undefined : 'var(--fr-h)' }}>
@@ -404,6 +455,9 @@ export function Frame() {
           </div>
 
           {locked && !awake && phase === 'still' && !chip?.on ? <span className="fr-lock fr-glass" aria-label="Click-through on">{<Lock size={12} color="#FFFFFF" strokeWidth={2} />}</span> : null}
+          {s.carry ? (
+            <span className="fr-badge" style={{ left: s.carry.x + 8, top: s.carry.y + 10 }}><PictureInPicture2 size={12} color={c.onInk} strokeWidth={2} /></span>
+          ) : null}
           {chip ? (
             <span key={chip.n} className="fr-pos fr-glass" data-on={chip.on}>
               <span>{s.board}</span><span className="tnum" style={{ color: '#FFFFFFA6' }}>{s.pos} of {s.count}</span>

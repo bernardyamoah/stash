@@ -144,13 +144,19 @@ pub async fn open_frame(app: AppHandle, w: f64, h: f64, x: Option<f64>, y: Optio
         .shadow(union.is_none())
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(true)
+        // The page resizes it from an 8pt band at its edges (Frame.tsx): AppKit's own edge resize
+        // would hold the shape whenever Shift is down, the opposite of what Shift does here.
+        .resizable(false)
         .visible(false)
         .visible_on_all_workspaces(pinned)
         // A click on a frame acts at once, even while another app is in front.
         .accept_first_mouse(true)
         .build()
         .map_err(|e| e.to_string())?;
+    // Over full-screen apps too: always on top alone stops at a full-screen Space. All Spaces
+    // (CanJoinAllSpaces) follows the pin, above and in frame_flags.
+    #[cfg(target_os = "macos")]
+    native(&win, |ns| ns.setCollectionBehavior(ns.collectionBehavior() | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary));
     let state = app.state::<Frames>();
     if union.is_some() {
         state.growing.lock().unwrap().insert(label.clone());
@@ -194,10 +200,17 @@ pub async fn open_frame(app: AppHandle, w: f64, h: f64, x: Option<f64>, y: Optio
     Ok(Opened { label, rect, union, from })
 }
 
-/// Moves or sizes the calling frame. `aspect` (height over width) holds media to its shape while the
-/// edges are dragged; 0 frees it. The first size after a grow also ends the grow.
+/// Moves or sizes the calling frame, or the frame `label` names (the main window carrying a card out,
+/// F03). The first size after a grow also ends the grow.
 #[tauri::command]
-pub fn frame_place(app: AppHandle, window: WebviewWindow, x: Option<f64>, y: Option<f64>, w: Option<f64>, h: Option<f64>, aspect: Option<f64>) {
+pub fn frame_place(app: AppHandle, window: WebviewWindow, label: Option<String>, x: Option<f64>, y: Option<f64>, w: Option<f64>, h: Option<f64>) {
+    let window = match label {
+        Some(l) => match frame(&app, &l) {
+            Some(f) => f,
+            None => return,
+        },
+        None => window,
+    };
     if !is_frame(window.label()) {
         return;
     }
@@ -225,11 +238,6 @@ pub fn frame_place(app: AppHandle, window: WebviewWindow, x: Option<f64>, y: Opt
                 None => (cur.origin.x, cur.origin.y + cur.size.height),
             };
             ns.setFrame_display(NSRect::new(NSPoint::new(left, top - h), NSSize::new(w, h)), true);
-            match aspect {
-                Some(a) if a > 0.0 => ns.setContentAspectRatio(NSSize::new(1.0, a)),
-                Some(_) => ns.setContentResizeIncrements(NSSize::new(1.0, 1.0)), // clears the aspect ratio
-                None => {}
-            }
             ns.invalidateShadow();
         });
         return;
@@ -241,7 +249,6 @@ pub fn frame_place(app: AppHandle, window: WebviewWindow, x: Option<f64>, y: Opt
     if let Some((w, h)) = w.zip(h) {
         let _ = window.set_size(LogicalSize::new(w, h));
     }
-    let _ = aspect;
 }
 
 /// Click-through and all Spaces for one frame.
@@ -261,14 +268,23 @@ pub fn frame_flags(app: AppHandle, label: String, locked: bool, pinned: bool) {
     }
 }
 
-/// Shows or hides one frame; `focus` brings it forward too (a row in the menu-bar popover).
+/// Shows or hides one frame; `focus` brings it forward too (a row in the menu-bar popover). Without
+/// it the frame comes up without taking the keyboard, so a card carried out of the window doesn't
+/// take it from the drag, and a frame never takes it from the app you're in.
 #[tauri::command]
 pub fn frame_visible(app: AppHandle, label: String, on: bool, focus: bool) {
     let Some(w) = frame(&app, &label) else { return };
-    let _ = if on { w.show() } else { w.hide() };
-    if on && focus {
-        let _ = w.set_focus();
-    }
+    let _ = match (on, focus) {
+        (false, _) => w.hide(),
+        (true, true) => w.show().and_then(|_| w.set_focus()),
+        #[cfg(target_os = "macos")]
+        (true, false) => {
+            native(&w, |ns| ns.orderFrontRegardless());
+            Ok(())
+        }
+        #[cfg(not(target_os = "macos"))]
+        (true, false) => w.show(),
+    };
 }
 
 /// Shows or hides every frame (None: hides them if any shows), and tells the main window.
@@ -343,8 +359,9 @@ pub fn snap_preview(app: AppHandle, window: WebviewWindow, rect: Option<Rect>) {
     let gen = SNAP_GEN.fetch_add(1, Ordering::Relaxed) + 1;
     match rect {
         Some(r) => {
-            let _ = snap.set_position(LogicalPosition::new(r.x, r.y));
+            // Size first: AppKit keeps a window's bottom edge while sizing it, which would move the top.
             let _ = snap.set_size(LogicalSize::new(r.w, r.h));
+            let _ = snap.set_position(LogicalPosition::new(r.x, r.y));
             #[cfg(target_os = "macos")]
             {
                 let dragged = window.clone();
@@ -384,15 +401,33 @@ pub fn lock_under_pointer(app: &AppHandle) {
     let _ = app.emit_to("main", "frame:locked", serde_json::json!({ "label": label, "locked": locked }));
 }
 
+/// ⌃⌥⌘U (and the popover's Unlock all, through the main window): click-through off for every frame,
+/// so nobody is ever stuck behind a locked one.
+pub fn unlock_all(app: &AppHandle) {
+    let state = app.state::<Frames>();
+    let labels: Vec<String> = state.locked.lock().unwrap().drain().collect();
+    for l in labels {
+        if let Some(w) = frame(app, &l) {
+            if !state.growing.lock().unwrap().contains(&l) {
+                let _ = w.set_ignore_cursor_events(false);
+            }
+        }
+        let _ = app.emit_to("main", "frame:locked", serde_json::json!({ "label": l, "locked": false }));
+    }
+}
+
 fn physical(w: &WebviewWindow) -> Option<Rect> {
     let p = w.outer_position().ok()?;
     let z = w.outer_size().ok()?;
     Some(Rect { x: p.x as f64, y: p.y as f64, w: z.width as f64, h: z.height as f64 })
 }
 
-/// A locked frame never takes a click. Holding Control over one for 300ms wakes it: it takes clicks
-/// (its tools show) until the pointer leaves it. Polls the modifier state at 30Hz while any frame is
-/// locked; reading it needs no Accessibility or Input Monitoring permission, a key monitor would.
+/// The pointer over the frames, polled at 30Hz while any shows. WebKit only reports hover in the key
+/// window, and a frame floating over another app never is, so this tells each frame when the
+/// pointer comes and goes (its hover tools). And a locked frame never takes a click: holding Control
+/// over one for 300ms wakes it, so it takes clicks (its tools show) until the pointer leaves it.
+/// Reading the modifier state needs no Accessibility or Input Monitoring permission; a key monitor
+/// would need both.
 #[cfg(target_os = "macos")]
 pub fn watch_control(app: AppHandle) {
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -404,15 +439,31 @@ pub fn watch_control(app: AppHandle) {
     std::thread::spawn(move || {
         let mut held: Option<(String, Instant)> = None;
         let mut awake: Option<String> = None;
+        let mut hover: Option<String> = None;
         loop {
-            let locked: Vec<String> = app.state::<Frames>().locked.lock().unwrap().iter().cloned().collect();
-            if locked.is_empty() && awake.is_none() {
+            let shown: Vec<(String, Rect)> = frames(&app).filter(|w| w.is_visible().unwrap_or(false)).filter_map(|w| Some((w.label().to_string(), physical(&w)?))).collect();
+            if shown.is_empty() && awake.is_none() {
                 held = None;
+                hover = None;
                 std::thread::sleep(Duration::from_millis(250));
                 continue;
             }
             std::thread::sleep(Duration::from_millis(33));
             let Ok(p) = app.cursor_position() else { continue };
+            let under = shown.iter().find(|(_, r)| r.contains(p.x, p.y)).map(|(l, _)| l.clone());
+            if under != hover {
+                for (l, on) in [(hover.take(), false), (under.clone(), true)] {
+                    if let Some(l) = l {
+                        let _ = app.emit_to(l.as_str(), "frame:hover", serde_json::json!({ "label": l, "on": on }));
+                    }
+                }
+                hover = under;
+            }
+            let locked: Vec<String> = app.state::<Frames>().locked.lock().unwrap().iter().cloned().collect();
+            if locked.is_empty() && awake.is_none() {
+                held = None;
+                continue;
+            }
             let inside = |l: &str| app.get_webview_window(l).filter(|w| w.is_visible().unwrap_or(false)).and_then(|w| physical(&w)).is_some_and(|r| r.contains(p.x, p.y));
             if let Some(l) = awake.clone() {
                 if !inside(&l) {

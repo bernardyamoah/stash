@@ -43,16 +43,70 @@ export function snapRect(r: Rect, area: Rect, others: Rect[]): Rect | null {
 export const project = (v: number) => ((v / 1000) * 0.998) / (1 - 0.998);
 
 const THROW = 400; // pt/s
+const keep = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
+/** On the display, 16pt in from its edges. */
+const inside = (r: Rect, area: Rect) => ({
+  ...r, x: keep(r.x, area.x + INSET, area.x + area.w - INSET - r.w), y: keep(r.y, area.y + INSET, area.y + area.h - INSET - r.h),
+});
 
 /** Where a released frame comes to rest, or null to stay put. A slow release snaps if it's near. A
  *  throw is projected and kept on screen first, so it picks the nearest edge in its direction. */
 export function landing(r: Rect, v: { x: number; y: number }, area: Rect, others: Rect[]): Rect | null {
   if (Math.hypot(v.x, v.y) < THROW) return snapRect(r, area, others);
-  const keep = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
-  const p = {
-    ...r,
-    x: keep(r.x + project(v.x), area.x + INSET, area.x + area.w - INSET - r.w),
-    y: keep(r.y + project(v.y), area.y + INSET, area.y + area.h - INSET - r.h),
-  };
+  const p = inside({ ...r, x: r.x + project(v.x), y: r.y + project(v.y) }, area);
   return snapRect(p, area, others) ?? p;
 }
+
+/** `r`, brought back onto the display if it hangs off it (a card carried out of the window lands as a
+ *  frame of another size). */
+export const within = (r: Rect, area: Rect) =>
+  r.x >= area.x && r.y >= area.y && r.x + r.w <= area.x + area.w && r.y + r.h <= area.y + area.h ? r : inside(r, area);
+
+/** The edges of a w by h frame that a point at (x, y) is on: the invisible 8pt band they resize from. */
+export type Edges = { l: boolean; r: boolean; t: boolean; b: boolean };
+export function edgesAt(x: number, y: number, w: number, h: number): Edges | null {
+  const e = { l: x < 8, r: x >= w - 8, t: y < 8, b: y >= h - 8 };
+  return e.l || e.r || e.t || e.b ? e : null;
+}
+
+/** A frame resized from `edges` by the pointer's move (dx, dy), in screen points; the opposite edges
+ *  stay put. Media holds its shape (`ratio`, height over width; null frees it, as Shift does). At
+ *  least 160pt wide, at most `max` (80% of the display). */
+export function resized(start: Rect, edges: Edges, dx: number, dy: number, ratio: number | null, max: { w: number; h: number }): Rect {
+  let w = start.w + (edges.r ? dx : edges.l ? -dx : 0);
+  let h = start.h + (edges.b ? dy : edges.t ? -dy : 0);
+  if (ratio) {
+    // A side edge (or a corner) leads with the width; the top or bottom alone leads with the height.
+    w = keep(edges.l || edges.r ? w : h / ratio, 160, Math.min(max.w, max.h / ratio));
+    h = w * ratio;
+  } else {
+    w = keep(w, 160, max.w);
+    h = keep(h, 60, max.h);
+  }
+  w = Math.round(w);
+  h = Math.round(h);
+  return { x: edges.l ? start.x + start.w - w : start.x, y: edges.t ? start.y + start.h - h : start.y, w, h };
+}
+
+type Sample = { x: number; y: number; t: number };
+
+/** Keeps a pointer's last 100ms of positions (at least two), for its speed at release. */
+export function sample(hist: Sample[], x: number, y: number, t: number) {
+  hist.push({ x, y, t });
+  while (hist.length > 2 && t - hist[0].t > 100) hist.shift();
+}
+
+/** The pointer's speed at release in pt/s, or still if it rested 80ms before letting go. */
+export function velocity(hist: Sample[], now: number) {
+  const first = hist[0];
+  const last = hist[hist.length - 1];
+  const dt = first && last && last.t > first.t ? (last.t - first.t) / 1000 : 0;
+  return dt && now - last.t < 80 ? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt } : { x: 0, y: 0 };
+}
+
+/** Where the pointer holds a frame carried out of the main window (F03): the spot the card was held
+ *  at (`grab`, fractions of the card) on a frame of w by h. */
+export const held = (grab: { x: number; y: number }, w: number, h: number) => ({
+  x: Math.round(Math.min(1, Math.max(0, grab.x)) * w),
+  y: Math.round(Math.min(1, Math.max(0, grab.y)) * h),
+});

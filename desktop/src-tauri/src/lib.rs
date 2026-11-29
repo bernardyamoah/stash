@@ -41,6 +41,8 @@ const HOTKEY: &str = "alt+shift+space";
 /// ⌃⌥⌘, since ⇧⌥F is Format Document in VS Code and Cursor, and ⌃⌥ letters belong to window managers.
 const FRAMES_KEY: &str = "ctrl+alt+super+KeyF";
 const LOCK_KEY: &str = "ctrl+alt+super+KeyL";
+/// Click-through off for every frame, so a locked frame can never trap you.
+const UNLOCK_KEY: &str = "ctrl+alt+super+KeyU";
 /// Fixed, so the library (stored per origin) is found again on the next launch.
 const PORT: u16 = 14217;
 
@@ -446,6 +448,7 @@ pub fn run() {
                     match shortcut.key {
                         Code::KeyF => frames::show_all(app, None),
                         Code::KeyL => frames::lock_under_pointer(app),
+                        Code::KeyU => frames::unlock_all(app),
                         _ => toggle_tray(app, None, false),
                     }
                 })
@@ -463,7 +466,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             // Registered apart from the menu-bar hotkey: if another app holds one, Stash still starts.
-            for key in [FRAMES_KEY, LOCK_KEY] {
+            for key in [FRAMES_KEY, LOCK_KEY, UNLOCK_KEY] {
                 let _ = app.global_shortcut().register(key);
             }
             // Hidden title bar with the traffic lights inset over the sidebar (brief B, window chrome).

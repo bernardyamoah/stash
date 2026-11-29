@@ -126,9 +126,10 @@ export function Tray() {
 
 /** F09: the open floating frames, between search and Recent. A row brings its frame forward (showing
  *  it if hidden); hide and close on hover; the lock turns click-through off, one of the ways back
- *  into a locked frame. */
+ *  into a locked frame. While any frame is locked, Unlock all (⌃⌥⌘U) frees them all. */
 function Floating({ frames, c }: { frames: TrayFrame[]; c: Colors }) {
   const allHidden = frames.every((f) => f.hidden);
+  const anyLocked = frames.some((f) => f.locked);
   const act = (label: string, a: 'show' | 'hide' | 'close' | 'lock') => emitTo('main', 'tray:frame', { label, act: a });
   const icon = (I: typeof X, color = c.textSecondary) => <I size={16} color={color} strokeWidth={1.75} />;
   const Glyph = ({ type }: { type: string }) => <span className="glyph">{icon(type === 'code' ? Code : type === 'quote' ? Quote : FileText, c.textPrimary)}</span>;
@@ -136,6 +137,7 @@ function Floating({ frames, c }: { frames: TrayFrame[]; c: Colors }) {
     <div style={{ paddingBottom: 10, marginBottom: 10, borderBottom: `1px solid ${c.border}` }}>
       <div className="fhead">
         <span className="label strong grow">Floating</span>
+        {anyLocked ? <button className="press" aria-keyshortcuts="Control+Alt+Meta+U" onClick={() => emitTo('main', 'tray:frames', 'unlock')}>Unlock all</button> : null}
         <button className="press" onClick={() => emitTo('main', 'tray:frames', allHidden ? 'show' : 'hide')}>
           {allHidden ? 'Show all' : 'Hide all'}<span className="kbd" style={{ marginLeft: 6 }}>⌃⌥⌘F</span>
         </button>
