@@ -14,7 +14,7 @@ import { type Item, allItems, subscribe } from './db';
 import { purgeExpired } from './organise/data';
 import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from './organise/selection';
 import { Grid, MARGIN, openItem } from './ui/Grid';
-import { FirstRise, IlloHome } from './ui/Illo';
+import { EmptyState, FirstRise, IlloHome } from './ui/Illo';
 import { ClipboardRow } from './capture/ClipboardRow';
 import { Press } from './ui/Press';
 import { useDockInset } from './ui/BottomNav';
@@ -117,7 +117,7 @@ export function Home() {
                   animate
                   onScroll={bar.onScroll}
                   {...sel}
-                  empty={<Text style={[ty.body, { color: c.textSecondary, textAlign: 'center', marginTop: 48 }]}>Nothing here yet</Text>}
+                  empty={<View style={{ paddingTop: 48 }}><EmptyState kind="filter" line="Nothing here yet" /></View>}
                 />
               </Animated.View>
             </LayoutAnimationConfig>

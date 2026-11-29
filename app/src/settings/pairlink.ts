@@ -15,3 +15,12 @@ export function parsePairLink(raw: string): { url: string; code: string } | null
   if (!/^https?:\/\/[^\s/?#]+\S*$/i.test(url) || !/^[0-9A-HJKMNP-TV-Z]{8}$/.test(code)) return null;
   return { url, code };
 }
+
+/** What a phone calls itself in the library. Android often reports a bare model code ("CPH2747",
+ *  "sdk_gphone64_arm64"); then the brand names it instead ("OnePlus phone"). A name with a space stays. */
+export function friendlyName(name: string | null | undefined, brand?: string, model?: string): string {
+  const n = name?.trim();
+  if (n && n !== model && (/\s/.test(n) || !/\d/.test(n))) return n;
+  const b = brand?.trim();
+  return b ? `${b[0].toUpperCase()}${b.slice(1)} phone` : 'Android phone';
+}

@@ -1,20 +1,24 @@
-// Spot illustrations from stash.pen (03 Illustrations) in the theme's colours, so dark mode follows.
+// Spot illustrations from stash.pen (Empty states · illustrations v2) in the theme's colours, so dark mode follows.
 // The drawings live in IlloArt.tsx. Also the shared empty state (A15) and its entrance.
 import { Storage } from 'expo-sqlite/kv-store';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { ReduceMotion, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { ease, radius, type as ty, useColors } from '../theme';
-import { BoardArt, ClipboardArt, HomeArt, SearchArt } from './IlloArt';
+import { BoardArt, ClipboardArt, FilterArt, HomeArt, SearchArt, TrashArt } from './IlloArt';
 import { Press } from './Press';
 
 export const IlloHome = () => <HomeArt c={useColors()} />;
-/** "Illo board": a 2x2 board with one empty slot. */
+/** "Illo board": a stack of board covers, the front one with an open slot. */
 export const IlloBoard = () => <BoardArt c={useColors()} />;
 /** "Illo search": a lens over three cards. */
 export const IlloSearch = () => <SearchArt c={useColors()} />;
-/** "Illo clipboard": an empty clip board, its page corner folded in cobalt. */
+/** "Illo clipboard": a clip board holding one page, its corner folded in cobalt. */
 export const IlloClipboard = () => <ClipboardArt c={useColors()} />;
+/** "Illo filter": filter chips, one picked, over a grid of empty slots. */
+export const IlloFilter = () => <FilterArt c={useColors()} />;
+/** "Illo trash": an empty bin with its lid lifted. */
+export const IlloTrash = () => <TrashArt c={useColors()} />;
 
 /** Entering animation: opacity plus a rise, ease-out (motion-spec 2.7). dy 0 gives a plain fade. */
 export const rise = (dy: number, duration: number, delay = 0) => () => {
@@ -35,7 +39,7 @@ export function FirstRise({ id, children }: { id: string; children: ReactNode })
   return <Animated.View entering={first ? rise(reduced ? 0 : 8, 300) : undefined}>{children}</Animated.View>;
 }
 
-const ILLO = { board: IlloBoard, search: IlloSearch, clipboard: IlloClipboard };
+const ILLO = { board: IlloBoard, search: IlloSearch, clipboard: IlloClipboard, filter: IlloFilter, trash: IlloTrash };
 
 /** A15 empty state: illustration, one line, an optional quiet button. */
 export function EmptyState({ kind, line, action }: {

@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Rect } from 'react-native-svg';
 import { type Board, type Item, boardItems, deleteBoard, getBoard, subscribe, updateBoard } from '../../db';
 import { AddSheet } from '../../organise/AddSheet';
 import { FieldSheet } from '../../organise/BoardSheets';
@@ -19,6 +18,7 @@ import { timeAgo } from '../../sources';
 import { ease, radius, t, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
 import { Grid, openItem } from '../../ui/Grid';
+import { IlloBoard } from '../../ui/Illo';
 import { DOCK, DOCK_GAP } from '../../ui/BottomNav';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
@@ -178,20 +178,6 @@ function Menu({ top, items, onClose }: { top: number; items: MenuItem[]; onClose
         ))}
       </Animated.View>
     </View>
-  );
-}
-
-/** "Illo board" (stash.pen 03 Illustrations): three tiles and a framed one with the cobalt dot, in tokens. */
-function IlloBoard() {
-  const c = useColors();
-  return (
-    <Svg width={200} height={160} viewBox="0 0 200 160">
-      <Rect x={34} y={14} width={63} height={63} rx={12} fill={c.border} />
-      <Rect x={34} y={82} width={63} height={63} rx={12} fill={c.border} />
-      <Rect x={102} y={14} width={63} height={63} rx={12} fill={c.textTertiary} />
-      <Rect x={102.7} y={82.6} width={63.4} height={63.4} rx={6} fill={c.surface} stroke={c.border} strokeWidth={1.5} />
-      <Circle cx={133.4} cy={113.4} r={5} fill={c.accent} />
-    </Svg>
   );
 }
 

@@ -16,7 +16,7 @@ import { plural } from '../../organise/data';
 import { ago, deviceName, syncLine } from '../../settings/Pairing';
 import { formatBytes, libraryCounts, setPref, storageUsed, usePref } from '../../settings/prefs';
 import { forgetDevice, listDevices, unpair, usePairing } from '../../sync';
-import { type ThemeChoice, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
+import { type ThemeChoice, font, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
 import { useDockInset } from '../../ui/BottomNav';
 import { Dialog } from '../../ui/Dialog';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
@@ -108,17 +108,35 @@ export default function SettingsScreen() {
 
         <ListDivider />
         <ListSubheader title="Devices" />
-        {list.map((d) => (
-          <ListRow
-            key={d.id}
-            icon={KIND_ICON[d.kind] ?? Smartphone}
-            title={d.current ? 'This phone' : d.name}
-            supporting={d.current ? deviceName() : ago(d.lastSeen, now)}
-            onPress={manage ? () => setConfirm(d.current ? 'self' : d) : undefined}
-            accessibilityLabel={manage ? (d.current ? 'This phone, unpair' : `${d.name}, forget`) : undefined}
-          />
-        ))}
-        <ListRow icon={QrCode} title={paired ? 'Add a device' : 'Connect to your Stash'} chevron onPress={() => router.push(paired ? '/pair/add' : '/onboarding')} />
+        {/* The Mac's Devices card (Bernard's pick, 29 Nov): one rounded card, a row per device, the pair row last. */}
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+          {list.map((d, i) => {
+            const Icon = KIND_ICON[d.kind] ?? Smartphone;
+            const name = d.current ? deviceName() : d.name;
+            return (
+              <Press
+                key={d.id}
+                onPress={manage ? () => setConfirm(d.current ? 'self' : d) : undefined}
+                accessibilityRole={manage ? 'button' : undefined}
+                accessibilityLabel={manage ? (d.current ? `${name}, this phone, unpair` : `${name}, forget`) : undefined}
+                style={[styles.deviceRow, i > 0 && { borderTopWidth: 1, borderTopColor: c.border }]}
+              >
+                <Icon size={20} color={c.textSecondary} strokeWidth={1.75} />
+                <View style={styles.deviceText}>
+                  <Text numberOfLines={1} style={[ty.body, { color: c.textPrimary }]}>{name}</Text>
+                  <Text numberOfLines={1} style={[ty.supporting, { color: c.textSecondary }]}>{d.current ? 'This phone' : ago(d.lastSeen, now)}</Text>
+                </View>
+              </Press>
+            );
+          })}
+          <View style={[styles.deviceRow, { borderTopWidth: 1, borderTopColor: c.border }]}>
+            <QrCode size={20} color={c.textSecondary} strokeWidth={1.75} />
+            <Text numberOfLines={1} style={[ty.body, styles.deviceText, { color: c.textPrimary }]}>{paired ? 'Add a device' : 'Connect to your Stash'}</Text>
+            <Press onPress={() => router.push(paired ? '/pair/add' : '/onboarding')} accessibilityRole="button" style={[styles.ink, { backgroundColor: c.ink }]}>
+              <Text style={[styles.inkLabel, { color: c.onInk }]}>{paired ? 'Show code' : 'Connect'}</Text>
+            </Press>
+          </View>
+        </View>
 
         <ListDivider />
         <ListSubheader title="Storage" />
@@ -169,6 +187,11 @@ function Radio({ label, on, onPress }: { label: string; on: boolean; onPress: ()
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  card: { marginHorizontal: 16, marginBottom: 8, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  deviceRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  deviceText: { flex: 1, minWidth: 0, gap: 2 },
+  ink: { height: 36, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  inkLabel: { fontFamily: font.w450, fontSize: 14, lineHeight: 18 },
   version: { textAlign: 'center', paddingTop: 16 },
   radios: { marginHorizontal: -24 },
   radioRow: { height: 56, paddingHorizontal: 24, gap: 16, flexDirection: 'row', alignItems: 'center' },

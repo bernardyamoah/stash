@@ -21,7 +21,7 @@ import { plural, purgeExpired } from '../organise/data';
 import { describeSource, timeAgo } from '../sources';
 import { startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
-import { IlloBoard, IlloClipboard, IlloHome, IlloSearch } from '../ui/Illo';
+import { IlloBoard, IlloClipboard, IlloHome, IlloSearch, IlloTrash } from '../ui/Illo';
 import { FramesDemo } from './Demo';
 import { type Anchor, DetailPanel } from './Detail';
 import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome, syncState } from './Devices';
@@ -459,7 +459,7 @@ export function DesktopApp() {
   // ── Layout ─────────────────────────────────────────────────────────────
   const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : view.kind === 'all' ? 'All items' : board?.name ?? null;
   // Same order as the data above: Trash, then search, then the view.
-  const empty = view.kind === 'trash' ? <Empty key="trash" id="trash" art={<IlloBoard />} line="Nothing in Trash" />
+  const empty = view.kind === 'trash' ? <Empty key="trash" id="trash" art={<IlloTrash />} line="Nothing in Trash" />
     : searching ? (
       <Empty key="search" id="search" art={<IlloSearch />} line={query.trim() ? `Nothing matches “${query.trim()}”.` : 'Nothing matches these filters.'}
         action={filtered ? { label: 'Clear filters', onClick: () => setFilters({}) } : undefined} />

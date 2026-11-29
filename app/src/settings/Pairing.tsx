@@ -3,14 +3,16 @@
 // the desktop bundle.
 import Constants from 'expo-constants';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { timeAgo } from '../sources';
 import type { Pairing } from '../sync';
 import { normalizeCode } from '../sync/engine';
+import { friendlyName } from './pairlink';
 import { ease, font, radius, useColors } from '../theme';
 
-export const deviceName = () => Constants.deviceName ?? 'Android phone';
+const sys = (Platform.constants ?? {}) as { Brand?: string; Model?: string };
+export const deviceName = () => friendlyName(Constants.deviceName, sys.Brand, sys.Model);
 
 /** "just now", "5m ago", "3 Nov". */
 export function ago(t: number, now = Date.now()) {

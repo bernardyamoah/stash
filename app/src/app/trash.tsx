@@ -13,6 +13,7 @@ import { type as ty, useColors } from '../theme';
 import { SourceMark } from '../ui/Card';
 import { Dialog } from '../ui/Dialog';
 import { Grid } from '../ui/Grid';
+import { EmptyState } from '../ui/Illo';
 import { Sheet } from '../ui/Sheet';
 import { snack } from '../ui/Snackbar';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../ui/m3/AppBar';
@@ -60,7 +61,7 @@ export default function Trash() {
         wrap={dim}
         animate
         bottom={insets.bottom + 24}
-        empty={<Text style={[ty.body, { color: c.textSecondary, textAlign: 'center', marginTop: 48 }]}>Nothing in Trash</Text>}
+        empty={<View style={{ paddingTop: 48 }}><EmptyState kind="trash" line="Nothing in Trash" /></View>}
       />
       <AppBar
         variant="large"
