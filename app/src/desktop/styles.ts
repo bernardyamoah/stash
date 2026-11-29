@@ -281,11 +281,17 @@ img{-webkit-user-drag:none}
 .selbar .btn:hover svg *,.selbar .ibtn:hover svg *{stroke:var(--on-ink)}
 
 /* Settings (D09, D15) */
-.settings{max-width:640px;padding:8px 32px 48px;display:flex;flex-direction:column;gap:28px}
+.settings{max-width:640px;margin:0 auto;padding:8px 32px 48px;display:flex;flex-direction:column;gap:28px}
 .group{border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden}
 .srow{min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
 .srow:last-child{border-bottom:0}
 .srow .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.linkrow{width:100%;transition:background-color 150ms ease}
+@media (hover:hover) and (pointer:fine){.linkrow:hover{background:var(--sunken)}}
+.backlink{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;height:28px;font:14px/18px var(--w450);color:var(--text-secondary);transition:color 150ms ease}
+@media (hover:hover) and (pointer:fine){.backlink:hover{color:var(--text-primary)}}
+.about-hero{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 4px}
+.uptodate{margin-top:8px;height:28px;padding:0 12px;border-radius:14px;background:var(--sunken);display:inline-flex;align-items:center;gap:6px;font:13px/16px var(--w450)}
 .ubar{display:block;height:3px;margin-top:10px;border-radius:2px;background:var(--border);overflow:hidden}
 .ubar>i{display:block;height:100%;background:var(--accent);transform-origin:left;transition:transform 200ms linear}
 .toggle{width:40px;height:24px;border-radius:12px;background:var(--border);position:relative;flex:none;transition:background-color 150ms ease}

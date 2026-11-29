@@ -1,9 +1,8 @@
 // D09 settings. Adding and connecting devices is Pairing v2 (Devices.tsx); Join below is kept for
 // stash://pair links, which carry their own library address. Sync comes from src/sync's exports only.
-import { Laptop } from 'lucide-react-native';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { plural } from '../organise/data';
-import { CodeBoxes, ago, syncLine } from '../settings/Pairing';
+import { CodeBoxes, ago } from '../settings/Pairing';
 import { libraryCounts } from '../settings/prefs';
 import { claimCode, createLibrary, forgetDevice, listDevices, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
@@ -11,7 +10,7 @@ import { toast } from './toast';
 import { pref, useLive } from './data';
 import { DEVICE_NAME, defaultLibrary } from './Devices';
 import { invoke, listen, openUrl, tauri } from './tauri';
-import { Dialog, Toggle } from './ui';
+import { Dialog, Mark, Toggle } from './ui';
 import { setUpdateProgress, useUpdate } from '../update/store';
 
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
@@ -36,11 +35,11 @@ const THEMES: { value: ThemeChoice; label: string }[] = [{ value: 'light', label
 export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () => void; onPair: () => void; onConnect: () => void; onDemo: () => void }) {
   const c = useColors();
   const pairing = usePairing();
-  const counts = useLive(libraryCounts);
   const [capture, setCap] = useState(capturePrefs);
   const [theme, setTheme] = useState(themeChoice);
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof listDevices>> | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [about, setAbout] = useState(false);
   const installed = useUpdate().installed;
   const paired = pairing.state === 'paired';
 
@@ -53,20 +52,12 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
   useEffect(() => { if (shots) setShots(true).then(setFolder); }, []);
   const shot = (on: boolean) => { setShotsOn(on); setFolder(null); setShots(on).then((f) => on && setFolder(f)); };
 
+  if (about) return <About onBack={() => setAbout(false)} />;
+
   return (
     <div className="scroll">
       <div className="settings">
         <div className="display">Settings</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {paired ? (
-            <>
-              <span className="dot" style={{ width: 8, height: 8, borderRadius: 4, background: pairing.error ? c.danger : c.success }} />
-              <span>{syncLine(pairing)}</span>
-            </>
-          ) : <span role="img" aria-label="Not paired" title="Not paired" style={{ display: 'flex' }}><Laptop size={16} color={c.textTertiary} strokeWidth={1.75} /></span>}
-          <span className="label">{paired ? '· ' : ''}{plural(counts.items, 'save')} · {plural(counts.boards, 'board')}</span>
-        </div>
-
         <UpdateGroup />
 
         <Group label="Clipboard">
@@ -135,7 +126,13 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         <Group label="Library">
           <Row title="Trash" sub="Each item goes 30 days after you trash it."><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onTrash}>Open</button></Row>
         </Group>
-        <span className="label">Stash {installed}</span>
+        <div className="group">
+          <button className="srow linkrow" onClick={() => setAbout(true)}>
+            <span className="grow strong" style={{ fontSize: 15 }}>About Stash</span>
+            <span className="label" style={{ fontSize: 14 }}>{installed}</span>
+            <ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
       {leaving ? (
         <Dialog title="Disconnect this Mac?" onClose={() => setLeaving(false)} actions={<>
@@ -145,6 +142,56 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
           <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Everything saved stays on this Mac. Your other devices keep syncing without it.</span>
         </Dialog>
       ) : null}
+    </div>
+  );
+}
+
+const REPO = 'https://github.com/bernardyamoah/stash';
+const LINKS: [title: string, value: string | null, url: string][] = [
+  ["What's new", null, `${REPO}/releases`],
+  ['Source code', 'GitHub', REPO],
+  ['Website', 'stash.bernardyamoah.com', 'https://stash.bernardyamoah.com'],
+  ['Licence', null, `${REPO}/blob/main/LICENSE`],
+];
+
+/** D10 About (stash.pen "About · Mac", A · Centred stack), opened from the last Settings row. */
+function About({ onBack }: { onBack: () => void }) {
+  const c = useColors();
+  const pairing = usePairing();
+  const counts = useLive(libraryCounts);
+  const { update, installed, checked } = useUpdate();
+  const value = (v: React.ReactNode) => <span className="label" style={{ fontSize: 14 }}>{v}</span>;
+  return (
+    <div className="scroll">
+      <div className="settings">
+        <button className="backlink" onClick={onBack}><ChevronLeft size={16} color="currentColor" strokeWidth={1.75} />Settings</button>
+        <div className="about-hero">
+          <Mark size={96} />
+          <span className="display" style={{ marginTop: 12 }}>Stash</span>
+          <span className="label" style={{ fontSize: 13 }}>Version {installed}</span>
+          {tauri && checked && !update ? <span className="uptodate"><Check size={14} color={c.success} strokeWidth={2} />Up to date</span> : null}
+        </div>
+        <UpdateGroup />
+        <Group label="Library">
+          <Row title="Saves">{value(counts.items.toLocaleString())}</Row>
+          <Row title="Boards">{value(counts.boards.toLocaleString())}</Row>
+          {pairing.state === 'paired' ? (
+            <Row title="Last sync">
+              <span className="dot" style={{ width: 8, height: 8, borderRadius: 4, background: pairing.error ? c.danger : c.success }} />
+              {value(pairing.error ? 'Not synced' : pairing.lastSync ? ago(pairing.lastSync) : 'Syncing')}
+            </Row>
+          ) : null}
+        </Group>
+        <Group label="Links">
+          {LINKS.map(([title, v, url]) => (
+            <button key={title} className="srow linkrow" onClick={() => openUrl(url)}>
+              <span className="grow strong" style={{ fontSize: 15 }}>{title}</span>
+              {v ? value(v) : null}
+              <ArrowUpRight size={16} color={c.textSecondary} strokeWidth={1.75} />
+            </button>
+          ))}
+        </Group>
+      </div>
     </div>
   );
 }

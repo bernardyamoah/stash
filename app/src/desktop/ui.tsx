@@ -137,3 +137,12 @@ function exitCopy(el: HTMLElement) {
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return <button role="switch" aria-checked={on} aria-label={label} className="toggle" onClick={() => onChange(!on)} />;
 }
+
+/** The Stagger mark (DESIGN.md Logo): two white cards on a cobalt square, on a 16-unit grid. */
+export const Mark = ({ size = 22 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+    <rect width={16} height={16} rx={3.75} fill="var(--accent)" />
+    <rect x={3} y={3} width={4} height={7} rx={1.25} fill="#FFFFFF" />
+    <rect x={9} y={6} width={4} height={7} rx={1.25} fill="#FFFFFF" />
+  </svg>
+);

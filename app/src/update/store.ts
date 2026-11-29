@@ -4,10 +4,10 @@ import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { LATEST_URL, pickUpdate, type Update } from './release';
 
-export type UpdateState = { update: Update | null; /** 0 to 1 while downloading. */ progress: number | null; installed: string };
+export type UpdateState = { update: Update | null; /** 0 to 1 while downloading. */ progress: number | null; installed: string; /** A check has come back, so no update means up to date. */ checked: boolean };
 
 const EVERY = 6 * 3600_000;
-let state: UpdateState = { update: null, progress: null, installed: Constants.expoConfig?.version ?? '0.0.0' };
+let state: UpdateState = { update: null, progress: null, installed: Constants.expoConfig?.version ?? '0.0.0', checked: false };
 let checkedAt = 0;
 const listeners = new Set<() => void>();
 const set = (next: Partial<UpdateState>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
@@ -30,7 +30,7 @@ export async function checkForUpdate(asset: string, installed = state.installed)
   try {
     const res = await fetch(LATEST_URL, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(String(res.status));
-    set({ update: pickUpdate(await res.json(), asset, installed) });
+    set({ update: pickUpdate(await res.json(), asset, installed), checked: true });
   } catch {
     checkedAt = 0;
   }

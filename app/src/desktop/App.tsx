@@ -39,7 +39,7 @@ import { backfillThumbs } from '../thumb';
 import { checkForUpdate, useUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
-import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
+import { Dialog, IconButton, Mark, Menu, type MenuEntry } from './ui';
 
 type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
@@ -771,14 +771,6 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
   );
 }
 
-/** The Stagger mark (DESIGN.md Logo): two white cards on a cobalt square, on a 16-unit grid. */
-const Mark = () => (
-  <svg width={22} height={22} viewBox="0 0 16 16" aria-hidden>
-    <rect width={16} height={16} rx={3.75} fill="var(--accent)" />
-    <rect x={3} y={3} width={4} height={7} rx={1.25} fill="#FFFFFF" />
-    <rect x={9} y={6} width={4} height={7} rx={1.25} fill="#FFFFFF" />
-  </svg>
-);
 
 /** With the sidebar hidden, its toggle moves to the start of the top bar (past the traffic lights in the app). */
 /** The sidebar toggle in the top bar, just before search: always on the web, and on the Mac while the
