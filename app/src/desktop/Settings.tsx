@@ -32,7 +32,7 @@ function setShots(on: boolean) {
 
 const THEMES: { value: ThemeChoice; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }];
 
-export function Settings({ onTrash, onPair, onConnect }: { onTrash: () => void; onPair: () => void; onConnect: () => void }) {
+export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () => void; onPair: () => void; onConnect: () => void; onDemo: () => void }) {
   const c = useColors();
   const pairing = usePairing();
   const counts = useLive(libraryCounts);
@@ -81,7 +81,17 @@ export function Settings({ onTrash, onPair, onConnect }: { onTrash: () => void; 
 
         <Group label="Shortcut">
           <Row title="Open Stash from the menu bar" sub="Works from any app."><span className="kbd" style={{ fontSize: 13 }}>⌥ ⇧ Space</span></Row>
+          {tauri ? <>
+            <Row title="Show or hide floating frames"><span className="kbd" style={{ fontSize: 13 }}>⌃ ⌥ ⌘ F</span></Row>
+            <Row title="Click-through for the frame under the pointer"><span className="kbd" style={{ fontSize: 13 }}>⌃ ⌥ ⌘ L</span></Row>
+          </> : null}
         </Group>
+
+        {tauri ? (
+          <Group label="Floating frames">
+            <Row title="How floating works"><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onDemo}>Play</button></Row>
+          </Group>
+        ) : null}
 
         <Group label="Appearance">
           <Row title="Theme">

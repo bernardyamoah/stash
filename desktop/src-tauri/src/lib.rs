@@ -9,6 +9,7 @@
 // port, and require-corp means remote images come through stash-media://localhost/r?u=… below.
 // That port is a remote origin to Tauri, so every command here is granted to it by name in
 // capabilities/default.json (build.rs lists them); without that, Tauri rejects them.
+// Floating frames (frames.rs) are more web views on the same build, like the popover.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,20 +22,25 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::utils::config::BackgroundThrottlingPolicy;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 #[cfg(target_os = "macos")]
-use tauri::{utils::config::WindowEffectsConfig, window::{Effect, EffectState}, LogicalPosition, RunEvent, TitleBarStyle};
+use tauri::{utils::config::WindowEffectsConfig, window::{Effect, EffectState}, LogicalPosition, TitleBarStyle};
 #[cfg(target_os = "macos")]
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_global_shortcut::ShortcutState;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, ShortcutState};
 
+mod frames;
 #[cfg(target_os = "macos")]
 mod pasteboard;
 
 const TRAY_W: f64 = 360.0;
 const TRAY_H: f64 = 480.0;
 const HOTKEY: &str = "alt+shift+space";
+/// Show or hide every floating frame; click-through for the frame under the pointer (FRAMES.md).
+/// ⌃⌥⌘, since ⇧⌥F is Format Document in VS Code and Cursor, and ⌃⌥ letters belong to window managers.
+const FRAMES_KEY: &str = "ctrl+alt+super+KeyF";
+const LOCK_KEY: &str = "ctrl+alt+super+KeyL";
 /// Fixed, so the library (stored per origin) is found again on the next launch.
 const PORT: u16 = 14217;
 
@@ -53,6 +59,17 @@ struct Shared {
     /// Settings > Save new screenshots, and the folder being watched with when watching began.
     shots: AtomicBool,
     shots_dir: Mutex<Option<(PathBuf, SystemTime)>>,
+    /// The app is quitting: frames closing now stay saved for the next launch.
+    quitting: AtomicBool,
+}
+
+/// What every Stash web view loads; the window's label says which part it is.
+fn page_url() -> WebviewUrl {
+    if cfg!(dev) {
+        WebviewUrl::App("index.html".into())
+    } else {
+        WebviewUrl::External(format!("http://localhost:{PORT}").parse().unwrap())
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -413,6 +430,7 @@ pub fn run() {
     }
     let app = builder
         .manage(Shared::default())
+        .manage(frames::Frames::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
@@ -421,9 +439,14 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts([HOTKEY])
                 .expect("hotkey")
-                .with_handler(|app, _shortcut, event| {
-                    if event.state == ShortcutState::Pressed {
-                        toggle_tray(app, None, false);
+                .with_handler(|app, shortcut, event| {
+                    if event.state != ShortcutState::Pressed {
+                        return;
+                    }
+                    match shortcut.key {
+                        Code::KeyF => frames::show_all(app, None),
+                        Code::KeyL => frames::lock_under_pointer(app),
+                        _ => toggle_tray(app, None, false),
                     }
                 })
                 .build(),
@@ -432,17 +455,19 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move { responder.respond(media_response(&app, req).await) });
         })
-        .invoke_handler(tauri::generate_handler![set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media])
+        .invoke_handler(tauri::generate_handler![
+            set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media,
+            frames::open_frame, frames::frame_place, frames::frame_flags, frames::frame_visible, frames::frames_visible,
+            frames::close_frame, frames::snap_targets, frames::snap_preview
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
-
-            let url = || if cfg!(dev) {
-                WebviewUrl::App("index.html".into())
-            } else {
-                WebviewUrl::External(format!("http://localhost:{PORT}").parse().unwrap())
-            };
+            // Registered apart from the menu-bar hotkey: if another app holds one, Stash still starts.
+            for key in [FRAMES_KEY, LOCK_KEY] {
+                let _ = app.global_shortcut().register(key);
+            }
             // Hidden title bar with the traffic lights inset over the sidebar (brief B, window chrome).
-            let main = WebviewWindowBuilder::new(app, "main", url())
+            let main = WebviewWindowBuilder::new(app, "main", page_url())
                 .title("Stash")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
@@ -466,7 +491,7 @@ pub fn run() {
                 .build()?;
 
             // The popover: its own small web view on the same build, told apart by its label.
-            let tray_win = WebviewWindowBuilder::new(app, "tray", url())
+            let tray_win = WebviewWindowBuilder::new(app, "tray", page_url())
                 .title("Stash")
                 .inner_size(TRAY_W, TRAY_H)
                 .resizable(false)
@@ -542,6 +567,8 @@ pub fn run() {
 
             watch_screenshots(handle.clone());
             #[cfg(target_os = "macos")]
+            frames::watch_control(handle.clone());
+            #[cfg(target_os = "macos")]
             watch_clipboard(handle);
             Ok(())
         })
@@ -549,6 +576,9 @@ pub fn run() {
         .expect("error while building Stash");
 
     app.run(|_app, _event| {
+        if let RunEvent::ExitRequested { .. } = _event {
+            _app.state::<Shared>().quitting.store(true, Ordering::Relaxed);
+        }
         // Clicking the Dock icon brings the hidden window back.
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = _event {

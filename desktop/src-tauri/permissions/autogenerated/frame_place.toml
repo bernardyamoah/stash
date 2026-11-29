@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-frame-place"
+description = "Enables the frame_place command without any pre-configured scope."
+commands.allow = ["frame_place"]
+
+[[permission]]
+identifier = "deny-frame-place"
+description = "Denies the frame_place command without any pre-configured scope."
+commands.deny = ["frame_place"]

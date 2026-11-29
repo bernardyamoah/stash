@@ -7,8 +7,10 @@ import { useColors } from '../theme';
 // after, its neighbours open at once with no animation.
 let tipWarmUntil = 0;
 
-export function IconButton({ label, onClick, children, up, pressed }: {
+export function IconButton({ label, onClick, children, up, pressed, hint }: {
   label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; children: ReactNode; up?: boolean; pressed?: boolean;
+  /** The key that does the same, shown in the tooltip. */
+  hint?: string;
 }) {
   const [tip, setTip] = useState<null | 'grow' | 'instant'>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -26,13 +28,13 @@ export function IconButton({ label, onClick, children, up, pressed }: {
   return (
     <button className="ibtn press" aria-label={label} aria-pressed={pressed} onClick={(e) => { leave(); onClick(e); }} onPointerEnter={enter} onPointerLeave={leave}>
       {children}
-      {tip ? <span role="tooltip" className={up ? 'tip up' : 'tip'} data-instant={tip === 'instant'}>{label}</span> : null}
+      {tip ? <span role="tooltip" className={up ? 'tip up' : 'tip'} data-instant={tip === 'instant'}>{label}{hint ? <span className="tip-kbd">{hint}</span> : null}</span> : null}
     </button>
   );
 }
 
 export type MenuEntry =
-  | { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean }
+  | { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean; hint?: string }
   | { heading: string }
   | 'sep';
 
@@ -77,6 +79,7 @@ export function Menu({ at, items, onClose, width }: { at: { x: number; y: number
           <button key={i} role="menuitem" className={it.danger ? 'menu-row danger' : 'menu-row'} onClick={() => { onClose(); it.onSelect(); }}>
             {it.icon ? <it.icon size={16} color={it.danger ? c.danger : c.textSecondary} strokeWidth={1.75} /> : null}
             <span className="ellipsis">{it.label}</span>
+            {it.hint ? <span className="menu-kbd" aria-hidden>{it.hint}</span> : null}
           </button>
         ),
       )}

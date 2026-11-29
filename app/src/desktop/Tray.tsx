@@ -1,15 +1,16 @@
 // D03 menu-bar popover (360 x 480), a second web view. SQLite's web storage belongs to the main
 // window, so this one never imports db.ts or theme.ts: the main window sends its state over Tauri
 // events (App.tsx, tray:*), colours included, and acts on what's clicked here.
-import { Check, Search } from 'lucide-react-native';
+import { Check, Code, Eye, EyeOff, FileText, Lock, Pin, Quote, Search, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { Colors } from '../theme';
 import { ClipboardArt } from '../ui/IlloArt';
+import type { TrayFrame } from './frames';
 import { css, tokens } from './styles';
 import { emitTo, invoke, listen } from './tauri';
 
 export type TrayRow = { id: string; title: string; media: string | null; source: string; time: string };
-export type TrayState = { colors: Colors; capture: { on: boolean; linksOnly: boolean }; recent: TrayRow[]; clipAt: number };
+export type TrayState = { colors: Colors; capture: { on: boolean; linksOnly: boolean }; recent: TrayRow[]; clipAt: number; frames: TrayFrame[] };
 
 const trayCss = String.raw`
 body{background:transparent}
@@ -23,6 +24,15 @@ body{background:transparent}
 .trow .lthumb{width:40px;height:40px;flex:none}
 @media (hover:hover) and (pointer:fine){.trow:hover{background:var(--sunken)}}
 @keyframes drop{from{opacity:0;transform:translateY(-4px)}}
+.fhead{display:flex;align-items:center;gap:14px;padding:0 10px 6px}
+.fhead button{font:13px/16px var(--w450);color:var(--text-primary)}
+.frow{display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 0;border-radius:10px;transition:opacity 150ms ease-out}
+.frow[data-hidden=true]{opacity:.5}
+.frow>.trow{flex:1;min-width:0;padding-right:4px}
+.frow .ibtn{width:30px;height:30px}
+.frow .hov{display:none}
+.glyph{width:40px;height:40px;border-radius:8px;background:var(--sunken);display:grid;place-items:center;flex:none}
+@media (hover:hover) and (pointer:fine){.frow:hover{background:var(--sunken)}.frow:hover .hov{display:grid}.frow .trow:hover{background:none}}
 `;
 
 export function Tray() {
@@ -89,6 +99,7 @@ export function Tray() {
           <button role="switch" aria-checked={state.capture.on} aria-label="Clipboard capture" className="toggle" onClick={() => capture(!state.capture.on)} />
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '10px 6px' }}>
+          {state.frames.length ? <Floating frames={state.frames} c={c} /> : null}
           {rows.length ? <div className="label strong" style={{ padding: '0 10px 6px' }}>Recent</div> : null}
           {rows.length ? rows.map((r) => (
             <button key={r.id} className={isNew(r.id) ? 'trow new press' : 'trow press'} onClick={() => { emitTo('main', 'tray:open', r.id); hide(); }}>
@@ -110,5 +121,41 @@ export function Tray() {
         </div>
       </div>
     </>
+  );
+}
+
+/** F09: the open floating frames, between search and Recent. A row brings its frame forward (showing
+ *  it if hidden); hide and close on hover; the lock turns click-through off, one of the ways back
+ *  into a locked frame. */
+function Floating({ frames, c }: { frames: TrayFrame[]; c: Colors }) {
+  const allHidden = frames.every((f) => f.hidden);
+  const act = (label: string, a: 'show' | 'hide' | 'close' | 'lock') => emitTo('main', 'tray:frame', { label, act: a });
+  const icon = (I: typeof X, color = c.textSecondary) => <I size={16} color={color} strokeWidth={1.75} />;
+  const Glyph = ({ type }: { type: string }) => <span className="glyph">{icon(type === 'code' ? Code : type === 'quote' ? Quote : FileText, c.textPrimary)}</span>;
+  return (
+    <div style={{ paddingBottom: 10, marginBottom: 10, borderBottom: `1px solid ${c.border}` }}>
+      <div className="fhead">
+        <span className="label strong grow">Floating</span>
+        <button className="press" onClick={() => emitTo('main', 'tray:frames', allHidden ? 'show' : 'hide')}>
+          {allHidden ? 'Show all' : 'Hide all'}<span className="kbd" style={{ marginLeft: 6 }}>⌃⌥⌘F</span>
+        </button>
+        <button className="press" onClick={() => emitTo('main', 'tray:frames', 'close')}>Close all</button>
+      </div>
+      {frames.map((f) => (
+        <div key={f.label} className="frow" data-hidden={f.hidden}>
+          <button className="trow press" onClick={() => { act(f.label, 'show'); invoke('hide_tray'); }}>
+            {f.media ? <span className="lthumb"><img src={f.media} alt="" /></span> : <Glyph type={f.type} />}
+            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, textAlign: 'left' }}>
+              <span className="ellipsis strong" style={{ fontSize: 14, lineHeight: '19px' }}>{f.title}</span>
+              <span className="label ellipsis tnum">{f.sub}</span>
+            </span>
+          </button>
+          <span className="hov"><button className="ibtn press" aria-label={f.hidden ? 'Show' : 'Hide'} onClick={() => act(f.label, f.hidden ? 'show' : 'hide')}>{icon(f.hidden ? Eye : EyeOff)}</button></span>
+          <span className="hov"><button className="ibtn press" aria-label="Close" onClick={() => act(f.label, 'close')}>{icon(X)}</button></span>
+          {f.locked ? <button className="ibtn press" aria-label="Turn off click-through" onClick={() => act(f.label, 'lock')}>{icon(Lock)}</button> : null}
+          {f.pinned ? <span className="ibtn" role="img" aria-label="On every Space">{icon(Pin)}</span> : null}
+        </div>
+      ))}
+    </div>
   );
 }

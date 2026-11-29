@@ -25,6 +25,13 @@ export const pref = {
   set: (k: string, v: string) => Storage.setItemSync(`desktop.${k}`, v),
 };
 
+export type Sort = 'newest' | 'oldest' | 'title';
+/** The library is newest first already. */
+export const sortItems = (items: Item[], sort: Sort) =>
+  sort === 'newest' ? items
+  : sort === 'oldest' ? [...items].reverse()
+  : [...items].sort((a, b) => (a.title ?? a.text ?? '').localeCompare(b.title ?? b.text ?? ''));
+
 // ── What a card shows ─────────────────────────────────────────────────────────
 
 const shownCache = new WeakMap<Item, { media: string | null; v: Item }>();

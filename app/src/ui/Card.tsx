@@ -333,7 +333,7 @@ function Failed({ item, c, onRetry }: { item: Item; c: Colors; onRetry: (item: I
 
 const quoted = (s: string) => (/^["“]/.test(s.trim()) ? s.trim() : `“${s.trim()}”`);
 
-function codeLanguage(s: string) {
+export function codeLanguage(s: string) {
   if (/<\/?[a-z][\w-]*[\s>]/i.test(s)) return 'HTML';
   if (/^\s*[.#@:a-z][^{]*\{[^}]*:[^}]*;/im.test(s) && !/\b(const|let|function|=>)\b/.test(s)) return 'CSS';
   if (/\b(def|import \w+$|self\b|elif)\b/m.test(s)) return 'Python';

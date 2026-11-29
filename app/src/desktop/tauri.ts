@@ -13,6 +13,10 @@ type TauriGlobal = {
 
 export const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
 
+/** Which Stash web view this is: main, tray (the menu-bar popover), frame-N or snap (frames.rs). */
+export const windowLabel = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } })
+  .__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'main';
+
 export const invoke = <T = void>(cmd: string, args?: unknown, headers?: Record<string, string>): Promise<T> =>
   tauri ? tauri.core.invoke<T>(cmd, args, headers && { headers }) : Promise.resolve(undefined as T);
 

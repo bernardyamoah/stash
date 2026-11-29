@@ -9,6 +9,15 @@ fn main() {
         "show_main",
         "hide_tray",
         "save_media",
+        // Floating frames (frames.rs)
+        "open_frame",
+        "frame_place",
+        "frame_flags",
+        "frame_visible",
+        "frames_visible",
+        "close_frame",
+        "snap_targets",
+        "snap_preview",
     ])))
     .expect("failed to run tauri-build")
 }

@@ -1,10 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window and the menu-bar popover",
+  "description": "The main window, the menu-bar popover, the floating frames and their snap preview",
   "windows": [
     "main",
-    "tray"
+    "tray",
+    "frame-*",
+    "snap"
   ],
   "permissions": [
     "core:default",
@@ -17,6 +19,14 @@
     "allow-show-main",
     "allow-hide-tray",
     "allow-save-media",
+    "allow-open-frame",
+    "allow-frame-place",
+    "allow-frame-flags",
+    "allow-frame-visible",
+    "allow-frames-visible",
+    "allow-close-frame",
+    "allow-snap-targets",
+    "allow-snap-preview",
     "deep-link:default",
     {
       "identifier": "opener:allow-open-url",

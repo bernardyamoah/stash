@@ -1,0 +1,508 @@
+// A floating frame (stash.pen, Desktop, "Floating frames" F05–F08; design-pass/frames/FRAMES.md):
+// one card in its own small always-on-top window, over whatever you're working in. Like the
+// popover, this web view never opens the library (SQLite's web storage belongs to the main window):
+// the main window sends the card (frames.ts) and acts on what's done here. The window is the
+// shell's (frames.rs): borderless, transparent, with macOS's own shadow following the content.
+import { Contrast, Lock, LockOpen, Maximize2, Pause, Pin, Play, Volume2, VolumeX, X } from 'lucide-react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { Item } from '../db';
+import { describeSource, logoColor, timeAgo } from '../sources';
+import type { Colors } from '../theme';
+import { type Rect, isMedia, landing, ratioOf, snapRect } from './snap';
+import { css, tokens } from './styles';
+import { emitTo, invoke, listen, tauri, windowLabel } from './tauri';
+
+export type FrameState = {
+  item: Item; colors: Colors; lang: string | null;
+  /** The board it was floated from, for ← → and the position chip. */
+  board: string; pos: number; count: number;
+  opacity: number; locked: boolean; pinned: boolean;
+  rect: Rect;
+  /** First state only: grow out of the card (rects inside the oversized grow window), or fade in. */
+  grow?: { from: Rect; to: Rect }; fade?: boolean;
+};
+
+type Targets = { me: Rect; area: Rect; others: Rect[] };
+type Drag = { id: number; sx: number; sy: number; t?: Targets; moved: boolean; x: number; y: number; hist: { x: number; y: number; t: number }[]; snap: Rect | null; raf: number };
+
+const label = windowLabel;
+const send = (event: string, payload: object = {}) => emitTo('main', event, { label, ...payload });
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+// spring-release (motion-spec: 0.45s, bounce 0.15) as stiffness and damping for a unit mass.
+const K = ((2 * Math.PI) / 0.45) ** 2;
+const C = (4 * Math.PI * (1 - 0.15)) / 0.45;
+const OVERLAY = '#0D0D12A6';
+
+const frameCss = String.raw`
+html,body{background:transparent}
+.fr-root{position:fixed;inset:0}
+.fr-wrap{position:absolute;inset:0}
+.fr-wrap[data-text=true]{bottom:auto}
+.fr{position:absolute;inset:0;border-radius:14px;overflow:hidden}
+.fr-wrap[data-text=true] .fr{position:relative;inset:auto;overflow-y:auto;overscroll-behavior:contain}
+.fr-line{position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.fr-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.fr-shadow{position:absolute;inset:0;border-radius:14px;box-shadow:var(--float);opacity:0}
+.fr-text{background:var(--sunken);padding:18px 20px 16px;display:flex;flex-direction:column;gap:12px;min-height:60px}
+.fr-text p{margin:0;font:16px/24px var(--w400);letter-spacing:-.01em;white-space:pre-wrap;overflow-wrap:anywhere}
+.fr-text .fr-quote{font:20px/28px 'SchibstedGrotesk-400Italic',system-ui,sans-serif;letter-spacing:-.3px}
+.fr-text .fr-title{font:17px/23px var(--w450);letter-spacing:-.02em}
+.fr-text .fr-sub{font:14px/20px var(--w400);color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.fr-code{margin:0;font:13px/20px 'JetBrainsMono-400',ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.fr-meta{display:flex;align-items:center;gap:6px;font:12px/16px var(--w400);color:var(--text-secondary);min-width:0}
+.fr-meta .strong{font-family:var(--w450)}
+.fr-who{display:flex;align-items:center;gap:10px;min-width:0}
+.fr-avatar{width:36px;height:36px;border-radius:18px;background:var(--border);object-fit:cover;flex:none}
+.fr-inmedia{width:100%;border-radius:10px;display:block;box-shadow:0 0 0 1px var(--media-outline)}
+.fr-bleed{margin:-18px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;display:block}
+.fr-logo{width:36px;height:36px;border-radius:9px;background:var(--surface);display:grid;place-items:center}
+
+/* Hover tools: in after the pointer rests 80ms (150ms), out in 120ms; never faded by the frame's opacity */
+.fr-tools{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 120ms ease}
+.fr-tools[data-on=true]{opacity:1;transition-duration:150ms}
+.fr-tools[data-on=true] button,.fr-tools[data-on=true] input{pointer-events:auto}
+.fr-glass{background:${OVERLAY};-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.fr-btn{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;position:relative;flex:none}
+.fr-btn::before{content:'';position:absolute;inset:-2px}
+.fr-close{position:absolute;top:8px;left:8px}
+.fr-bar{position:absolute;top:8px;right:8px;height:28px;border-radius:8px;display:flex;align-items:center;max-width:calc(100% - 16px)}
+.fr-bar .fr-btn{border-radius:8px}
+.fr-bar .fr-btn[aria-pressed=true],.fr-bar .fr-btn[aria-expanded=true]{background:#FFFFFF26}
+.fr-slider{display:flex;align-items:center;gap:6px;padding:0 6px 0 4px;color:#fff;font:12px/16px var(--w450);flex:none}
+.fr-slider input{width:56px}
+.fr-slider span{width:30px}
+.fr-tools input[type=range]{-webkit-appearance:none;appearance:none;height:16px;background:none;margin:0}
+.fr-tools input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,#fff var(--p),#FFFFFF4D var(--p))}
+.fr-tools input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:6px;background:#fff;margin-top:-4.5px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.fr-vbar{position:absolute;left:8px;right:8px;bottom:8px;height:28px;border-radius:8px;display:flex;align-items:center;gap:6px;padding-right:8px;color:#fff;font:12px/16px var(--w450)}
+.fr-vbar input{flex:1;min-width:0}
+.fr-swap{display:grid;animation:swap 300ms var(--ease-out)}
+.fr-lock{position:absolute;right:8px;bottom:8px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;opacity:.85;animation:fade 150ms ease}
+.fr-pos{position:absolute;right:8px;bottom:8px;height:24px;padding:0 8px;border-radius:7px;display:flex;align-items:center;gap:6px;color:#fff;font:12px/16px var(--w450);white-space:nowrap;opacity:0;transition:opacity 150ms ease;pointer-events:none}
+.fr-pos[data-on=true]{opacity:1;transition:none}
+@media (prefers-reduced-transparency:reduce){.fr-glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:#221E27}}
+@media (prefers-reduced-motion:reduce){.fr-swap{animation:fade 150ms ease}}
+`;
+
+export function Frame() {
+  const [s, setS] = useState<FrameState | null>(null);
+  const [opacity, setOpacity] = useState(1);
+  const [locked, setLocked] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [phase, setPhase] = useState<'grow' | 'place' | 'still'>('place');
+  const [natural, setNatural] = useState<{ id: string; r: number } | null>(null);
+  const [tools, setTools] = useState(false);
+  const [awake, setAwake] = useState(false);
+  const [slider, setSlider] = useState(false);
+  const [chip, setChip] = useState<{ n: number; on: boolean } | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const shadow = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const sliderRef = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLVideoElement>(null);
+  const placed = useRef(false);
+  const stepping = useRef(false);
+  const drag = useRef<Drag | null>(null);
+  const spring = useRef(0);
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const chipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const now = useRef({ s, opacity, locked, pinned });
+  now.current = { s, opacity, locked, pinned };
+
+  useEffect(() => {
+    let off = () => {};
+    let gone = false;
+    // Listening before saying hello, so the answer can't arrive first.
+    tauri?.event.listen<FrameState>('frame:state', ({ payload: next }) => {
+      const prev = now.current.s;
+      if (prev && prev.item.id !== next.item.id && stepping.current) showChip();
+      stepping.current = false;
+      if (!prev) setPhase(next.grow ? 'grow' : 'place');
+      now.current.s = next;
+      setS(next);
+      setOpacity(next.opacity);
+      setLocked(next.locked);
+      setPinned(next.pinned);
+    }).then((u) => { if (gone) u(); else { off = u; send('frame:hello'); } });
+    // Control held over this locked frame (frames.rs): it takes clicks until the pointer leaves.
+    const offWake = listen<boolean>('frame:wake', (on) => { setAwake(on); setTools(on); if (!on) setSlider(false); });
+    return () => { gone = true; off(); offWake(); };
+  }, []);
+
+  const item = s?.item ?? null;
+  const media = !!item && isMedia(item);
+  const ratio = item ? ratioOf(item) ?? (natural?.id === item.id ? natural.r : item.type === 'video' && item.file ? 16 / 9 : 1) : 1;
+
+  // The window's height: media at its own shape, text at its content's height (up to 70% of the screen).
+  const fit = (w: number) => (media ? Math.round(w * ratio) : Math.ceil(wrap.current?.offsetHeight ?? 0));
+
+  // First state: grow out of the card, or appear in place (settled from the keyboard, a fade with reduced motion).
+  useLayoutEffect(() => {
+    if (!s || placed.current) return;
+    placed.current = true;
+    const el = wrap.current!;
+    const w = s.grow?.to.w ?? s.rect.w;
+    const h = fit(w);
+    const aspect = media ? ratio : 0;
+    if (!s.grow) {
+      invoke('frame_place', { w, h, aspect })
+        .then(() => invoke('frame_visible', { label, on: true, focus: false }))
+        .then(() => {
+          setPhase('still');
+          if (s.fade) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' });
+        });
+      return;
+    }
+    const { from, to } = s.grow;
+    const start = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.w / w}, ${from.h / h})`;
+    el.style.transformOrigin = '0 0';
+    el.style.transform = start;
+    invoke('frame_visible', { label, on: true, focus: false }).then(() => {
+      el.style.transform = '';
+      shadow.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 150, easing: 'ease-out', fill: 'forwards' });
+      el.animate([{ transform: start }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' }).onfinish = () => {
+        // Hand over from the oversized window to the frame's own, then lay the frame out to fill it.
+        let done = false;
+        const settle = () => { if (done) return; done = true; removeEventListener('resize', settle); flushSync(() => setPhase('still')); };
+        addEventListener('resize', settle);
+        invoke('frame_place', { x: s.rect.x, y: s.rect.y, w, h, aspect }).then(() => setTimeout(settle, 120));
+      };
+    });
+  }, [s]);
+
+  // After the first placement: a new card (← →) keeps the width and takes its own height; text
+  // refits as its width changes; media whose size wasn't known refits once it loads.
+  const refit = () => {
+    if (!wrap.current || phase !== 'still') return;
+    const h = fit(innerWidth);
+    if (Math.abs(h - innerHeight) > 1) invoke('frame_place', { w: innerWidth, h, aspect: media ? ratio : 0 });
+  };
+  useLayoutEffect(refit, [item?.id, natural, phase]);
+  useEffect(() => {
+    if (media || phase !== 'still' || !wrap.current) return;
+    const ro = new ResizeObserver(() => refit());
+    ro.observe(wrap.current);
+    // Dragging the bottom edge of a text frame: it settles back to its content once you let go.
+    let t: ReturnType<typeof setTimeout>;
+    const resized = () => { clearTimeout(t); t = setTimeout(refit, 200); };
+    addEventListener('resize', resized);
+    return () => { ro.disconnect(); removeEventListener('resize', resized); clearTimeout(t); };
+  }, [media, phase]);
+
+  function showChip() {
+    clearTimeout(chipTimer.current);
+    setChip((c) => ({ n: (c?.n ?? 0) + 1, on: true }));
+    chipTimer.current = setTimeout(() => setChip((c) => c && { ...c, on: false }), 1200);
+  }
+
+  const setOp = (v: number) => { setOpacity(v); send('frame:set', { opacity: v }); };
+  const lock = (on: boolean) => {
+    setLocked(on);
+    invoke('frame_flags', { label, locked: on, pinned: now.current.pinned });
+    send('frame:set', { locked: on });
+    if (on) { setTools(false); setSlider(false); setAwake(false); }
+  };
+  const pin = (on: boolean) => {
+    setPinned(on);
+    invoke('frame_flags', { label, locked: now.current.locked, pinned: on });
+    send('frame:set', { pinned: on });
+  };
+  const open = () => send('frame:open');
+  const close = () => {
+    setTools(false);
+    const done = () => invoke('close_frame', { label });
+    if (reduced()) return done();
+    wrap.current!.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 180, easing: EASE_OUT, fill: 'forwards' }).onfinish = done;
+  };
+
+  // The opacity slider opens out of its icon: the bar's edge and the icon slide left together while
+  // the slider is uncovered behind the icon (clip-path, t-pop).
+  useLayoutEffect(() => {
+    if (!slider || reduced() || !bar.current || !sliderRef.current) return;
+    const d = sliderRef.current.offsetWidth;
+    const t = { duration: 180, easing: EASE_OUT };
+    bar.current.animate([{ clipPath: `inset(0 0 0 ${d}px round 8px)` }, { clipPath: 'inset(0 0 0 0 round 8px)' }], t);
+    (bar.current.firstElementChild as HTMLElement).animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], t);
+    sliderRef.current.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], t);
+  }, [slider]);
+
+  // ── Video: plays muted on a loop as a moving reference; paused while hidden ──
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(true);
+  const [clock, setClock] = useState({ cur: 0, dur: 0 });
+  const play = (on: boolean) => { const v = vid.current; if (!v) return; setPlaying(on); if (on) v.play().catch(() => {}); else v.pause(); };
+  useEffect(() => {
+    const vis = () => { const v = vid.current; if (!v) return; if (document.hidden) v.pause(); else if (playing) v.play().catch(() => {}); };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [playing]);
+
+  // ── Keys in a focused frame. Esc does nothing, so a reflex Esc never closes your reference. ──
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const it = now.current.s?.item;
+      if (!it) return;
+      if (e.metaKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copy(it); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return; // the slider's own keys
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepping.current = true; send('frame:step', { dir: e.key === 'ArrowLeft' ? -1 : 1 }); }
+      else if (/^[0-9]$/.test(e.key)) setOp(e.key === '0' ? 1 : Number(e.key) / 10);
+      else if (e.key.toLowerCase() === 'l') lock(true);
+      else if (e.key === ' ') { e.preventDefault(); play(!playing); }
+      else if (e.key === 'Enter') open();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+
+  // ── Moving: a custom drag, so the snap preview and the throw have the pointer's stream ──
+  const down = (e: React.PointerEvent) => {
+    if (e.button !== 0 || phase !== 'still' || (e.target as Element).closest('button,input')) return;
+    cancelAnimationFrame(spring.current);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const d: Drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false, x: 0, y: 0, hist: [], snap: null, raf: 0 };
+    drag.current = d;
+    invoke<Targets | null>('snap_targets').then((t) => { if (drag.current === d && t) d.t = t; });
+  };
+  const preview = (d: Drag) => {
+    const r = snapRect({ x: d.x, y: d.y, w: d.t!.me.w, h: d.t!.me.h }, d.t!.area, d.t!.others);
+    if (JSON.stringify(r) === JSON.stringify(d.snap)) return;
+    if (r) invoke('snap_preview', { rect: r });
+    if (!r !== !d.snap) emitTo('snap', 'snap:on', { on: !!r, color: s!.colors.accent });
+    d.snap = r;
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) {
+      // Hover tools: once the pointer has rested 80ms.
+      if (!tools && phase === 'still') { clearTimeout(rest.current); rest.current = setTimeout(() => setTools(true), 80); }
+      return;
+    }
+    if (e.pointerId !== d.id || !d.t) return;
+    const dx = e.screenX - d.sx;
+    const dy = e.screenY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    if (!d.moved) { d.moved = true; clearTimeout(rest.current); setTools(false); setSlider(false); }
+    d.x = d.t.me.x + dx;
+    d.y = d.t.me.y + dy;
+    const t = performance.now();
+    d.hist.push({ x: e.screenX, y: e.screenY, t });
+    while (d.hist.length > 2 && t - d.hist[0].t > 100) d.hist.shift();
+    // One move per frame, following the pointer 1:1.
+    if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; invoke('frame_place', { x: d.x, y: d.y }); preview(d); });
+  };
+  const up = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    drag.current = null;
+    if (!d.moved || !d.t) return;
+    cancelAnimationFrame(d.raf);
+    const first = d.hist[0];
+    const last = d.hist[d.hist.length - 1];
+    const dt = first && last && last.t > first.t ? (last.t - first.t) / 1000 : 0;
+    const v = dt && performance.now() - last.t < 80 ? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt } : { x: 0, y: 0 };
+    const r = { x: d.x, y: d.y, w: d.t.me.w, h: d.t.me.h };
+    if (d.snap) emitTo('snap', 'snap:on', { on: false, color: s!.colors.accent });
+    invoke('snap_preview', { rect: null });
+    const to = landing(r, v, d.t.area, d.t.others);
+    invoke('frame_place', { x: r.x, y: r.y });
+    if (to && (Math.abs(to.x - r.x) > 0.5 || Math.abs(to.y - r.y) > 0.5)) settle(r, to, v);
+  };
+  /** Into the snap spot on spring-release, seeded with the throw; reduced motion settles over 150ms. */
+  const settle = (from: Rect, to: Rect, v: { x: number; y: number }) => {
+    const calm = reduced();
+    let [x, y, vx, vy] = [from.x, from.y, v.x, v.y];
+    const t0 = performance.now();
+    let last = t0;
+    const step = (t: number) => {
+      const dt = Math.min(0.032, (t - last) / 1000);
+      last = t;
+      let done: boolean;
+      if (calm) {
+        const k = Math.min(1, (t - t0) / 150);
+        const e = 1 - (1 - k) ** 3;
+        [x, y] = [from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e];
+        done = k >= 1;
+      } else {
+        vx += (-K * (x - to.x) - C * vx) * dt;
+        vy += (-K * (y - to.y) - C * vy) * dt;
+        x += vx * dt;
+        y += vy * dt;
+        done = Math.abs(x - to.x) < 0.5 && Math.abs(y - to.y) < 0.5 && Math.abs(vx) < 20 && Math.abs(vy) < 20;
+      }
+      invoke('frame_place', done ? { x: to.x, y: to.y } : { x, y });
+      if (!done) spring.current = requestAnimationFrame(step);
+    };
+    spring.current = requestAnimationFrame(step);
+  };
+
+  if (!s || !item) return null;
+  const c = s.colors;
+  const showTools = (tools || slider) && phase === 'still' && (!locked || awake);
+  const icon = (I: typeof X) => <I size={14} color="#FFFFFF" strokeWidth={2} />;
+  const pct = Math.round(opacity * 100);
+  const wrapStyle: React.CSSProperties = phase === 'grow' && s.grow
+    ? { left: s.grow.to.x, top: s.grow.to.y, width: s.grow.to.w, height: media ? Math.round(s.grow.to.w * ratio) : undefined, right: 'auto', bottom: media ? 'auto' : undefined }
+    : {};
+  const video = item.type === 'video' && item.file;
+
+  return (
+    <>
+      <style>{tokens(c) + css + frameCss + `:root{--fr-h:${Math.round(screen.availHeight * 0.7)}px}`}</style>
+      <div className="fr-root" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onPointerLeave={() => { clearTimeout(rest.current); if (!drag.current) { setTools(false); setSlider(false); } }}
+        onDoubleClick={(e) => { if (!(e.target as Element).closest('button,input')) open(); }}>
+        <div ref={wrap} className="fr-wrap" data-text={!media} style={wrapStyle}>
+          {phase === 'grow' ? <div ref={shadow} className="fr-shadow" /> : null}
+          <div className="fr" style={{ opacity, maxHeight: media ? undefined : 'var(--fr-h)' }}>
+            {video ? (
+              <video ref={vid} className="fr-media" src={item.file!} poster={item.media ?? undefined} muted={muted} loop autoPlay playsInline
+                onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setNatural({ id: item.id, r: v.videoHeight / v.videoWidth }); }}
+                onTimeUpdate={(e) => setClock({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })} />
+            ) : media ? (
+              <img className="fr-media" src={item.media!} alt={item.title ?? ''} draggable={false}
+                onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) setNatural({ id: item.id, r: i.naturalHeight / i.naturalWidth }); }} />
+            ) : <TextCard item={item} c={c} lang={s.lang} />}
+          </div>
+          <span className="fr-line" style={{ opacity }} />
+
+          <div className="fr-tools" data-on={showTools}>
+            {slider ? null : <button className="fr-btn fr-glass fr-close press" aria-label="Close" onClick={close}>{icon(X)}</button>}
+            <div ref={bar} className="fr-bar fr-glass">
+              <button className="fr-btn" aria-label="Opacity" aria-expanded={slider} onClick={() => setSlider(!slider)}>{icon(Contrast)}</button>
+              {slider ? (
+                <div ref={sliderRef} className="fr-slider">
+                  <input type="range" min={10} max={100} value={pct} aria-label="Opacity" style={{ '--p': `${((pct - 10) / 90) * 100}%` } as React.CSSProperties}
+                    onChange={(e) => setOp(Number(e.target.value) / 100)} />
+                  <span className="tnum">{pct}%</span>
+                </div>
+              ) : null}
+              <button className="fr-btn" aria-label="Click-through" aria-pressed={locked} onClick={() => lock(!locked)}>
+                <span key={locked ? 'on' : 'off'} className="fr-swap">{icon(locked ? Lock : LockOpen)}</span>
+              </button>
+              <button className="fr-btn" aria-label="Show on every Space" aria-pressed={pinned} onClick={() => pin(!pinned)}>{icon(Pin)}</button>
+              <button className="fr-btn" aria-label="Open in Stash" onClick={open}>{icon(Maximize2)}</button>
+            </div>
+            {video ? (
+              <div className="fr-vbar fr-glass">
+                <button className="fr-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={() => play(!playing)}>{icon(playing ? Pause : Play)}</button>
+                <input type="range" min={0} max={clock.dur || 1} step={0.01} value={clock.cur} aria-label="Position"
+                  style={{ '--p': `${clock.dur ? (clock.cur / clock.dur) * 100 : 0}%` } as React.CSSProperties}
+                  onChange={(e) => { if (vid.current) vid.current.currentTime = Number(e.target.value); }} />
+                <span className="tnum">{Math.floor(clock.cur / 60)}:{String(Math.floor(clock.cur % 60)).padStart(2, '0')}</span>
+                <button className="fr-btn" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => { setMuted(!muted); if (vid.current) vid.current.muted = !muted; }}>{icon(muted ? VolumeX : Volume2)}</button>
+              </div>
+            ) : null}
+          </div>
+
+          {locked && !awake && phase === 'still' && !chip?.on ? <span className="fr-lock fr-glass" aria-label="Click-through on">{<Lock size={12} color="#FFFFFF" strokeWidth={2} />}</span> : null}
+          {chip ? (
+            <span key={chip.n} className="fr-pos fr-glass" data-on={chip.on}>
+              <span>{s.board}</span><span className="tnum" style={{ color: '#FFFFFFA6' }}>{s.pos} of {s.count}</span>
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Text cards sit on `sunken` like their grid cards, with the meta line at the foot (F06). */
+function TextCard({ item, c, lang }: { item: Item; c: Colors; lang: string | null }) {
+  const text = item.text?.trim() ?? '';
+  const title = item.title || text.split('\n')[0] || item.url?.replace(/^https?:\/\/(www\.)?/, '') || '';
+  const meta = <Meta item={item} c={c} extra={item.type === 'article' && item.readMin ? `${item.readMin} min read` : null} />;
+  switch (item.type) {
+    case 'post':
+      return <div className="fr-text">
+        <div className="fr-who">
+          {item.icon ? <img className="fr-avatar" src={item.icon} alt="" /> : null}
+          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span className="strong ellipsis" style={{ fontSize: 15, lineHeight: '20px' }}>{item.author}</span>
+            {item.handle ? <span className="label ellipsis">{item.handle}</span> : null}
+          </span>
+        </div>
+        {text ? <p>{text}</p> : null}
+        {item.media ? <img className="fr-inmedia" src={item.media} alt="" /> : null}
+        {meta}
+      </div>;
+    case 'quote':
+      return <div className="fr-text"><p className="fr-quote">{/^["“]/.test(text) ? text : `“${text}”`}</p>{meta}</div>;
+    case 'note':
+      return <div className="fr-text" style={{ background: c.accentSoft }}><p>{text}</p>{meta}</div>;
+    case 'code':
+      return <div className="fr-text"><span className="label">{lang}</span><pre className="fr-code">{text}</pre>{meta}</div>;
+    case 'colour':
+      return <div className="fr-text"><span style={{ height: 120, borderRadius: 10, background: text, boxShadow: `inset 0 0 0 1px ${c.mediaOutline}` }} /><span className="mono">{text}</span>{meta}</div>;
+    case 'article':
+      return <div className="fr-text">
+        {item.media ? <img className="fr-bleed" src={item.media} alt="" /> : null}
+        <span className="fr-title">{title}</span>
+        {text ? <span className="fr-sub">{text}</span> : null}
+        {meta}
+      </div>;
+    default:
+      return <div className="fr-text">
+        {item.media ? <img className="fr-bleed" src={item.media} alt="" style={{ aspectRatio: 'auto', maxHeight: 220 }} />
+          : <span className="fr-logo"><Mark item={item} c={c} size={20} /></span>}
+        <span className="fr-title">{title}</span>
+        {meta}
+      </div>;
+  }
+}
+
+function Meta({ item, c, extra }: { item: Item; c: Colors; extra: string | null }) {
+  return (
+    <div className="fr-meta">
+      <Mark item={item} c={c} size={12} />
+      <span className="strong ellipsis">{describeSource(item.source, item.type).label}</span>
+      <span style={{ color: c.textTertiary }}>·</span>
+      <span style={{ flex: 'none' }}>{extra ?? timeAgo(item.created)}</span>
+    </div>
+  );
+}
+
+/** The app's logo, else the site's favicon, else the 6px dot (as SourceMark in Card.tsx). */
+function Mark({ item, c, size }: { item: Item; c: Colors; size: number }) {
+  const s = describeSource(item.source, item.type);
+  const [broken, setBroken] = useState(false);
+  if (s.logo) return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ flex: 'none' }}><path d={s.logo.path} fill={logoColor(s.logo.hex, c)} /></svg>;
+  if (item.icon && !broken) return <img src={item.icon} width={size} height={size} alt="" style={{ borderRadius: 3, flex: 'none' }} onError={() => setBroken(true)} />;
+  return <span style={{ width: 6, height: 6, borderRadius: 3, background: s.dot(c), flex: 'none' }} />;
+}
+
+/** ⌘C: the text or code itself, the link, or the image (as PNG, the one image type the clipboard takes). */
+function copy(item: Item) {
+  const textual = ['quote', 'note', 'code', 'colour', 'post'].includes(item.type);
+  if (isMedia(item) && item.type !== 'video' && item.media) {
+    const png = new Promise<Blob>((ok, fail) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const cv = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+        cv.getContext('2d')!.drawImage(img, 0, 0);
+        cv.toBlob((b) => (b ? ok(b) : fail(new Error('no image'))), 'image/png');
+      };
+      img.onerror = fail;
+      img.src = item.media!;
+    });
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch(() => {});
+    return;
+  }
+  const text = textual ? item.text : item.url ?? item.text;
+  if (text) navigator.clipboard.writeText(text).catch(() => {});
+}
+
+/** The snap preview's own window (frames.rs): where the dragged frame will land, the one cobalt on screen. */
+export function SnapPreview() {
+  const [s, setS] = useState({ on: false, color: '#2B3FFF' });
+  useEffect(() => listen<{ on: boolean; color: string }>('snap:on', setS), []);
+  return (
+    <>
+      <style>{'html,body{margin:0;background:transparent;overflow:hidden}'}</style>
+      <div style={{ position: 'fixed', inset: 0, borderRadius: 14, background: `${s.color}14`, boxShadow: `inset 0 0 0 1.5px ${s.color}`, opacity: s.on ? 1 : 0, transition: 'opacity 120ms ease' }} />
+    </>
+  );
+}

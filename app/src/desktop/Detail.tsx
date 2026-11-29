@@ -1,7 +1,7 @@
 // D02 item detail: a 420px panel over the grid with the same content as the phone's A06.
 // It slides in over 280ms and out over 220ms; Esc closes it at once (App sets `instant`).
 // Another card while it's open swaps the content with a 150ms fade (keyed body).
-import { ArrowUpRight, Check, ChevronDown, Copy, EllipsisVertical, Play, Plus, Trash2, X } from 'lucide-react-native';
+import { ArrowUpRight, Check, ChevronDown, Copy, EllipsisVertical, PictureInPicture2, Play, Plus, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { slug } from '../capture/text';
 import { TYPE_LABEL, tagsFor, type ItemType } from '../classify';
@@ -28,6 +28,8 @@ export type DetailActions = {
   goBoard: (id: string) => void;
   addToBoard: (ids: string[], at: Anchor) => void;
   trash: (ids: string[]) => void;
+  /** Pop the card out as a floating frame, growing out of the hero (Mac app only). */
+  float?: (item: Item, from?: DOMRect) => void;
 };
 
 export function DetailPanel({ id, open, instant, actions }: { id: string | null; open: boolean; instant: boolean; actions: DetailActions }) {
@@ -84,6 +86,9 @@ function Body({ item, actions }: { item: Item; actions: DetailActions }) {
       <div className="panel-bar">
         <span className="label strong">{TYPE_LABEL[item.type]}</span>
         <span style={{ display: 'flex', gap: 2 }}>
+          {actions.float && item.status === 'ready' ? (
+            <IconButton label="Float" hint="F" onClick={(e) => actions.float!(item, e.currentTarget.closest('.panel')?.querySelector('.hero')?.getBoundingClientRect())}>{icon(PictureInPicture2)}</IconButton>
+          ) : null}
           {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}>{icon(ArrowUpRight)}</IconButton> : null}
           <IconButton label="More" onClick={more}>{icon(EllipsisVertical)}</IconButton>
           <IconButton label="Close" onClick={actions.close}>{icon(X)}</IconButton>

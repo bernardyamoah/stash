@@ -7,7 +7,7 @@ import {
 } from '@dnd-kit/core';
 import {
   ArrowUpRight, Check, CheckSquare, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
-  PanelRightOpen, Pencil, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
+  PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -22,6 +22,7 @@ import { describeSource, timeAgo } from '../sources';
 import { startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
 import { IlloBoard, IlloClipboard, IlloHome, IlloSearch } from '../ui/Illo';
+import { FramesDemo } from './Demo';
 import { type Anchor, DetailPanel } from './Detail';
 import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome, syncState } from './Devices';
 import { GetApps } from './GetApps';
@@ -29,7 +30,8 @@ import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag 
 import { Reader } from './Reader';
 import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { css, tokens } from './styles';
-import { type Clip, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, useLive } from './data';
+import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
+import { allFrames, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
@@ -37,17 +39,16 @@ import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
 
 type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
-type Sort = 'newest' | 'oldest' | 'title';
 type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
 const SINCE: Record<DateRange, number> = { any: Infinity, today: DAY, week: 7 * DAY, month: 31 * DAY };
 const STAGGER = [0, 40, 75, 105, 130];
+/** A card's media block in the grid (its thumbnail in the list): where its floating frame grows from. */
+const mediaRect = (id: string) => {
+  const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
+  return (card?.querySelector(':scope>div>div[tabindex]') ?? card?.querySelector('.lthumb') ?? card)?.getBoundingClientRect();
+};
 const SIDE_SHIFT = 244; // sidebar width (252) less the panel's 8px inset on the window ground // shrinking gaps; the rest arrive with the fifth (3.4)
-
-const sortItems = (items: Item[], sort: Sort) =>
-  sort === 'newest' ? items
-  : sort === 'oldest' ? [...items].reverse()
-  : [...items].sort((a, b) => (a.title ?? a.text ?? '').localeCompare(b.title ?? b.text ?? ''));
 
 export function DesktopApp() {
   const c = useColors();
@@ -74,6 +75,7 @@ export function DesktopApp() {
   const [joinLink, setJoinLink] = useState<{ url?: string; code?: string } | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
   const [how, setHow] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [connecting, setConnecting] = useState<'welcome' | 'connect' | null>(null);
   const [entering, setEntering] = useState<Map<string, number>>(new Map());
   const [dropOn, setDropOn] = useState(false);
@@ -224,6 +226,12 @@ export function DesktopApp() {
     });
   }, [addTo]);
 
+  // Floating frames (FRAMES.md): from the board on screen. The teaching demo (F10) shows on the first float.
+  const floatItem = useCallback((item: Item, from?: DOMRect) => {
+    float(item, view.kind === 'board' ? view.id : null, from);
+    if (pref.get('frames.demo', '') !== '1') { pref.set('frames.demo', '1'); setDemo(true); }
+  }, [view]);
+
   // D13 card menu (right-click). With a selection, it acts on all of it.
   const cardMenu = useCallback((item: Item, at: { x: number; y: number }) => {
     const ids = selected.has(item.id) ? [...selected] : [item.id];
@@ -239,6 +247,7 @@ export function DesktopApp() {
     const copyText = item.url ?? item.text;
     setMenu({ at, items: [
       ...(one ? [{ label: 'Open', icon: PanelRightOpen, onSelect: () => openItem(item) }] : []),
+      ...(one && tauri && item.status === 'ready' ? [{ label: 'Float', icon: PictureInPicture2, hint: 'F', onSelect: () => floatItem(item, mediaRect(item.id)) }] : []),
       ...(one && item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(one && copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: () => { navigator.clipboard.writeText(copyText).catch(() => {}); } }] : []),
       { label: 'Add to board…', icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
@@ -247,7 +256,7 @@ export function DesktopApp() {
       'sep',
       { label: 'Move to Trash', icon: Trash2, danger: true, onSelect: () => trash(ids) },
     ] });
-  }, [selected, view, openItem, boardMenu, trash, toggle]);
+  }, [selected, view, openItem, boardMenu, trash, toggle, floatItem]);
 
   const handlers = useMemo<CardHandlers>(() => ({ open: openItem, toggle, menu: cardMenu, selecting }), [openItem, toggle, cardMenu, selecting]);
 
@@ -271,10 +280,16 @@ export function DesktopApp() {
         const ids = selected.size ? [...selected] : panelOpen && openId ? [openId] : [];
         if (ids.length) trash(ids, true);
       }
+      // F floats the selected card, or the open one. Keyboard, so it appears settled: no grow.
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && tauri && view.kind !== 'trash' && !reading) {
+        const id = selected.size === 1 ? [...selected][0] : !selected.size && panelOpen ? openId : null;
+        const it = id ? getItem(id) : null;
+        if (it?.status === 'ready') { e.preventDefault(); floatItem(it); }
+      }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection]);
+  }, [reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection, floatItem]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
   const shell = useRef({ library, clipAt: 0 });
@@ -283,13 +298,18 @@ export function DesktopApp() {
     const { library: lib, clipAt } = shell.current;
     const capture = capturePrefs(); // read fresh: Settings changes it too
     const recent: TrayRow[] = lib.slice(0, 5).map((i) => ({
-      id: i.id,
-      title: i.title ?? i.text?.split('\n')[0] ?? i.url?.replace(/^https?:\/\/(www\.)?/, '') ?? 'Saved',
-      media: shown(i).media, source: describeSource(i.source, i.type).label, time: timeAgo(i.created),
+      id: i.id, title: titleOf(i), media: shown(i).media, source: describeSource(i.source, i.type).label, time: timeAgo(i.created),
     }));
-    emitTo('tray', 'tray:state', { colors: c, capture, recent, clipAt } satisfies TrayState);
+    emitTo('tray', 'tray:state', { colors: c, capture, recent, clipAt, frames: trayFrames() } satisfies TrayState);
   }, [c]);
   useEffect(sendTray, [library, sendTray]);
+  const sendTrayNow = useRef(sendTray);
+  sendTrayNow.current = sendTray;
+  useEffect(() => frameColors(c), [c]);
+  useEffect(() => startFrames({
+    openItem: (id) => { invoke('show_main'); if (getItem(id)) showItem(id); },
+    changed: () => sendTrayNow.current(),
+  }), [showItem]);
 
   const handleLinks = useCallback(async () => {
     for (const raw of (await invoke<string[]>('pending_links')) ?? []) {
@@ -332,6 +352,8 @@ export function DesktopApp() {
       listen<string>('tray:open', (id) => { invoke('show_main'); if (getItem(id)) showItem(id); }),
       listen<string>('tray:search', (q) => { invoke('show_main'); setView({ kind: 'all' }); setQuery(q); addRecent(q); }),
       listen('tray:main', () => invoke('show_main')),
+      listen<{ label: string; act: 'show' | 'hide' | 'close' | 'lock' }>('tray:frame', ({ label, act }) => frameAction(label, act)),
+      listen<'show' | 'hide' | 'close'>('tray:frames', allFrames),
     ];
     // Copies made while the page loaded: the shell holds them until now and sends them as `clip` events.
     invoke('pending_clips', capturePrefs());
@@ -465,7 +487,7 @@ export function DesktopApp() {
             <>
               <div className="topbar" data-tauri-drag-region>{side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}</div>
               {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
-                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />}
+                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
             </>
           ) : (
             <>
@@ -543,6 +565,7 @@ export function DesktopApp() {
             goBoard: (id) => go({ kind: 'board', id }),
             addToBoard: (ids, at) => boardMenu(ids, at),
             trash,
+            float: tauri ? floatItem : undefined,
           }} />
           {reading ? <Reader item={reading} onClose={() => setReading(null)} /> : null}
           {selected.size ? (
@@ -583,6 +606,7 @@ export function DesktopApp() {
       {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
       {connecting ? <Connect closable={connecting === 'connect'} onClose={() => setConnecting(null)} onHow={() => setHow(true)} /> : null}
       {how ? <HowDialog onClose={() => setHow(false)} /> : null}
+      {demo ? <FramesDemo onClose={() => setDemo(false)} /> : null}
       <div className="dropzone" data-on={dropOn} aria-hidden={!dropOn}><div><span className="title">Drop to save</span></div></div>
       <Toaster position="bottom-right" />
     </DndContext>

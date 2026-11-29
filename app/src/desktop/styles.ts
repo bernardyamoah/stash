@@ -82,6 +82,7 @@ body:has(.app[data-shell=true]){background:transparent}
   animation:tip 125ms var(--ease-out)}
 .tip[data-instant=true]{animation:none}
 .tip.up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom center}
+.tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:8px 8px 8px 252px;border:1px solid var(--border);border-radius:14px;
@@ -213,6 +214,7 @@ img{-webkit-user-drag:none}
 .menu{padding:6px;min-width:216px;max-height:70vh;overflow-y:auto}
 .menu-row{height:32px;width:100%;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:6px;font:14px/19px var(--w400);color:var(--text-primary)}
 .menu-row.danger{color:var(--danger)}
+.menu-kbd{margin-left:-2px;font:12px/16px var(--w450);color:var(--text-tertiary);flex:none}
 .menu-sep{height:1px;background:var(--border);margin:6px 4px}
 .menu-label{padding:6px 10px 4px;font:12px/16px var(--w450);color:var(--text-secondary)}
 

@@ -4,6 +4,7 @@ import { loadAsync } from 'expo-font';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { lazy, Suspense } from 'react';
 import '../desktop/appearance'; // before theme.ts loads
+import { windowLabel } from '../desktop/tauri';
 
 const FONTS = {
   'SchibstedGrotesk-400': require('../../assets/fonts/SchibstedGrotesk-400.ttf'),
@@ -14,16 +15,22 @@ const FONTS = {
   'JetBrainsMono-400': require('../../assets/fonts/JetBrainsMono-400.ttf'),
 };
 
-// The menu-bar popover (D03) is a second web view on the same build. SQLite's web storage can be
-// held by one window only, so the popover never opens a database; it talks to the main window.
-// (Importing expo-sqlite only loads its wasm; the storage is taken on the first open.)
-const isTray = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } })
-  .__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'tray';
+// The menu-bar popover (D03), each floating frame and the frames' snap preview are more web views
+// on the same build. SQLite's web storage can be held by one window only, so they never open a
+// database; they talk to the main window. (Importing expo-sqlite only loads its wasm; the storage
+// is taken on the first open.)
+const isTray = windowLabel === 'tray';
+const isFrame = windowLabel.startsWith('frame-');
 
 // db.ts opens the library synchronously when it's imported. On web that needs the SQLite worker
 // loaded and its file storage ready, so the databases are opened here first (warm, below). The
 // native build embeds the fonts; the web build loads them here.
 const Root = lazy(async () => {
+  if (windowLabel === 'snap') return { default: (await import('../desktop/Frame')).SnapPreview };
+  if (isFrame) {
+    const [, { Frame }] = await Promise.all([loadAsync(FONTS), import('../desktop/Frame')]);
+    return { default: Frame };
+  }
   if (isTray) {
     const [, { Tray }] = await Promise.all([loadAsync(FONTS), import('../desktop/Tray')]);
     return { default: Tray };

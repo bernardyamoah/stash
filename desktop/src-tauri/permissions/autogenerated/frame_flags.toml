@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-frame-flags"
+description = "Enables the frame_flags command without any pre-configured scope."
+commands.allow = ["frame_flags"]
+
+[[permission]]
+identifier = "deny-frame-flags"
+description = "Denies the frame_flags command without any pre-configured scope."
+commands.deny = ["frame_flags"]
