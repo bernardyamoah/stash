@@ -1,0 +1,13 @@
+{
+  "name": "stash-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --target aarch64-apple-darwin",
+    "icons": "python3 scripts/make-icons.py && tauri icon src-tauri/icons/source.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

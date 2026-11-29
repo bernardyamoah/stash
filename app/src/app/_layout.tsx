@@ -3,12 +3,15 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { startSync, usePairing } from '../sync';
 import { useColors } from '../theme';
 import { SnackHost } from '../ui/Snackbar';
 
 export default function RootLayout() {
   const c = useColors();
+  const paired = usePairing().state === 'paired';
   useEffect(() => void SystemUI.setBackgroundColorAsync(c.bg), [c.bg]);
+  useEffect(() => (paired ? startSync() : undefined), [paired]);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>

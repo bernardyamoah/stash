@@ -1,0 +1,49 @@
+// The Tauri bridge (the shell sets withGlobalTauri). In a plain browser every call is a no-op.
+type Unlisten = () => void;
+type TauriGlobal = {
+  core: { invoke<T>(cmd: string, args?: unknown, options?: { headers: Record<string, string> }): Promise<T> };
+  event: {
+    listen<T>(event: string, fn: (e: { payload: T }) => void): Promise<Unlisten>;
+    emitTo(target: string, event: string, payload?: unknown): Promise<void>;
+  };
+  http: { fetch: typeof fetch };
+  opener: { openUrl(url: string): Promise<void> };
+};
+
+export const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
+
+export const invoke = <T = void>(cmd: string, args?: unknown, headers?: Record<string, string>): Promise<T> =>
+  tauri ? tauri.core.invoke<T>(cmd, args, headers && { headers }) : Promise.resolve(undefined as T);
+
+export function listen<T>(event: string, fn: (payload: T) => void): Unlisten {
+  if (!tauri) return () => {};
+  let off: Unlisten | undefined;
+  let gone = false;
+  tauri.event.listen<T>(event, (e) => fn(e.payload)).then((u) => (gone ? u() : (off = u)));
+  return () => { gone = true; off?.(); };
+}
+
+export const emitTo = (target: string, event: string, payload?: unknown) => { tauri?.event.emitTo(target, event, payload); };
+
+/** Web links only, in the default browser. */
+export function openUrl(url: string | null | undefined) {
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  if (tauri) tauri.opener.openUrl(url);
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+// unfurl.ts, the reader and sync fetch other sites, which a page can't (CORS). In Tauri those
+// requests go through the HTTP plugin, so the shared code runs unchanged.
+if (tauri?.http) {
+  const pageFetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const remote = /^https?:/i.test(url) && new URL(url, location.href).origin !== location.origin;
+    return remote ? tauri.http.fetch(input, init) : pageFetch(input, init);
+  };
+}
+
+/** The shell's page is isolated with COEP require-corp (WebKit has no credentialless), so remote
+ *  images come through its stash-media proxy (desktop/src-tauri/src/lib.rs). */
+export const img = (uri: string | null) =>
+  tauri && uri && /^https?:\/\//i.test(uri) ? `stash-media://localhost/r?u=${encodeURIComponent(uri)}` : uri;

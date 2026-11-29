@@ -51,6 +51,18 @@ const MIGRATIONS = [
      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
      added INTEGER NOT NULL, PRIMARY KEY (board_id, item_id)
    );`,
+  // Sync (src/sync). Constant defaults keep ALTER cheap and safe on phones with saves; every existing
+  // row starts dirty so the first sync uploads it, and takes its newest known time as updated.
+  // Boards are tombstoned (deleted) instead of removed; a membership change re-dirties its board.
+  // sync_media maps an uploaded or downloaded /v1/media/<id> path to the local file:// copy.
+  `ALTER TABLE items ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE items ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+   UPDATE items SET updated = MAX(created, COALESCE(deleted, 0));
+   ALTER TABLE boards ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE boards ADD COLUMN deleted INTEGER;
+   ALTER TABLE boards ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+   UPDATE boards SET updated = MAX(created, COALESCE((SELECT MAX(added) FROM board_items WHERE board_id = boards.id), 0));
+   CREATE TABLE sync_media (path TEXT PRIMARY KEY NOT NULL, uri TEXT NOT NULL);`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -97,7 +109,7 @@ const COLUMNS = ['id', 'type', 'status', 'url', 'title', 'text', 'author', 'hand
 
 export function insertItem(item: Item) {
   const values = COLUMNS.map((k) => (k === 'tags' ? JSON.stringify(item.tags) : (item[k] ?? null))) as Value[];
-  db.runSync(`INSERT INTO items (${COLUMNS.join(',')}) VALUES (${COLUMNS.map(() => '?').join(',')})`, ...values);
+  db.runSync(`INSERT INTO items (${COLUMNS.join(',')}, updated, dirty) VALUES (${COLUMNS.map(() => '?').join(',')}, ?, 1)`, ...values, Date.now());
   notify();
 }
 
@@ -105,7 +117,8 @@ export function updateItem(id: string, patch: Partial<Omit<Item, 'id'>>) {
   const keys = Object.keys(patch) as (keyof typeof patch)[];
   if (!keys.length) return;
   const values = keys.map((k) => (k === 'tags' ? JSON.stringify(patch.tags) : (patch[k] ?? null))) as Value[];
-  db.runSync(`UPDATE items SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...values, id);
+  // updated/dirty last: SQLite keeps the rightmost assignment if a patch carries a row's own copies.
+  db.runSync(`UPDATE items SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated = ?, dirty = 1 WHERE id = ?`, ...values, Date.now(), id);
   notify();
 }
 
@@ -114,13 +127,14 @@ const inList = (ids: string[]) => `(${ids.map(() => '?').join(',')})`;
 /** Move to Trash (A12c). Restorable until emptied. */
 export function trashItems(ids: string[]) {
   if (!ids.length) return;
-  db.runSync(`UPDATE items SET deleted = ? WHERE id IN ${inList(ids)}`, Date.now(), ...ids);
+  const now = Date.now();
+  db.runSync(`UPDATE items SET deleted = ?, updated = ?, dirty = 1 WHERE id IN ${inList(ids)}`, now, now, ...ids);
   notify();
 }
 
 export function restoreItems(ids: string[]) {
   if (!ids.length) return;
-  db.runSync(`UPDATE items SET deleted = NULL WHERE id IN ${inList(ids)}`, ...ids);
+  db.runSync(`UPDATE items SET deleted = NULL, updated = ?, dirty = 1 WHERE id IN ${inList(ids)}`, Date.now(), ...ids);
   notify();
 }
 
@@ -128,7 +142,7 @@ export function trashedItems(): Item[] {
   return db.getAllSync<Row>('SELECT * FROM items WHERE deleted IS NOT NULL ORDER BY deleted DESC').map(fromRow);
 }
 
-/** Permanent. Callers confirm first (A14b "Empty Trash"). */
+/** Permanent. Callers confirm first (A14b "Empty Trash"). Local only: the library keeps its trashed copy. */
 export function purgeItems(ids: string[]) {
   if (!ids.length) return;
   const files = db.getAllSync<{ media: string | null; file: string | null }>(`SELECT media, file FROM items WHERE id IN ${inList(ids)}`, ...ids);
@@ -158,12 +172,12 @@ export function searchItems(q: string): Item[] {
 // ── Boards ───────────────────────────────────────────────────────────────
 
 export function allBoards(): Board[] {
-  const rows = db.getAllSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards ORDER BY created DESC');
+  const rows = db.getAllSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards WHERE deleted IS NULL ORDER BY created DESC');
   return rows.map((b) => ({ ...b, ...boardStats(b.id) }));
 }
 
 export function getBoard(id: string): Board | null {
-  const b = db.getFirstSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards WHERE id = ?', id);
+  const b = db.getFirstSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards WHERE id = ? AND deleted IS NULL', id);
   return b ? { ...b, ...boardStats(id) } : null;
 }
 
@@ -193,20 +207,29 @@ export function itemBoards(itemId: string): Board[] {
 
 export function createBoard(name: string, description: string | null = null): string {
   const id = newId();
-  db.runSync('INSERT INTO boards (id, name, description, created) VALUES (?, ?, ?, ?)', id, name.trim(), description, Date.now());
+  const now = Date.now();
+  db.runSync('INSERT INTO boards (id, name, description, created, updated, dirty) VALUES (?, ?, ?, ?, ?, 1)', id, name.trim(), description, now, now);
   notify();
   return id;
 }
 
+/** Membership syncs as part of its board's row, so any change to it re-dirties the board. */
+const touchBoard = (id: string) => db.runSync('UPDATE boards SET updated = ?, dirty = 1 WHERE id = ?', Date.now(), id);
+
 export function updateBoard(id: string, patch: { name?: string; description?: string | null }) {
   if (patch.name !== undefined) db.runSync('UPDATE boards SET name = ? WHERE id = ?', patch.name.trim(), id);
   if (patch.description !== undefined) db.runSync('UPDATE boards SET description = ? WHERE id = ?', patch.description, id);
+  touchBoard(id);
   notify();
 }
 
-/** Deletes the board only; its items stay in the library (A08c). */
+/** Deletes the board only; its items stay in the library (A08c). The row stays as a tombstone for sync. */
 export function deleteBoard(id: string) {
-  db.runSync('DELETE FROM boards WHERE id = ?', id);
+  const now = Date.now();
+  db.withTransactionSync(() => {
+    db.runSync('DELETE FROM board_items WHERE board_id = ?', id);
+    db.runSync('UPDATE boards SET deleted = ?, updated = ?, dirty = 1 WHERE id = ?', now, now, id);
+  });
   notify();
 }
 
@@ -214,6 +237,7 @@ export function addToBoard(boardId: string, itemIds: string[]) {
   const now = Date.now();
   db.withTransactionSync(() => {
     for (const id of itemIds) db.runSync('INSERT OR IGNORE INTO board_items (board_id, item_id, added) VALUES (?, ?, ?)', boardId, id, now);
+    touchBoard(boardId);
   });
   notify();
 }
@@ -221,6 +245,7 @@ export function addToBoard(boardId: string, itemIds: string[]) {
 export function removeFromBoard(boardId: string, itemIds: string[]) {
   if (!itemIds.length) return;
   db.runSync(`DELETE FROM board_items WHERE board_id = ? AND item_id IN ${inList(itemIds)}`, boardId, ...itemIds);
+  touchBoard(boardId);
   notify();
 }
 

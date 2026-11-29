@@ -10,7 +10,7 @@ export function tagItems(ids: string[], tag: string) {
     for (const id of ids) {
       const r = db.getFirstSync<{ tags: string }>('SELECT tags FROM items WHERE id = ?', id);
       const tags: string[] = r ? JSON.parse(r.tags) : [];
-      if (r && !tags.includes(tag)) db.runSync('UPDATE items SET tags = ? WHERE id = ?', JSON.stringify([...tags, tag]), id);
+      if (r && !tags.includes(tag)) db.runSync('UPDATE items SET tags = ?, updated = ?, dirty = 1 WHERE id = ?', JSON.stringify([...tags, tag]), Date.now(), id);
     }
   });
   notify();

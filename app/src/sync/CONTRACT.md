@@ -1,0 +1,31 @@
+# src/sync: the interface the desktop and phone UI build against
+
+The sync agent implements this module. The desktop agent and the phone's Settings import only these exports. Server routes are in `../../../worker/API.md`.
+
+```ts
+// src/sync/index.ts
+export type Pairing =
+  | { state: 'unpaired' }
+  | { state: 'paired'; baseUrl: string; deviceId: string; lastSync: number | null; error: string | null };
+
+export function usePairing(): Pairing;                      // live, re-renders on change
+export async function createLibrary(baseUrl: string, deviceName: string): Promise<void>; // first device only
+export async function makePairCode(): Promise<{ code: string; expiresAt: number; qr: string }>; // qr = stash://pair?u=<baseUrl>&c=<code>
+export async function claimCode(baseUrl: string, code: string, deviceName: string): Promise<void>;
+export async function listDevices(): Promise<{ id: string; name: string; kind: string; lastSeen: number; current: boolean }[]>;
+export async function forgetDevice(id: string): Promise<void>;
+export async function unpair(): Promise<void>;             // forget this device locally
+export function syncNow(): Promise<void>;                   // push dirty rows, upload local media, pull since cursor
+export function startSync(): () => void;                    // starts the loop (app foreground, every 60s, after local writes); returns stop
+```
+
+How it behaves:
+- **Storage:** the device key and base URL live in `expo-sqlite/kv-store`, which works on web too. They are never logged.
+- **Local writes:** every write the app already makes through `src/db.ts` marks its row dirty, through a migration that adds `updated` and `dirty` columns. Callers don't change.
+- **Tombstones:** Trash and board deletes are synced as tombstones.
+- **Kind:** devices report `phone` on Android and `desktop` on web.
+- **Extras (sync agent, 29 Nov 2026; the signatures above are unchanged):**
+  - `typedUrl()` returns the library URL typed last, kept after unpairing, to prefill a pairing form.
+  - `unpair()` revokes this device's key on the Worker first. It throws (and stays paired) when offline or when this is the library's only device (`409 last_device`), because a library with no device can never pair again. A `401` anywhere means the device was forgotten elsewhere; the key is dropped and `usePairing()` turns `unpaired`.
+  - Media: pushed rows carry `/v1/media/<id>` for local files (uploaded first); the phone keeps its `file://` copy and downloads other devices' media into `Paths.document/media`. On web nothing is downloaded, so `item.media` / `item.file` can be a `/v1/media/<id>` path that needs `Authorization: Bearer <key>` to fetch.
+  - Empty Trash and the 30-day purge are local only: the API has no purge, so the library keeps its trashed copy.

@@ -1,0 +1,29 @@
+/* Sileo in the style's tokens (the motion is Sileo's own spring). The pill is
+   an SVG, so its colour is a CSS fill, which beats the fill attribute. Sileo
+   injects its CSS at runtime, after this file, so every rule here is scoped
+   under the viewport to win on specificity. */
+
+[data-sileo-viewport] {
+  --sileo-state-success: var(--live);
+  --sileo-state-error: var(--danger);
+  --sileo-state-info: var(--toast-action);
+  --sileo-state-action: var(--toast-action);
+  --sileo-state-loading: var(--toast-action);
+  z-index: 60;
+}
+
+[data-sileo-viewport] [data-sileo-pill],
+[data-sileo-viewport] [data-sileo-body] {
+  fill: var(--toast-bg);
+}
+
+[data-sileo-viewport] [data-sileo-title] {
+  font: var(--toast-font);
+  text-transform: none;
+}
+
+[data-sileo-viewport] [data-sileo-description] {
+  font: var(--toast-font);
+  font-weight: 400;
+  color: color-mix(in oklch, var(--toast-fg) 70%, transparent);
+}

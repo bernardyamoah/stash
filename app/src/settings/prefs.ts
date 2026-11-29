@@ -8,7 +8,7 @@ export const setOnboarded = () => Storage.setItemSync('onboarded', '1');
 
 export const libraryCounts = () =>
   db.getFirstSync<{ items: number; boards: number }>(
-    'SELECT (SELECT COUNT(*) FROM items WHERE deleted IS NULL) AS items, (SELECT COUNT(*) FROM boards) AS boards',
+    'SELECT (SELECT COUNT(*) FROM items WHERE deleted IS NULL) AS items, (SELECT COUNT(*) FROM boards WHERE deleted IS NULL) AS boards',
   ) ?? { items: 0, boards: 0 };
 
 /** Everything Stash keeps on the phone: saved media, the library database and settings. */

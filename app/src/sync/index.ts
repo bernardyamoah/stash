@@ -1,0 +1,268 @@
+// Sync with the library Worker (CONTRACT.md is the interface; worker/API.md the routes).
+// The device key and base URL live in expo-sqlite's kv-store and are never logged.
+import { Directory, File, Paths } from 'expo-file-system';
+import { Storage } from 'expo-sqlite/kv-store';
+import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
+import { db, newId, notify, subscribe as onLocalWrite } from '../db';
+import {
+  type Deps, type Table, MEDIA, SyncError, backoff, fetchMedia, isMediaType, normalizeUrl, request, syncOnce,
+} from './engine';
+
+export type Pairing =
+  | { state: 'unpaired' }
+  | { state: 'paired'; baseUrl: string; deviceId: string; lastSync: number | null; error: string | null };
+
+const K = { key: 'sync.key', url: 'sync.url', device: 'sync.device', last: 'sync.last', typed: 'sync.typedUrl' };
+const cursorKey = (t: Table) => `sync.cursor.${t}`;
+const KIND = Platform.OS === 'web' ? 'desktop' : 'phone';
+
+// ── State ────────────────────────────────────────────────────────────────
+
+let error: string | null = null;
+let failures = 0;
+
+function read(): Pairing {
+  const baseUrl = Storage.getItemSync(K.url);
+  const deviceId = Storage.getItemSync(K.device);
+  if (!baseUrl || !deviceId || !Storage.getItemSync(K.key)) return { state: 'unpaired' };
+  return { state: 'paired', baseUrl, deviceId, lastSync: Number(Storage.getItemSync(K.last)) || null, error };
+}
+
+let snapshot = read();
+const listeners = new Set<() => void>();
+const emit = () => { snapshot = read(); listeners.forEach((l) => l()); };
+const subscribe = (l: () => void) => { listeners.add(l); return () => void listeners.delete(l); };
+
+export function usePairing(): Pairing {
+  return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+/** The library URL typed last (kept after unpairing), to prefill the pairing form. */
+export const typedUrl = () => Storage.getItemSync(K.typed) ?? '';
+
+function forgetLocally() {
+  for (const k of [K.key, K.url, K.device, K.last, cursorKey('items'), cursorKey('boards')]) Storage.removeItemSync(k);
+  error = null;
+  failures = 0;
+  emit();
+}
+
+/** A new library (or a new device in one): everything here goes up again, and pulling starts from the beginning. */
+function adopt(baseUrl: string, r: { deviceKey: string; deviceId: string }) {
+  forgetLocally();
+  db.withTransactionSync(() => {
+    db.runSync('UPDATE items SET dirty = 1');
+    db.runSync('UPDATE boards SET dirty = 1');
+    db.runSync('DELETE FROM sync_media');
+  });
+  Storage.setItemSync(K.key, r.deviceKey);
+  Storage.setItemSync(K.device, r.deviceId);
+  Storage.setItemSync(K.url, baseUrl);
+  emit();
+}
+
+const cleanName = (name: string) => name.trim().slice(0, 60) || (KIND === 'phone' ? 'Phone' : 'Desktop');
+
+// ── Calls ────────────────────────────────────────────────────────────────
+
+/** An authenticated call. A 401 means this device was forgotten elsewhere: drop the dead key. */
+async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const key = Storage.getItemSync(K.key);
+  const base = Storage.getItemSync(K.url);
+  if (!key || !base) throw new SyncError(401, 'unauthorized', 'This device is not paired');
+  try {
+    return await request<T>(base, path, { ...init, key });
+  } catch (e) {
+    if (e instanceof SyncError && e.status === 401) forgetLocally();
+    throw e;
+  }
+}
+
+export async function createLibrary(baseUrl: string, deviceName: string): Promise<void> {
+  const base = normalizeUrl(baseUrl);
+  Storage.setItemSync(K.typed, base);
+  const r = await request<{ deviceKey: string; deviceId: string }>(base, '/v1/library', {
+    method: 'POST', body: { deviceName: cleanName(deviceName), kind: KIND },
+  });
+  adopt(base, r);
+}
+
+export async function claimCode(baseUrl: string, code: string, deviceName: string): Promise<void> {
+  const base = normalizeUrl(baseUrl);
+  Storage.setItemSync(K.typed, base);
+  const r = await request<{ deviceKey: string; deviceId: string }>(base, '/v1/pair/claim', {
+    method: 'POST', body: { code, deviceName: cleanName(deviceName), kind: KIND },
+  });
+  adopt(base, r);
+}
+
+export async function makePairCode(): Promise<{ code: string; expiresAt: number; qr: string }> {
+  const r = await call<{ code: string; expiresAt: number }>('/v1/pair', { method: 'POST' });
+  const base = Storage.getItemSync(K.url) ?? '';
+  return { ...r, qr: `stash://pair?u=${encodeURIComponent(base)}&c=${r.code}` };
+}
+
+export async function listDevices(): Promise<{ id: string; name: string; kind: string; lastSeen: number; current: boolean }[]> {
+  const r = await call<{ devices: { id: string; name: string; kind: string; lastSeen: number; current: boolean }[] }>('/v1/devices');
+  return r.devices.map(({ id, name, kind, lastSeen, current }) => ({ id, name, kind, lastSeen, current }));
+}
+
+export async function forgetDevice(id: string): Promise<void> {
+  await call(`/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (id === Storage.getItemSync(K.device)) forgetLocally();
+}
+
+/** Forgets this device: revokes its key on the Worker, then locally. Refused for the library's only device, which would lock it. */
+export async function unpair(): Promise<void> {
+  const me = Storage.getItemSync(K.device);
+  try {
+    if (me) await call(`/v1/devices/${encodeURIComponent(me)}`, { method: 'DELETE' });
+  } catch (e) {
+    // 401: already forgotten from another device; 404: gone. Anything else (offline, last device) stops here.
+    if (!(e instanceof SyncError && (e.status === 401 || e.status === 404))) throw e;
+  }
+  forgetLocally();
+}
+
+// ── Media ────────────────────────────────────────────────────────────────
+
+function mediaDir() {
+  const dir = new Directory(Paths.document, 'media');
+  dir.create({ intermediates: true, idempotent: true });
+  return dir;
+}
+
+function deps(base: string, key: string): Deps {
+  const auth = { Authorization: `Bearer ${key}` };
+  return {
+    db,
+    api: (path, init) => call(path, init),
+    newId,
+    onChange: notify,
+    cursor: {
+      get: (t) => Storage.getItemSync(cursorKey(t)),
+      set: (t, c) => Storage.setItemSync(cursorKey(t), c),
+    },
+    media: {
+      exists: (uri) => { try { return new File(uri).exists; } catch { return false; } },
+      async upload(uri, id, mime) {
+        const file = new File(uri);
+        if (!file.exists) return 'missing';
+        let r;
+        try {
+          r = await file.upload(`${base}${MEDIA}${id}`, { httpMethod: 'PUT', headers: { ...auth, 'Content-Type': isMediaType(file.type) ? file.type : mime } });
+        } catch {
+          throw new SyncError(0, 'offline', "Can't reach the library");
+        }
+        if (r.status === 401 || r.status >= 500) throw new SyncError(r.status, 'upload', `Upload failed (${r.status})`);
+        return r.status < 300 ? 'ok' : 'refused';
+      },
+      async download(path) {
+        // Named by the library's id, extensionless: the image and video decoders sniff the bytes.
+        const dest = new File(mediaDir(), path.slice(MEDIA.length));
+        try {
+          return (await File.downloadFileAsync(`${base}${path}`, dest, { headers: auth, idempotent: true })).uri;
+        } catch (e) {
+          if (/\b404\b/.test(String(e))) throw new SyncError(404, 'not_found', 'No such file');
+          throw e;
+        }
+      },
+    },
+  };
+}
+
+// ── Loop ─────────────────────────────────────────────────────────────────
+
+let running: Promise<void> | null = null;
+let again = false;
+let downloading = false;
+const gone = new Set<string>();
+
+async function round() {
+  const key = Storage.getItemSync(K.key);
+  const base = Storage.getItemSync(K.url);
+  if (!key || !base) return;
+  const d = deps(base, key);
+  try {
+    await syncOnce(d);
+    Storage.setItemSync(K.last, String(Date.now()));
+    error = null;
+    failures = 0;
+    emit();
+  } catch (e) {
+    if (snapshot.state === 'unpaired') return; // a 401 already forgot the key
+    failures++;
+    error = e instanceof SyncError ? e.message : 'Sync failed';
+    emit();
+    return;
+  }
+  // Pictures from other devices fill in behind the grid; never awaited by the round. Web keeps library paths.
+  if (Platform.OS !== 'web' && !downloading) {
+    downloading = true;
+    fetchMedia(d, gone).catch(() => {}).finally(() => { downloading = false; });
+  }
+}
+
+/** Push dirty rows, upload local media, pull since our cursor. Resolves when done; failures show in usePairing().error. */
+export function syncNow(): Promise<void> {
+  if (running) { again = true; return running; }
+  running = (async () => {
+    try {
+      do { again = false; await round(); } while (again);
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+const hasDirty = () =>
+  !!db.getFirstSync<{ d: number }>('SELECT EXISTS(SELECT 1 FROM items WHERE dirty = 1) OR EXISTS(SELECT 1 FROM boards WHERE dirty = 1) AS d')?.d;
+
+let stopCurrent: (() => void) | null = null;
+
+/** Syncs now, when the app comes to the foreground, every 60s while it's open (backing off when offline), and 2s after a local write. */
+export function startSync(): () => void {
+  stopCurrent?.();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const schedule = (ms: number) => { clearTimeout(timer); if (!stopped) timer = setTimeout(tick, ms); };
+  const tick = async () => {
+    if (AppState.currentState === 'background') return; // the 'active' listener restarts it
+    await syncNow();
+    schedule(failures ? backoff(failures) : 60_000);
+  };
+  const app = AppState.addEventListener('change', (s) => s === 'active' && schedule(0));
+  // Pulled rows and downloads notify too; only a real local change is worth a round.
+  const unwatch = onLocalWrite(() => { if (hasDirty()) schedule(2_000); });
+  schedule(0);
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    app.remove();
+    unwatch();
+    if (stopCurrent === stop) stopCurrent = null;
+  };
+  stopCurrent = stop;
+  return stop;
+}
+
+// Web shows synced pictures without downloading them: fetch once with the device key (in a
+// header, never in the URL) and keep a blob URL, which also satisfies the desktop's COEP.
+const blobs = new Map<string, string | null>();
+/** A displayable URL for `uri`. Web: `/v1/media/<id>` paths load in the background (null until then). */
+export function syncedMedia(uri: string | null): string | null {
+  if (!uri || Platform.OS !== 'web' || !uri.startsWith('/v1/media/')) return uri;
+  if (blobs.has(uri)) return blobs.get(uri) ?? null;
+  blobs.set(uri, null);
+  const key = Storage.getItemSync(K.key);
+  const base = Storage.getItemSync(K.url);
+  if (key && base) {
+    fetch(base + uri, { headers: { Authorization: `Bearer ${key}` } })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
+      .then((b) => { blobs.set(uri, URL.createObjectURL(b)); notify(); })
+      .catch(() => blobs.delete(uri)); // retried on the next render
+  }
+  return null;
+}
