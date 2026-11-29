@@ -43,6 +43,8 @@ body:has(.app[data-shell=true]){background:transparent}
 .app[data-side=closed] .side{transform:translateX(-252px);opacity:.4;visibility:hidden}
 .app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:0s}
 .side-top{height:64px;flex:none;display:flex;align-items:center;justify-content:flex-end}
+/* Web: no toggle row, so the wordmark lines up with the search bar in the inset main panel (centre 43px down). */
+.app:not([data-shell=true]) .side{padding-top:23px}
 .brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-left:8px}
 .wordmark{display:flex;align-items:center;gap:10px;font:18px/22px var(--w600);letter-spacing:-.4px;color:var(--text-primary)}
 .tiles{display:flex;gap:8px;padding-top:14px;flex:none}

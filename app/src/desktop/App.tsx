@@ -522,14 +522,14 @@ export function DesktopApp() {
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
           {view.kind === 'settings' || view.kind === 'apps' ? (
             <>
-              <div className="topbar" data-tauri-drag-region>{side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}</div>
+              <div className="topbar" data-tauri-drag-region>{tauri && side.laid ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}</div>
               {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
                 : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
             </>
           ) : (
             <>
               <div className="topbar" data-tauri-drag-region>
-                {side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}
+                {tauri && side.laid ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}
                 <label className="search">
                   <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
                   <input ref={searchRef} value={query} placeholder="Search everything" aria-label="Search"
@@ -653,9 +653,12 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
   const syncNowHere = () => { setBusy(true); syncNow().finally(() => setBusy(false)); };
   return (
     <aside className="side" aria-label="Library" inert={!open}>
-      <div className="side-top" data-tauri-drag-region>
-        <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-      </div>
+      {/* The Mac app keeps the toggle by the traffic lights; on the web it sits by search in the top bar. */}
+      {tauri ? (
+        <div className="side-top" data-tauri-drag-region>
+          <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        </div>
+      ) : null}
       <div className="brand" data-tauri-drag-region>
         <span className="wordmark"><Mark />Stash</span>
         <IconButton label="New board" onClick={onNewBoard}><Plus size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
@@ -709,9 +712,11 @@ const Mark = () => (
 );
 
 /** With the sidebar hidden, its toggle moves to the start of the top bar (past the traffic lights in the app). */
-function ShowSidebar({ onClick }: { onClick: () => void }) {
+/** The sidebar toggle in the top bar, just before search: always on the web, and on the Mac while the
+ *  sidebar is hidden (open, the Mac keeps it by the traffic lights). */
+function SidebarToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const c = useColors();
-  return <IconButton label="Show sidebar" onClick={onClick}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
+  return <IconButton label={open ? 'Hide sidebar' : 'Show sidebar'} onClick={onClick}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
 }
 
 function BoardRow({ board, current, over, go }: { board: Board; current: boolean; over: boolean; go: (v: View) => void }) {
