@@ -2,13 +2,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
-import { classify, cleanUrl } from '../classify';
-import { db, findByUrl, newId } from '../db';
+import { TYPE_LABEL, classify, cleanUrl } from '../classify';
+import { type Item, db, findByUrl, newId } from '../db';
 import { ACTION, type SaveResult, saveShare } from '../save';
 import { fingerprint } from './text';
 
 export type ClipKind = 'link' | 'image' | 'text' | 'colour';
 export type Clip = { kind: ClipKind; text: string | null; image: { data: string; w: number; h: number } | null; hash: string };
+
+/** On while the share activity is up. It shares AppState with Home, whose row must not read the clipboard under it. */
+export const sharing = { on: false };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,6 +46,9 @@ export async function saveClip(clip: Clip): Promise<SaveResult> {
   markHandled(clip.hash);
   return saveShare({ action: ACTION.clipboard, type: null, text: clip.text, subject: null, referrer: null, media });
 }
+
+/** The snackbar line for a save: "Saved as Link · #design". */
+export const savedAs = (item: Item) => `Saved as ${TYPE_LABEL[item.type]}${item.tags[0] ? ` · #${item.tags[0]}` : ''}`;
 
 /** Already in Stash (link or exact text) or dismissed before. Images can only be known by their fingerprint. */
 export function clipKnown(clip: Clip): boolean {

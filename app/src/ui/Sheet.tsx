@@ -42,18 +42,19 @@ export function Sheet({ visible, onClose, title, children }: Props) {
     emit();
   });
   useEffect(() => {
-    if (visible) {
-      if (!routeOpen) { routeOpen = true; router.push('/sheet'); }
-      return;
-    }
-    if (current?.id !== id) return;
-    // Defer: a sibling sheet opening in the same commit swaps content instead of pop-then-push.
-    const mine = current;
-    setTimeout(() => {
-      if (current !== mine || !routeOpen) return;
-      closing = true;
-      router.back();
-    }, 0);
+    if (!visible) return;
+    if (!routeOpen) { routeOpen = true; router.push('/sheet'); }
+    // One cleanup covers closing and unmounting while open (a keyed sheet swapped for a fresh one).
+    return () => {
+      if (current?.id !== id) return;
+      // Defer: a sibling sheet opening in the same commit swaps content instead of pop-then-push.
+      const mine = current;
+      setTimeout(() => {
+        if (current !== mine || !routeOpen) return;
+        closing = true;
+        router.back();
+      }, 0);
+    };
   }, [visible]);
   return null;
 }

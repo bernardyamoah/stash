@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Share, StyleSheet, Text } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { slug } from '../capture/text';
 import { type Board, addToBoard, createBoard, getItem, restoreItems, trashItems } from '../db';
 import { cssEase, type as ty, useColors } from '../theme';
 import { Press } from '../ui/Press';
@@ -84,7 +85,7 @@ export function SelectionBar() {
         action="Add tag"
         onClose={close}
         onSubmit={(raw) => {
-          const tag = raw.replace(/^#+/, '').trim().toLowerCase();
+          const tag = slug(raw);
           if (!tag) return;
           tagItems(selection.ids, tag);
           close();

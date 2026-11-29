@@ -4,7 +4,7 @@ import { useSegments } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, ReduceMotion, makeMutable, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, makeMutable, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { radius, type as ty, useColors } from '../theme';
@@ -36,22 +36,26 @@ export function SnackHost() {
   return current ? <Bar key={current.key} snack={current} overNav={overNav} onGone={() => setCurrent(null)} /> : null;
 }
 
-function Bar({ snack: s, overNav, onGone }: { snack: Snack; overNav: boolean; onGone: () => void }) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
+/** The snackbar's motion, shared with the share activity's (capture/ShareSnack): slides up, leaves
+ *  after `ms` (paused while the app is in the background) or on a swipe down. Reduced motion fades in place. */
+export function useSnackMotion(ms: number, onGone: () => void, onLeave?: () => void) {
+  const reduced = useReducedMotion();
   const h = useSharedValue(64);
   const y = useSharedValue(1); // 0 shown, 1 hidden (fraction of its own height)
   const drag = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const left = useRef(4000);
+  const left = useRef(ms);
   const started = useRef(0);
+  const gone = useRef(false);
 
   const leave = () => {
+    if (gone.current) return;
+    gone.current = true;
     clearTimeout(timer.current);
-    fabLift.set(withTiming(0, OUT));
+    onLeave?.();
     y.set(withTiming(1, OUT, (f) => { 'worklet'; if (f) scheduleOnRN(onGone); }));
   };
-  const resume = () => { started.current = Date.now(); timer.current = setTimeout(leave, left.current); };
+  const resume = () => { if (gone.current) return; started.current = Date.now(); timer.current = setTimeout(leave, left.current); };
   const pause = () => { clearTimeout(timer.current); left.current -= Date.now() - started.current; };
 
   useEffect(() => {
@@ -76,8 +80,16 @@ function Bar({ snack: s, overNav, onGone }: { snack: Snack; overNav: boolean; on
 
   const style = useAnimatedStyle(() => ({
     opacity: 1 - y.get(),
-    transform: [{ translateY: y.get() * h.get() + drag.get() }],
+    transform: [{ translateY: (reduced ? 0 : y.get() * h.get()) + drag.get() }],
   }));
+
+  return { h, pan, style, leave };
+}
+
+function Bar({ snack: s, overNav, onGone }: { snack: Snack; overNav: boolean; onGone: () => void }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { h, pan, style, leave } = useSnackMotion(4000, onGone, () => fabLift.set(withTiming(0, OUT)));
 
   const tap = (fn?: () => void) => () => { fn?.(); leave(); };
   return (

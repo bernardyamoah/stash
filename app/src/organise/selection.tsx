@@ -74,7 +74,7 @@ export function Selectable({ item, children }: { item: Item; children: ReactElem
     const block = root?.children[item.type === 'note' ? 1 : 0];
     const whole = (ref.current as unknown as El | null)?.offsetHeight ?? 0;
     setBox(block && block.offsetHeight > 0 ? { top: block.offsetTop, height: block.offsetHeight } : { top: 0, height: whole });
-  }, [item.type]);
+  }, [item.id, item.type]); // the id too: the grid recycles a cell for another item
 
   useLayoutEffect(() => {
     if (selecting) measure();

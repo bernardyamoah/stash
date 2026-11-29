@@ -17,10 +17,12 @@ import { scheduleOnRN } from 'react-native-worklets';
 import StashShare, { type SharePayload } from '../modules/stash-share';
 import { AddTag } from './capture/AddTag';
 import { BoardRow } from './capture/BoardRow';
-import { readClip, saveClip } from './capture/clipboard';
+import { readClip, saveClip, savedAs, sharing } from './capture/clipboard';
 import { ShareSnack, type Toast } from './capture/ShareSnack';
+import { looksSecret } from './capture/text';
 import { TYPE_LABEL, classify, hostOf, type ItemType } from './classify';
-import { type Item, updateItem } from './db';
+import { type Item, getItem, updateItem } from './db';
+import { useLive } from './item/parts';
 import { ACTION, type SaveResult, saveShare } from './save';
 import { describeSource, sourceFromReferrer } from './sources';
 import { Spinner } from './ui/Card';
@@ -38,6 +40,7 @@ const close = () => StashShare.close();
 const haptic = (k: 'threshold-on' | 'threshold-off') => StashShare.haptic(k);
 
 export function ShareRoot() {
+  useEffect(() => () => { sharing.on = false; }, []); // set as the activity starts (index.ts)
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
@@ -47,19 +50,19 @@ export function ShareRoot() {
   );
 }
 
-type Job = { share: Promise<SharePayload | null>; saved: Promise<SaveResult | null> };
+type Job = { share: Promise<SharePayload | null>; saved: Promise<SaveResult | 'secret' | null> };
 
 /** Saves whatever opened the activity: a share, selected text (A03) or the clipboard (A05 tile). */
-async function saveCapture(p: SharePayload | null): Promise<SaveResult | null> {
+async function saveCapture(p: SharePayload | null): Promise<SaveResult | 'secret' | null> {
   if (p?.action === ACTION.clipboard) {
     const clip = await readClip().catch(() => null);
+    // The tile's activity is exported, so any app can start it: never keep a copied password or code.
+    if (clip?.text && looksSecret(clip.text)) return 'secret';
     return clip ? saveClip(clip) : null;
   }
   if (!p || (!p.text?.trim() && !p.media)) return null; // nothing to keep
   return saveShare(p);
 }
-
-const savedAs = (item: Item) => `Saved as ${TYPE_LABEL[item.type]}${item.tags[0] ? ` · #${item.tags[0]}` : ''}`;
 
 /** Shares get the quick-save sheet; selected text and the tile save quietly and confirm with a snackbar (A03b). */
 function Capture() {
@@ -81,6 +84,7 @@ function Capture() {
       job.saved
         .then((r) => setToast(
           !r ? { text: 'Nothing copied', ms: 2000 }
+          : r === 'secret' ? { text: 'Looks like a password, not saved', ms: 2000 }
           : r.kind === 'duplicate' ? { text: 'Already saved', action: { label: 'View', onPress: () => { stay.current = true; StashShare.openApp(); } } }
           : { text: savedAs(r.item), ok: true, action: { label: 'Add to board', onPress: () => openSheet(r.item) } },
         ))
@@ -108,7 +112,9 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
   const { height: winH } = useWindowDimensions();
 
   const [phase, setPhase] = useState<Phase>(initial ? 'saved' : 'idle');
-  const [item, setItem] = useState<Item | null>(initial ?? null);
+  const [itemId, setItemId] = useState(initial?.id ?? '');
+  // The live row: the preview fetch fills in type, tags and thumbnail after the sheet lands.
+  const item = useLive(() => (itemId ? getItem(itemId) : null), [itemId]);
   const [from, setFrom] = useState('');
   const [postLink, setPostLink] = useState(false); // an X or Threads link: the thumb is the author (A01d)
   const [note, setNote] = useState('');
@@ -188,9 +194,9 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
       .then((result) => {
         clearTimeout(slow);
         if (!alive) return;
-        if (!result) return exit();
+        if (!result || result === 'secret') return exit();
         noteRef.current.id = result.item.id;
-        setItem(result.item);
+        setItemId(result.item.id);
         setPhase(result.kind);
         swap.set(reduced ? withTiming(1, { ...own, duration: t.micro }) : withSpring(1, spring.snap));
         if (result.kind !== 'duplicate') StashShare.haptic('confirm'); // lands with the tick; a duplicate isn't a success
@@ -313,11 +319,7 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
   const resultColor = phase === 'offline' ? c.textSecondary : phase === 'duplicate' ? c.accentInk : c.success;
   const TypeIcon = item ? TYPE_ICON[item.type] : Quote;
 
-  const setTags = (tags: string[]) => {
-    if (!item) return;
-    setItem({ ...item, tags });
-    updateItem(item.id, { tags });
-  };
+  const setTags = (tags: string[]) => item && updateItem(item.id, { tags });
   const removeTag = (tag: string) => item && setTags(item.tags.filter((x) => x !== tag));
   const addTag = (tag: string) => item && !item.tags.includes(tag) && setTags([...item.tags, tag]);
   const post = item ? item.type === 'post' : postLink;

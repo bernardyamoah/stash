@@ -3,14 +3,17 @@
 
 export type Block = { kind: 'p' | 'h2' | 'h3' | 'li' | 'quote'; text: string };
 
-// Same table as unfurl.ts, copied because that module pulls in expo-image.
 const NAMED: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”',
   ldquo: '“', ndash: '–', mdash: '—', hellip: '…', middot: '·', copy: '©', reg: '®', trade: '™',
 };
-const decode = (s: string) =>
-  s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+// Past U+10FFFF (&#x110000;) String.fromCodePoint throws, so the entity stays as written.
+const char = (n: number, entity: string) => (n <= 0x10ffff ? String.fromCodePoint(n) : entity);
+
+/** HTML entities to text; unfurl.ts uses it too. */
+export const decode = (s: string) =>
+  s.replace(/&#x([0-9a-f]+);/gi, (m, h) => char(parseInt(h, 16), m))
+    .replace(/&#(\d+);/g, (m, n) => char(+n, m))
     .replace(/&([a-z]+);/gi, (m, name) => NAMED[name.toLowerCase()] ?? m);
 
 // shortcut: takes the first <article>…last </article> span, so related-post cards inside it leak in; score candidate blocks if that shows up.

@@ -1,6 +1,6 @@
 // A09 Search focused and A09b results: field, Type / Source / Board filter chips, recent
 // searches and your tags, then results in the masonry grid. No results is A15.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowUpLeft, Check, ChevronDown, History, Search as SearchIcon, X } from 'lucide-react-native';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -35,10 +35,12 @@ export default function SearchScreen() {
   const version = useLibraryVersion();
   const query = useDeferredValue(q);
 
-  const library = useMemo(() => allItems(), [version]);
+  // Tabs stay mounted: re-read the whole library on writes only while Search shows.
+  const live = useIsFocused() ? version : -1;
+  const library = useMemo(() => allItems(), [live]);
   const options = useMemo(() => filterOptions(library), [library]);
   const tags = useMemo(() => topTags(library), [library]);
-  const results = useMemo(() => find(query, filters), [query, filters, version]);
+  const results = useMemo(() => find(query, filters), [query, filters, live]);
 
   // Focus on open, but not when coming back to results from an item.
   useFocusEffect(useCallback(() => { if (!q) input.current?.focus(); }, [q]));

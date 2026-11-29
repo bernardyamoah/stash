@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { embedFor, needsResolve } from '../src/item/embed.ts';
 import { clock } from '../src/item/clock.ts';
-import { enough, readable } from '../src/item/readable.ts';
+import { decode, enough, readable } from '../src/item/readable.ts';
 
 const yt = (id) => `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&autoplay=1`;
 const cases = [
@@ -55,5 +55,6 @@ assert.deepEqual(readable(page), [
 assert.equal(enough(readable(page)), false);
 assert.equal(enough([{ kind: 'p', text: 'x'.repeat(500) }]), true);
 assert.deepEqual(readable('<body><div id="root"></div></body>'), []);
+assert.equal(decode('&#x110000; &#9999999999; &amp; &#233; &#x2014; &bogus;'), '&#x110000; &#9999999999; & é — &bogus;'); // out of range stays as written
 
 console.log(`embed: ${cases.length} links + clock + reader ok`);

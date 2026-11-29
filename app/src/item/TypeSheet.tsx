@@ -7,6 +7,7 @@ import {
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { slug } from '../capture/text';
 import { TYPE_LABEL, tagsFor, type ItemType } from '../classify';
 import { type Item, db, updateItem } from '../db';
 import { font, radius, t, useColors } from '../theme';
@@ -19,9 +20,6 @@ export const TYPE_ICON: Record<ItemType, LucideIcon> = {
   image: Image, video: Play, audio: Music, article: Newspaper, link: Link, design: Smartphone,
   post: MessageSquareText, quote: Quote, note: StickyNote, code: Code, colour: Palette,
 };
-
-/** "#Empty States " → "empty-states". */
-export const tagOf = (s: string) => s.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-');
 
 /** Every tag in the library, most used first: the vocabulary built up so far. */
 function libraryTags(): string[] {
@@ -37,13 +35,13 @@ export function TypeSheet({ item, visible, focusTags, onClose }: { item: Item; v
   const [draft, setDraft] = useState('');
   const library = useMemo(() => (visible ? libraryTags() : []), [visible]);
   const suggested = useMemo(() => {
-    const q = tagOf(draft);
+    const q = slug(draft);
     const pool = [...tagsFor(item.title, item.text, item.url, item.note), ...library];
     return [...new Set(pool)].filter((tag) => !item.tags.includes(tag) && (!q || tag.startsWith(q))).slice(0, 3);
   }, [draft, library, item]);
 
   const add = (raw: string) => {
-    const tag = tagOf(raw);
+    const tag = slug(raw);
     if (tag && !item.tags.includes(tag)) updateItem(item.id, { tags: [...item.tags, tag] });
     setDraft('');
   };

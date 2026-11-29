@@ -132,11 +132,12 @@ export function trashedItems(): Item[] {
 export function purgeItems(ids: string[]) {
   if (!ids.length) return;
   const files = db.getAllSync<{ media: string | null; file: string | null }>(`SELECT media, file FROM items WHERE id IN ${inList(ids)}`, ...ids);
+  // Rows first: a failed DELETE must not leave rows pointing at files already gone.
+  db.runSync(`DELETE FROM items WHERE id IN ${inList(ids)}`, ...ids);
   for (const f of files) for (const uri of [f.media, f.file]) {
     // Only files Stash copied into its own storage; remote previews just drop out of the cache.
     if (uri?.startsWith('file://')) try { new File(uri).delete(); } catch {}
   }
-  db.runSync(`DELETE FROM items WHERE id IN ${inList(ids)}`, ...ids);
   notify();
 }
 

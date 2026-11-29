@@ -11,7 +11,6 @@ export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item }
 
 /** What started the share activity (SharePayload.action). */
 export const ACTION = {
-  send: 'android.intent.action.SEND',
   processText: 'android.intent.action.PROCESS_TEXT', // text selection, "Save to Stash"
   clipboard: 'app.stash.SAVE_CLIPBOARD', // the Quick Settings tile
 };

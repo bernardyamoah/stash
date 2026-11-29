@@ -2,6 +2,7 @@
 // then the page's Open Graph tags.
 import { Image } from 'expo-image';
 import { hostOf } from './classify';
+import { decode } from './item/readable';
 
 export type Unfurl = {
   title?: string;
@@ -33,15 +34,6 @@ async function get(url: string, ms: number): Promise<Response> {
     clearTimeout(timer);
   }
 }
-
-const NAMED: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”',
-  ldquo: '“', ndash: '–', mdash: '—', hellip: '…', middot: '·', copy: '©', reg: '®', trade: '™',
-};
-const decode = (s: string) =>
-  s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
-    .replace(/&([a-z]+);/gi, (m, name) => NAMED[name.toLowerCase()] ?? m);
 
 const strip = (html: string) => decode(html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
 

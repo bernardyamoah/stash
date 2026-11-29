@@ -6,12 +6,12 @@ import { Link, Quote, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { AppState, Dimensions, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, FadeOut, LinearTransition, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
-import { TYPE_LABEL, hostOf } from '../classify';
+import { hostOf } from '../classify';
 import { describeSource, logoColor } from '../sources';
 import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
 import { ease, radius, spring, type as ty, useColors } from '../theme';
-import { type Clip, clipKnown, markHandled, readClip, saveClip } from './clipboard';
+import { type Clip, clipKnown, markHandled, readClip, saveClip, savedAs, sharing } from './clipboard';
 import { looksSecret } from './text';
 
 /** For the grid's wrapper on Home, so it closes the gap on spring-layout when the row leaves. */
@@ -24,10 +24,12 @@ export function ClipboardRow() {
 
   useEffect(() => {
     let alive = true;
-    const check = () =>
+    const check = () => {
+      if (sharing.on) return; // Android 12+ would toast "Stash pasted from your clipboard" over the share sheet
       readClip()
         .then((k) => alive && setClip(k && !clipKnown(k) && !(k.text && looksSecret(k.text)) ? k : null))
         .catch(() => {});
+    };
     check();
     const app = AppState.addEventListener('change', (s) => s === 'active' && check());
     return () => { alive = false; app.remove(); };
@@ -39,7 +41,7 @@ export function ClipboardRow() {
   const save = () => {
     setClip(null);
     saveClip(clip)
-      .then(({ kind, item }) => snack({ text: kind === 'duplicate' ? 'Already saved' : `Saved as ${TYPE_LABEL[item.type]}${item.tags[0] ? ` · #${item.tags[0]}` : ''}` }))
+      .then(({ kind, item }) => snack({ text: kind === 'duplicate' ? 'Already saved' : savedAs(item) }))
       .catch(() => snack({ text: "Couldn't save that" }));
   };
 

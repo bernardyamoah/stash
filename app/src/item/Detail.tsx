@@ -3,7 +3,7 @@
 // The text block still follows the hero in: 120ms in, 220ms ease-out, 8dp rise.
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, EllipsisVertical, FolderPlus, Hash, Link, Link2, Plus, Shapes, Share2, Trash2,
 } from 'lucide-react-native';
@@ -37,12 +37,7 @@ export function ItemDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = useLive(() => getItem(id), [id]);
   const c = useColors();
-  return (
-    <>
-      <Stack.Screen options={{ animation: 'fade' }} />
-      {item ? <Detail item={item} /> : <View style={{ flex: 1, backgroundColor: c.bg }} />}
-    </>
-  );
+  return item ? <Detail item={item} /> : <View style={{ flex: 1, backgroundColor: c.bg }} />;
 }
 
 function Detail({ item }: { item: Item }) {

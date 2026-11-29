@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { fingerprint, looksSecret, slug } from './text.ts';
 
 assert.equal(slug('#Motion Design!'), 'motion-design');
+assert.equal(slug('Motion Design'), 'motion-design');
+assert.equal(slug('UI/UX'), 'ui-ux');
 assert.equal(slug('##empty states'), 'empty-states');
 assert.equal(slug('  --Fintech--  '), 'fintech');
 assert.equal(slug('日本 デザイン'), '日本-デザイン');

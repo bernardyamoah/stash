@@ -1,14 +1,16 @@
-// The 2-column masonry used by Home, board detail and search results
+// The 2-column masonry used by Home, board detail, search results and Trash
 // (DESIGN.md: 8px gutters, 12px side margins, natural aspect ratios).
+import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useMemo, type ReactElement } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, type ReactElement } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { type Item, updateItem } from '../db';
 import { fill } from '../save';
-import { Card, estimateHeight } from './Card';
+import { Card } from './Card';
 
 export const MARGIN = 12;
 export const GUTTER = 8;
+const HALF = GUTTER / 2; // each cell pads half a gutter; the list pads the rest of the side margin
 
 export const openItem = (item: Item) => router.push(`/item/${item.id}`);
 
@@ -28,40 +30,40 @@ type Props = {
   wrap?: (item: Item, card: ReactElement) => ReactElement;
 };
 
-// shortcut: plain two-column ScrollView, no virtualization; move to FlashList masonry past a few hundred saves.
+const keyOf = (item: Item) => item.id;
+
 export function Grid({ items, bottom = 24, header, empty, onPress = openItem, onLongPress, wrap }: Props) {
   const { width } = useWindowDimensions();
   const colW = (width - MARGIN * 2 - GUTTER) / 2;
-  const columns = useMemo(() => {
-    const cols: [Item[], Item[]] = [[], []];
-    const h = [0, 0];
-    for (const it of items) {
-      const k = h[0] <= h[1] ? 0 : 1;
-      cols[k].push(it);
-      h[k] += estimateHeight(it, colW) + GUTTER;
-    }
-    return cols;
-  }, [items, colW]);
+  const renderItem = useCallback(({ item }: { item: Item }) => {
+    const card = <Card item={item} width={colW} onRetry={retryItem} onPress={onPress} onLongPress={onLongPress} />;
+    return <View style={styles.cell}>{wrap ? wrap(item, card) : card}</View>;
+  }, [colW, onPress, onLongPress, wrap]);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: bottom }}>
-      {header}
-      {!items.length && empty ? empty : (
-        <View style={styles.grid}>
-          {columns.map((col, k) => (
-            <View key={k} style={{ width: colW, gap: GUTTER }}>
-              {col.map((it) => {
-                const card = <Card key={it.id} item={it} width={colW} onRetry={retryItem} onPress={onPress} onLongPress={onLongPress} />;
-                return wrap ? <View key={it.id}>{wrap(it, card)}</View> : card;
-              })}
-            </View>
-          ))}
-        </View>
-      )}
-    </ScrollView>
+    <FlashList
+      data={items}
+      masonry
+      numColumns={2}
+      keyExtractor={keyOf}
+      renderItem={renderItem}
+      ListHeaderComponent={header}
+      ListHeaderComponentStyle={styles.header}
+      ListEmptyComponent={empty}
+      ListEmptyComponentStyle={styles.empty}
+      // A new save lands in view at the top instead of the list holding its place below it.
+      maintainVisibleContentPosition={{ disabled: true }}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={{ paddingTop: 4, paddingHorizontal: MARGIN - HALF, paddingBottom: bottom }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', gap: GUTTER, paddingHorizontal: MARGIN, paddingTop: 4 },
+  cell: { paddingHorizontal: HALF, paddingBottom: GUTTER },
+  // Header and empty state keep the full width and sit flush on top, as they did above the old grid.
+  header: { marginHorizontal: HALF - MARGIN, marginTop: -4, paddingBottom: 4 },
+  empty: { marginHorizontal: HALF - MARGIN, marginTop: -4 },
 });
