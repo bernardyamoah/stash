@@ -34,7 +34,7 @@ const sha256 = async (s: string) =>
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
   id, type: 'link', status: 'ready', url: `https://example.com/${id}`, title: id, text: null, author: null,
-  handle: null, source: 'example.com', media: null, file: null, duration: null, w: null, h: null, icon: null,
+  handle: null, source: 'example.com', media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null,
   readMin: null, tags: [], note: null, created: 1000, updated: 1000, deleted: null, ...over,
 });
 
@@ -229,6 +229,15 @@ describe('items and boards', () => {
     expect((await call('POST', '/v1/items', { key: key1, body: { items: 'nope' } })).status).toBe(400);
     const ok = await push(item('f6', { media: '/v1/media/pic1', file: 'https://cdn.example.com/v.mp4' }));
     expect(ok.status).toBe(200);
+  });
+
+  it('keeps the ThumbHash with the item', async () => {
+    const start = await head();
+    const thumb = '3OcRJYB4d3h/iIeHeEh3eIhw+j2w';
+    expect((await call('POST', '/v1/items', { key: key1, body: { items: [item('th1', { thumb, updated: 5000 })] } })).status).toBe(200);
+    const r = await call('GET', `/v1/items?since=${start}`, { key: key2 });
+    expect(r.data.items.find((i: Item) => i.id === 'th1')).toMatchObject({ thumb });
+    expect((await call('POST', '/v1/items', { key: key1, body: { items: [item('th2', { thumb: 'x'.repeat(101) })] } })).status).toBe(400);
   });
 
   it('syncs boards the same way', async () => {

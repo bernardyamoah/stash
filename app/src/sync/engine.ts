@@ -40,7 +40,7 @@ const TYPES = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', '
 const STATUSES = ['processing', 'ready', 'failed'];
 // The phone's local columns (db.ts COLUMNS) plus the sync pair.
 const ITEM_COLS = ['id', 'type', 'status', 'url', 'title', 'text', 'author', 'handle', 'source', 'media', 'file',
-  'duration', 'w', 'h', 'icon', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty'] as const;
+  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty'] as const;
 
 export class SyncError extends Error {
   status: number; // 0 when the library can't be reached
@@ -113,6 +113,8 @@ export function mimeFor(uri: string, field: 'media' | 'file', type: Value): stri
 
 const cut = (v: Value, max: number) => (typeof v === 'string' ? v.slice(0, max) : null);
 const whole = (v: Value) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+// A ThumbHash is short base64; anything else is dropped rather than refused.
+const thumbOf = (v: Value) => (typeof v === 'string' && v.length <= 100 && /^[A-Za-z0-9+/=]+$/.test(v) ? v : null);
 const web = (v: Value) => (typeof v === 'string' && v.length <= 2048 && /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(v) ? v : null);
 
 /** The library copy of a local row, or null if it can't be represented. media/file are already server refs. */
@@ -127,7 +129,7 @@ export function toServerItem(r: Row, media: string | null, file: string | null):
     id: r.id, type: r.type as Item['type'], status: r.status as Item['status'],
     url: web(r.url), title: cut(r.title, 1000), text: cut(r.text, 20_000), author: cut(r.author, 200),
     handle: cut(r.handle, 200), source: cut(r.source, 200), media, file, duration: whole(r.duration),
-    w: whole(r.w), h: whole(r.h), icon: web(r.icon), readMin: whole(r.readMin), tags: clean, note: cut(r.note, 10_000),
+    w: whole(r.w), h: whole(r.h), icon: web(r.icon), thumb: thumbOf(r.thumb), readMin: whole(r.readMin), tags: clean, note: cut(r.note, 10_000),
     created: whole(r.created) ?? 0, updated: whole(r.updated) ?? 0, deleted: whole(r.deleted),
   };
 }

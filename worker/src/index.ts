@@ -17,7 +17,7 @@ export type Item = {
   id: string; type: ItemType; status: 'processing' | 'ready' | 'failed';
   url: string | null; title: string | null; text: string | null; author: string | null; handle: string | null;
   source: string | null; media: string | null; file: string | null; duration: number | null;
-  w: number | null; h: number | null; icon: string | null; readMin: number | null;
+  w: number | null; h: number | null; icon: string | null; thumb: string | null; readMin: number | null;
   tags: string[]; note: string | null; created: number; updated: number; deleted: number | null;
 };
 type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
@@ -194,6 +194,7 @@ function cleanItem(x: unknown, at: string): Item {
     w: int(o.w, `${at}.w`),
     h: int(o.h, `${at}.h`),
     icon: web(o.icon, `${at}.icon`),
+    thumb: str(o.thumb, `${at}.thumb`, 100), // ThumbHash, base64 (about 30 characters)
     readMin: int(o.readMin, `${at}.readMin`),
     tags: strings(o.tags, `${at}.tags`, 30, tag),
     note: str(o.note, `${at}.note`, 10_000),
@@ -404,7 +405,7 @@ function base(partial: Partial<Item>): Item {
   const now = Date.now();
   return {
     id: newId(), type: 'link', status: 'ready', url: null, title: null, text: null, author: null,
-    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null,
+    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null,
     readMin: null, tags: [], note: null, created: now, updated: now, deleted: null, ...partial,
   };
 }

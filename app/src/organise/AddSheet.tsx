@@ -111,7 +111,7 @@ function NoteEditor({ visible, onClose, boardId }: { visible: boolean; onClose: 
     const id = newId();
     insertItem({
       id, type: 'note', status: 'ready', url: null, title: null, text: text.trim(), author: null, handle: null, source: null,
-      media: null, file: null, duration: null, w: null, h: null, icon: null, readMin: null, tags, note: null, created: Date.now(), deleted: null,
+      media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null, readMin: null, tags, note: null, created: Date.now(), deleted: null,
     });
     if (boardId) addToBoard(boardId, [id]);
     setText('');

@@ -12,6 +12,7 @@ import Animated, {
 import { FILTERS } from './classify';
 import { type Item, allItems, subscribe } from './db';
 import { purgeExpired } from './organise/data';
+import { backfillThumbs } from './thumb';
 import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from './organise/selection';
 import { Grid, MARGIN, openItem } from './ui/Grid';
 import { EmptyState, FirstRise, IlloHome } from './ui/Illo';
@@ -35,6 +36,7 @@ function useItems() {
     const off = subscribe(reload);
     const app = AppState.addEventListener('change', (s) => s === 'active' && reload());
     purgeExpired();
+    void backfillThumbs(); // pictures saved before blur-up placeholders existed
     return () => { off(); app.remove(); };
   }, []);
   useEffect(() => {

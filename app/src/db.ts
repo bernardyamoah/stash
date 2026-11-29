@@ -23,6 +23,7 @@ export type Item = {
   w: number | null;
   h: number | null;
   icon: string | null; // favicon url
+  thumb: string | null; // ThumbHash of media (base64), painted while the picture loads
   readMin: number | null;
   tags: string[];
   note: string | null;
@@ -63,6 +64,8 @@ const MIGRATIONS = [
    ALTER TABLE boards ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
    UPDATE boards SET updated = MAX(created, COALESCE((SELECT MAX(added) FROM board_items WHERE board_id = boards.id), 0));
    CREATE TABLE sync_media (path TEXT PRIMARY KEY NOT NULL, uri TEXT NOT NULL);`,
+  // ThumbHash of the card's picture (src/thumb.ts), the blur-up placeholder while the image loads.
+  `ALTER TABLE items ADD COLUMN thumb TEXT;`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -105,7 +108,7 @@ export function findByUrl(url: string): Item | null {
 }
 
 const COLUMNS = ['id', 'type', 'status', 'url', 'title', 'text', 'author', 'handle', 'source', 'media', 'file',
-  'duration', 'w', 'h', 'icon', 'readMin', 'tags', 'note', 'created', 'deleted'] as const;
+  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted'] as const;
 
 export function insertItem(item: Item) {
   const values = COLUMNS.map((k) => (k === 'tags' ? JSON.stringify(item.tags) : (item[k] ?? null))) as Value[];

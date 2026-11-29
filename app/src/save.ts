@@ -6,6 +6,7 @@ import { type Item, findByUrl, getItem, insertItem, newId, updateItem } from './
 import { pref } from './settings/prefs';
 import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
+import { addThumb } from './thumb';
 import { OfflineError, imageSize, unfurl } from './unfurl';
 
 export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item } | { kind: 'tooBig' };
@@ -24,7 +25,7 @@ const URL_RE = /https?:\/\/[^\s<>"']+/i;
 function base(partial: Partial<Item>): Item {
   return {
     id: newId(), type: 'link', status: 'ready', url: null, title: null, text: null, author: null,
-    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null,
+    handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null,
     readMin: null, tags: [], note: null, created: Date.now(), deleted: null, ...partial,
   };
 }
@@ -49,6 +50,7 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
       source: appSource, tags: sort ? tagsFor(text, p.subject, m.title) : [],
     });
     insertItem(item);
+    void addThumb(item.id); // the blur-up placeholder, in the background
     return { kind: 'saved', item };
   }
 
@@ -105,6 +107,7 @@ export async function fill(item: Item): Promise<SaveResult> {
       tags: [...new Set([...(sort ? tagsFor(u.title, u.text, item.url) : []), ...(getItem(item.id)?.tags ?? [])])],
     };
     updateItem(item.id, patch);
+    if (patch.media) void addThumb(item.id);
     return { kind: 'saved', item: { ...item, ...patch } };
   } catch (e) {
     updateItem(item.id, { status: 'failed' });

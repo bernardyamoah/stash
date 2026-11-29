@@ -58,13 +58,13 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
   const variant = !item.media && ['image', 'design'].includes(item.type) ? 'link' : item.type;
   switch (variant) {
     case 'image':
-      return <Block press={press} caption={meta}><Media uri={item.media} c={c} style={{ aspectRatio: 1 / ratio(item, 1) }} /></Block>;
+      return <Block press={press} caption={meta}><Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 1 / ratio(item, 1) }} /></Block>;
 
     case 'video':
       return (
         <Block press={press} caption={<Caption title={item.title} meta={inner} c={c} />}>
           <View>
-            <Media uri={item.media} c={c} style={{ aspectRatio: 1 / videoRatio(item) }} />
+            <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 1 / videoRatio(item) }} />
             <View style={styles.play}><Play size={12} color="#FFFFFF" fill="#FFFFFF" strokeWidth={1.75} /></View>
             {item.duration ? <View style={styles.duration}><Text style={styles.durationLabel}>{clock(item.duration)}</Text></View> : null}
           </View>
@@ -76,7 +76,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
       return (
         <Block press={press} caption={meta}>
           <View style={[styles.block, { backgroundColor: c.sunken, padding: 12, gap: 10 }]}>
-            {item.media ? <Media uri={item.media} c={c} r={10} style={{ aspectRatio: 1 }} /> : null}
+            {item.media ? <Media uri={item.media} thumb={item.thumb} c={c} r={10} style={{ aspectRatio: 1 }} /> : null}
             <View style={styles.author}>
               <View style={[styles.avatar, { width: 32, height: 32, borderRadius: 16, backgroundColor: c.ink }]}>
                 <Play size={13} color={c.onInk} fill={c.onInk} strokeWidth={1.75} />
@@ -95,7 +95,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
       return (
         <Block press={press} caption={<Caption title={item.title} meta={inner} c={c} />}>
           <View style={[styles.block, { backgroundColor: c.sunken, paddingVertical: 16, alignItems: 'center' }]}>
-            <Media uri={item.media} c={c} r={16} style={{ width: width * 0.79, aspectRatio: 1 / ratio(item, 2.17, 1, 2.4) }} />
+            <Media uri={item.media} thumb={item.thumb} c={c} r={16} style={{ width: width * 0.79, aspectRatio: 1 / ratio(item, 2.17, 1, 2.4) }} />
           </View>
         </Block>
       );
@@ -103,7 +103,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
     case 'article':
       return (
         <Block press={press} caption={<Caption title={item.title} meta={<Meta item={item} c={c} bare time={item.readMin ? `${item.readMin} min read` : undefined} />} c={c} article />}>
-          {item.media ? <Media uri={item.media} c={c} style={{ aspectRatio: 16 / 9 }} /> : null}
+          {item.media ? <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 16 / 9 }} /> : null}
         </Block>
       );
 
@@ -111,7 +111,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
       return (
         <Block press={press} caption={<Caption title={item.title ?? item.url} meta={inner} c={c} />}>
           {item.media
-            ? <Media uri={item.media} c={c} style={{ aspectRatio: 1 / ratio(item, 0.52, 0.3, 1.2) }} />
+            ? <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 1 / ratio(item, 0.52, 0.3, 1.2) }} />
             : <View style={[styles.block, { height: 96, backgroundColor: c.sunken, alignItems: 'center', justifyContent: 'center' }]}><Favicon uri={item.icon} size={36} c={c} /></View>}
         </Block>
       );
@@ -128,7 +128,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
               </View>
             </View>
             {item.text ? <Text numberOfLines={6} style={{ fontFamily: ty.body.fontFamily, fontSize: 14, lineHeight: 20, color: c.textPrimary }}>{item.text}</Text> : null}
-            {item.media ? <Media uri={item.media} c={c} r={10} style={{ aspectRatio: 1 / ratio(item, 0.72, 0.4, 1.4) }} /> : null}
+            {item.media ? <Media uri={item.media} thumb={item.thumb} c={c} r={10} style={{ aspectRatio: 1 / ratio(item, 0.72, 0.4, 1.4) }} /> : null}
           </View>
         </Block>
       );
@@ -175,10 +175,18 @@ function Block({ children, caption, press }: { children: ReactNode; caption: Rea
   );
 }
 
-function Media({ uri, c, style, r = radius.card }: { uri: string | null; c: Colors; style?: StyleProp<ViewStyle>; r?: number }) {
+// With a ThumbHash the blurred preview paints at once and the picture fades in over it (300ms, opacity only).
+const blurUp = { duration: 300, effect: 'cross-dissolve' as const };
+
+function Media({ uri, thumb, c, style, r = radius.card }: { uri: string | null; thumb?: string | null; c: Colors; style?: StyleProp<ViewStyle>; r?: number }) {
   return (
     <View style={[{ borderRadius: r, overflow: 'hidden', backgroundColor: c.sunken }, style]}>
-      {uri ? <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={fade} /> : null}
+      {uri ? (
+        <Image
+          source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top"
+          placeholder={thumb ? { thumbhash: thumb } : undefined} placeholderContentFit="cover" transition={thumb ? blurUp : fade}
+        />
+      ) : null}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: 1, borderColor: c.mediaOutline }]} />
     </View>
   );

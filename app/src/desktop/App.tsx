@@ -34,6 +34,7 @@ import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, sa
 import { allFrames, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG } from '../save';
+import { backfillThumbs } from '../thumb';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
@@ -147,7 +148,7 @@ export function DesktopApp() {
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
-  useEffect(() => { purgeExpired(); return startSync(); }, []);
+  useEffect(() => { purgeExpired(); void backfillThumbs(); return startSync(); }, []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
 
@@ -874,7 +875,7 @@ function AddPopover({ at, onClose, landed }: { at: Anchor; onClose: () => void; 
       if (!id) toast('Already saved');
     } else {
       // Typed here, it's a Note (A11b), not a copied Quote.
-      const note: Item = { id: newId(), type: 'note', status: 'ready', url: null, title: null, text: t, author: null, handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, readMin: null, tags: [], note: null, created: Date.now(), deleted: null };
+      const note: Item = { id: newId(), type: 'note', status: 'ready', url: null, title: null, text: t, author: null, handle: null, source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null, readMin: null, tags: [], note: null, created: Date.now(), deleted: null };
       insertItem(note);
       id = note.id;
     }

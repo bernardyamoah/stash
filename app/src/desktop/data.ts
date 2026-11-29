@@ -6,6 +6,7 @@ import { type Item, db, findByUrl, insertItem, newId, subscribe } from '../db';
 import { syncedMedia } from '../sync';
 import { newestId } from '../organise/data';
 import { MAX_FILE_BYTES, saveShare } from '../save';
+import { addThumb } from '../thumb';
 import { img, invoke, tauri } from './tauri';
 
 /** Re-reads whenever the library changes. */
@@ -62,7 +63,7 @@ export const clipItems = () => {
 function newItem(partial: Partial<Item>): Item {
   return {
     id: newId(), type: 'link', status: 'ready', url: null, title: null, text: null, author: null, handle: null,
-    source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, readMin: null, tags: [],
+    source: null, media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null, readMin: null, tags: [],
     note: null, created: Date.now(), deleted: null, ...partial,
   };
 }
@@ -97,6 +98,7 @@ export function saveClip(c: Clip): string | null {
     const url = c.url ? cleanUrl(c.url) : null;
     const item = newItem({ type: 'image', media: c.image, w: c.w, h: c.h, url, source: url ? hostOf(url) : null });
     insertItem(item);
+    void addThumb(item.id);
     id = item.id;
   } else if (c.text) {
     id = saveText(c.text, c.url)?.id ?? null;
@@ -145,6 +147,7 @@ export async function saveFiles(files: File[]): Promise<string[]> {
     }
     const item = newItem(type === 'image' ? { type, media: uri, w, h } : { type, file: uri, title: f.name });
     insertItem(item);
+    void addThumb(item.id);
     ids.push(item.id);
   }
   return ids;
