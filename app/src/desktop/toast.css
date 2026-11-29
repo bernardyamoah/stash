@@ -20,6 +20,8 @@
 [data-sileo-viewport] [data-sileo-title] {
   font: var(--toast-font);
   text-transform: none;
+  /* Sileo tints the title in the state colour; green on the dark-mode pill fell to 2.2:1. The badge keeps the state. */
+  color: var(--toast-fg);
 }
 
 [data-sileo-viewport] [data-sileo-description] {

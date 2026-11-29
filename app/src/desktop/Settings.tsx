@@ -102,7 +102,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
             <span className="seg" role="radiogroup" aria-label="Theme">
               {THEMES.map((o) => (
                 <button key={o.value} role="radio" aria-checked={o.value === theme} onClick={() => { setTheme(o.value); setThemeChoice(o.value); }}
-                  style={{ width: 'auto', padding: '0 10px', font: '13px/16px SchibstedGrotesk-450', color: o.value === theme ? c.textPrimary : c.textSecondary, background: o.value === theme ? c.surface : 'transparent' }}>
+                  style={{ width: 'auto', padding: '0 10px', font: '13px/16px SchibstedGrotesk-450', color: o.value === theme ? c.textPrimary : c.textSecondary }}>
                   {o.label}
                 </button>
               ))}

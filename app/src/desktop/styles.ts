@@ -4,11 +4,27 @@ import type { Colors } from '../theme';
 
 const kebab = (k: string) => k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 
-/** theme.ts colours as --kebab-case variables, plus the kit toast's names (toast.css). */
+/** theme.ts colours as --kebab-case variables, plus the kit toast's names (toast.css), plus the
+ *  dark-only rules when the palette is dark (its bg is near black). */
 export const tokens = (c: Colors) =>
   `:root{${Object.entries(c).map(([k, v]) => `--${kebab(k)}:${v}`).join(';')};` +
   `--toast-bg:${c.ink};--toast-fg:${c.onInk};--toast-action:${c.accentOnInk};--live:${c.success};` +
-  `--toast-font:14px/19px 'SchibstedGrotesk-450',system-ui,sans-serif}`;
+  `--toast-font:14px/19px 'SchibstedGrotesk-450',system-ui,sans-serif}` +
+  (parseInt(c.bg.slice(1, 3), 16) < 0x80 ? dark : '');
+
+// Dark mode (copy/DESIGN.md: Navigation > Desktop sidebar, and "Dark mode controls"; stash.pen
+// "Flow · Dark mode fix"). On the Mac the sidebar material draws a warm, wallpaper-tinted grey in
+// dark, far above the #0D0D12 panel, so the ground is painted ink (web too): darkest under the
+// panel, as light mode's ground sits under its sheet. These rules come before `css` on the page,
+// so each carries :root to win.
+const dark = String.raw`
+:root .app,:root .app[data-shell=true]{background:#08080B}
+:root .toggle:not([aria-checked=true]){background:color-mix(in srgb,var(--text-tertiary) 55%,var(--surface))}
+:root .seg button[aria-checked=true],:root .seg .on span{background:var(--border)}
+:root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
+:root .scrim{background:rgba(0,0,0,.5)}
+:root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
+`;
 
 export const css = String.raw`
 :root{--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-in-out:cubic-bezier(0.77,0,0.175,1);--ease-drawer:cubic-bezier(0.32,0.72,0,1);
@@ -108,6 +124,7 @@ body:has(.app[data-shell=true]){background:transparent}
 .spacer{flex:1}
 .seg{position:relative;display:flex;height:32px;border-radius:9px;background:var(--sunken);padding:3px}
 .seg button{width:32px;height:26px;display:grid;place-items:center;border-radius:6px;position:relative;z-index:1}
+.seg button[aria-checked=true]{background:var(--surface)}
 .seg .on{position:absolute;inset:3px;display:flex;pointer-events:none;transition:clip-path 200ms var(--ease-out);z-index:2}
 .seg .on span{width:32px;height:26px;display:grid;place-items:center;background:var(--surface);border-radius:6px;box-shadow:0 1px 2px rgba(13,13,18,.08)}
 .btn{height:40px;padding:0 16px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:14px/19px var(--w450);flex:none;white-space:nowrap}

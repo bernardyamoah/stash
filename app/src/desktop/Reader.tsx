@@ -48,7 +48,7 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
         <span className="seg" role="radiogroup" aria-label="Text size">
           {SIZES.map((n) => (
             <button key={n} role="radio" aria-checked={n === size} aria-label={`${n} point`} onClick={() => pick(n)}
-              style={{ width: 30, fontSize: 10 + (n - 16) / 2 + 2, fontFamily: 'SchibstedGrotesk-450', color: n === size ? c.textPrimary : c.textSecondary, background: n === size ? c.surface : 'transparent' }}>A</button>
+              style={{ width: 30, fontSize: 10 + (n - 16) / 2 + 2, fontFamily: 'SchibstedGrotesk-450', color: n === size ? c.textPrimary : c.textSecondary }}>A</button>
           ))}
         </span>
         {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}><ArrowUpRight size={20} color={c.textPrimary} strokeWidth={1.75} /></IconButton> : null}
