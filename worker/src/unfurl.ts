@@ -1,8 +1,8 @@
 // Turns a URL into card content. Public oEmbed endpoints first (no accounts),
 // then the page's Open Graph tags.
 //
-// DUPLICATED from app/src/unfurl.ts: keep the site handlers (YouTube, X, TikTok,
-// Open Graph) in step with the phone. Server-only differences: every fetch goes
+// DUPLICATED from app/src/unfurl.ts and app/src/xpost.ts: keep the site handlers
+// (YouTube, X, TikTok, Open Graph) in step with the phone. Server-only differences: every fetch goes
 // through get(), which refuses private hosts and checks each redirect hop; page
 // bodies are read up to a cap; there is no image sizing (expo-image only).
 import { hostOf } from './classify';
@@ -19,6 +19,8 @@ export type Unfurl = {
   icon?: string;
   ogType?: string;
   readMin?: number;
+  video?: string; // a playable mp4 (X clips)
+  duration?: number; // ms
 };
 
 /** The URL points at localhost, a private range or a non-web scheme. */
@@ -134,7 +136,47 @@ async function youtube(env: Env, url: string): Promise<Unfurl | null> {
   };
 }
 
+/** The endpoint wants a token derived from the post id (the same formula as Vercel's react-tweet). */
+export const xToken = (id: string) => ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+
+type Variant = { content_type: string; url: string; bitrate?: number };
+
+/** Card fields from a tweet-result answer; null for a deleted or protected post (a tombstone). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function fromSyndication(j: any): Unfurl | null {
+  if (!j?.user?.screen_name || typeof j.text !== 'string') return null;
+  let text: string = j.text;
+  for (const u of j.entities?.urls ?? []) text = text.replace(u.url, u.display_url);
+  // What's left on t.co is the media link; X escapes only these three entities.
+  text = text.replace(/\s*https?:\/\/t\.co\/\S+/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+  const m = j.mediaDetails?.[0]; // a photo, or a video/GIF whose media_url_https is the poster
+  const mp4 = ((m?.video_info?.variants ?? []) as Variant[])
+    .filter((v) => v.content_type === 'video/mp4')
+    .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
+  return {
+    author: j.user.name,
+    handle: '@' + j.user.screen_name,
+    // The post's avatar rides in icon: X's logo on the meta line comes from SourceMark, not the favicon.
+    icon: j.user.profile_image_url_https?.replace('_normal.', '_200x200.'),
+    // A clip is typed Video, whose card captions with the title (as TikTok's description does).
+    title: mp4 && text ? text : undefined,
+    text: text || undefined,
+    image: m?.media_url_https,
+    w: m?.original_info?.width,
+    h: m?.original_info?.height,
+    video: mp4?.url,
+    duration: mp4 ? m.video_info.duration_millis : undefined,
+  };
+}
+
+// X's syndication answer (what its own embeds read) has the media and avatar; oEmbed is the fallback.
 async function x(env: Env, url: string): Promise<Unfurl | null> {
+  const id = url.match(/\/status(?:es)?\/(\d+)/)?.[1];
+  const j = id ? await json(env, `https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=${xToken(id)}`).catch((e) => { if (e instanceof BlockedUrl) throw e; return null; }) : null;
+  return (j && fromSyndication(j)) ?? xOembed(env, url);
+}
+
+async function xOembed(env: Env, url: string): Promise<Unfurl | null> {
   const j = await json(env, `https://publish.twitter.com/oembed?omit_script=1&url=${encodeURIComponent(url)}`);
   if (!j?.html) return null;
   // The post text is the embed's first <p>; drop the trailing pic/t.co links.

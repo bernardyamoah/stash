@@ -459,11 +459,17 @@ async function save(req: Request, env: Env) {
         Object.assign(item, {
           title: u.title ?? title, text: u.text ?? null, author: u.author ?? null, handle: u.handle ?? null,
           media: u.image ?? null, w: u.w ?? null, h: u.h ?? null, icon: u.icon ?? null, readMin: u.readMin ?? null,
+          file: u.video ?? null, duration: u.duration ?? null,
         });
       } catch {
         item.status = 'failed'; // the phone shows Retry and can fetch it itself (A01d)
       }
       fallback = rules({ url: clean, ogType, tagText: [item.title, item.text, clean] });
+      // brief A2: an X post is a Post, or a Video when it's a clip.
+      if (item.file) {
+        fallback.type = 'video';
+        fixed = true;
+      }
     }
   } else if (text) {
     // A selection keeps its page (brief, extension right-click).

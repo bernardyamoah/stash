@@ -8,7 +8,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.ViewTreeObserver
 import android.webkit.MimeTypeMap
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -38,6 +40,28 @@ class StashShareModule : Module() {
         "referrer" to referrer,
         "media" to stream?.let { copyMedia(activity, it, intent.type) }
       )
+    }
+
+    // Android 10+ answers clipboard reads only for the window with focus, which can land long after
+    // resume (a Quick Settings tile's activity waits for the shade to close). True once it has focus.
+    AsyncFunction("waitForFocus") { timeoutMs: Int, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      activity.runOnUiThread {
+        val view = activity.window.decorView
+        if (view.hasWindowFocus()) return@runOnUiThread promise.resolve(true)
+        var done = false
+        lateinit var listener: ViewTreeObserver.OnWindowFocusChangeListener
+        val finish = { focused: Boolean ->
+          if (!done) {
+            done = true
+            view.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
+            promise.resolve(focused)
+          }
+        }
+        listener = ViewTreeObserver.OnWindowFocusChangeListener { if (it) finish(true) }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        view.postDelayed({ finish(false) }, timeoutMs.toLong())
+      }
     }
 
     Function("close") {

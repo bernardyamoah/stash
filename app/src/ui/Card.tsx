@@ -121,9 +121,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
         <Block press={press} caption={meta}>
           <View style={[styles.block, { backgroundColor: c.sunken, paddingTop: 12, paddingHorizontal: 12, paddingBottom: 10, gap: 10 }]}>
             <View style={styles.author}>
-              <View style={[styles.avatar, { backgroundColor: c.border }]}>
-                <Text style={[ty.labelStrong, { color: c.textSecondary }]}>{Array.from(item.author?.trim() || '?')[0].toUpperCase()}</Text>
-              </View>
+              <Avatar item={item} size={26} c={c} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ fontFamily: ty.cardTitle.fontFamily, fontSize: 13, lineHeight: 17, color: c.textPrimary }}>{item.author}</Text>
                 {item.handle ? <Text numberOfLines={1} style={[ty.label, { color: c.textSecondary }]}>{item.handle}</Text> : null}
@@ -182,6 +180,25 @@ function Media({ uri, c, style, r = radius.card }: { uri: string | null; c: Colo
     <View style={[{ borderRadius: r, overflow: 'hidden', backgroundColor: c.sunken }, style]}>
       {uri ? <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={fade} /> : null}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: 1, borderColor: c.mediaOutline }]} />
+    </View>
+  );
+}
+
+/** The author's picture, else their initial. Only X posts keep it in icon; other sites' icon is a favicon. */
+export function Avatar({ item, size, c }: { item: Item; size: number; c: Colors }) {
+  const [broken, setBroken] = useState<string | null>(null); // as in Favicon: a changed avatar 404s
+  const uri = /^(x|twitter)\.com$/.test(item.source ?? '') ? item.icon : null;
+  const shape = { width: size, height: size, borderRadius: size / 2 };
+  return (
+    <View style={[styles.avatar, shape, { backgroundColor: c.border, overflow: 'hidden' }]}>
+      {uri && broken !== uri ? (
+        <>
+          <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} transition={fade} onError={() => setBroken(uri)} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape, { borderWidth: 1, borderColor: c.mediaOutline }]} />
+        </>
+      ) : (
+        <Text style={[size > 30 ? ty.cardTitle : ty.labelStrong, { color: c.textSecondary }]}>{Array.from(item.author?.trim() || '?')[0].toUpperCase()}</Text>
+      )}
     </View>
   );
 }

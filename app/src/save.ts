@@ -79,7 +79,8 @@ export async function fill(item: Item): Promise<SaveResult> {
     const media = u.image ? await keep(item.id, u.image) : null;
     const size = media && !(u.w && u.h) ? await imageSize(media) : null;
     const patch: Partial<Item> = {
-      type: classify({ url: item.url, ogType: u.ogType }),
+      // brief A2: an X post is a Post, or a Video when it's a clip.
+      type: u.video ? 'video' : classify({ url: item.url, ogType: u.ogType }),
       status: 'ready',
       title: u.title ?? item.title,
       text: u.text ?? null,
@@ -88,6 +89,8 @@ export async function fill(item: Item): Promise<SaveResult> {
       media: media && (size || (u.w && u.h)) ? media : null,
       w: size?.w ?? u.w ?? null,
       h: size?.h ?? u.h ?? null,
+      file: u.video ?? null, // streams from X's CDN in the detail player
+      duration: u.duration ?? null,
       icon: u.icon ?? null,
       readMin: u.readMin ?? null,
       // Keep tags added on the sheet while the page was still loading.

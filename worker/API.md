@@ -43,12 +43,12 @@ An item has the same fields as the phone's `Item` (`app/src/db.ts`), plus `updat
 | Route | Body | Returns |
 | --- | --- | --- |
 | `POST /v1/save` | `{ url?, text?, title?, pageUrl?, source?, imageUrl? }` | `{ status: "saved" \| "duplicate", item, classification }` (`classification` only when saved). See below. |
-| `POST /v1/unfurl` | `{ url }` | Card fields only: `{ title?, text?, author?, handle?, image?, w?, h?, icon?, ogType?, readMin? }`. Nothing is stored. `400 blocked_url` for localhost and private addresses, `502` if the page can't be read. |
+| `POST /v1/unfurl` | `{ url }` | Card fields only: `{ title?, text?, author?, handle?, image?, w?, h?, icon?, ogType?, readMin?, video?, duration? }`. An X post comes from X's syndication endpoint (oEmbed if that fails): `icon` is the author's avatar, `image` the first photo or the clip's poster, `video` the clip's mp4 and `duration` its length in ms. Nothing is stored. `400 blocked_url` for localhost and private addresses, `502` if the page can't be read. |
 | `POST /v1/items/:id/classify` | — | `{ item, classification }`. Reruns classification. Uses Jev when `TYPESAFE_API_KEY` is set (brief A2: type as Choice, tags as Noul at 0.7 or higher, board as Choice), otherwise the rules. |
 
 How `/v1/save` reads its body:
 - **`imageUrl`** saves an Image. Its `url` is the cleaned image URL, `media` is the image URL as sent, and `source` is the page's host when `pageUrl` is given.
-- **`url`** saves a link. The Worker cleans it (`cleanUrl`), unfurls it (oEmbed, then Open Graph) and classifies it. If the page can't be read, the item is still stored, with `status: "failed"`, so the phone offers Retry.
+- **`url`** saves a link. The Worker cleans it (`cleanUrl`), unfurls it (oEmbed, then Open Graph) and classifies it. An X clip is saved as a Video, with the mp4 in `file`. If the page can't be read, the item is still stored, with `status: "failed"`, so the phone offers Retry.
 - **`text`** with no `url` saves a Quote (or Code, or Colour). A selection with `pageUrl` keeps its page: the cleaned page URL becomes its `url` and the page's host its `source`. Otherwise `source` is what you sent.
 - **Duplicates** match on the cleaned URL against items not in Trash. Quotes, notes, code and colours never count, so a second quote from the same page is a new item.
 

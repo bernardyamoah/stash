@@ -2,6 +2,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
+import StashShare from '../../modules/stash-share';
 import { TYPE_LABEL, classify, cleanUrl } from '../classify';
 import { type Item, db, findByUrl, newId } from '../db';
 import { ACTION, type SaveResult, saveShare } from '../save';
@@ -13,24 +14,19 @@ export type Clip = { kind: ClipKind; text: string | null; image: { data: string;
 /** On while the share activity is up. It shares AppState with Home, whose row must not read the clipboard under it. */
 export const sharing = { on: false };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** What's copied now, or null. Android 10+ only answers once our window has focus, so an empty read retries briefly. */
-export async function readClip(tries = 4): Promise<Clip | null> {
-  for (let i = 0; i < tries; i++) {
-    if (i) await wait(200);
-    if (await Clipboard.hasImageAsync()) {
-      const img = await Clipboard.getImageAsync({ format: 'png' });
-      if (img) return { kind: 'image', text: null, image: { data: img.data, w: img.size.width, h: img.size.height }, hash: fingerprint(img.data) };
-    }
-    if (await Clipboard.hasStringAsync()) {
-      const text = (await Clipboard.getStringAsync()).trim();
-      if (!text) return null;
-      const kind = /^https?:\/\/\S+$/i.test(text) ? 'link' : classify({ text }) === 'colour' ? 'colour' : 'text';
-      return { kind, text, image: null, hash: fingerprint(text) };
-    }
+/** What's copied now, or null. Android 10+ only answers once our window has focus, which can come
+ *  well after AppState 'active' (the tile's activity waits for the shade to close), so wait for it. */
+export async function readClip(): Promise<Clip | null> {
+  await StashShare.waitForFocus(3000); // on a timeout (a dialog holds focus) the read is still worth a try
+  if (await Clipboard.hasImageAsync()) {
+    const img = await Clipboard.getImageAsync({ format: 'png' });
+    if (img) return { kind: 'image', text: null, image: { data: img.data, w: img.size.width, h: img.size.height }, hash: fingerprint(img.data) };
   }
-  return null;
+  if (!(await Clipboard.hasStringAsync())) return null;
+  const text = (await Clipboard.getStringAsync()).trim();
+  if (!text) return null;
+  const kind = /^https?:\/\/\S+$/i.test(text) ? 'link' : classify({ text }) === 'colour' ? 'colour' : 'text';
+  return { kind, text, image: null, hash: fingerprint(text) };
 }
 
 /** Saves through the share pipeline; a copied image is written to app storage first. */

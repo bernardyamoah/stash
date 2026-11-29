@@ -3,6 +3,8 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env, type Item } from '../src/index';
+import { fromSyndication, xToken } from '../src/unfurl';
+import samples from './x-samples.json';
 
 const BASE = 'http://stash.test';
 type Opts = { key?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string>; env?: Partial<Env> };
@@ -436,6 +438,40 @@ describe('unfurl and SSRF', () => {
     const r = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'http://127.0.0.1:3000/' }, env: { ALLOW_PRIVATE_FETCH: '1' } });
     expect(r.status).toBe(200);
     expect(r.data.title).toBe('Local page');
+  });
+
+  it('reads X posts from syndication, with oEmbed as the fallback', async () => {
+    // Tokens the live endpoint accepted; the samples are real answers (test/x-samples.json).
+    expect(xToken('20')).toBe('6dq1a2xwd93');
+    expect(xToken('1683920951807971329')).toBe('42y6zv7ufp');
+    expect(fromSyndication(samples.photo)).toMatchObject({
+      author: 'The Ellen Show', handle: '@TheEllenShow', text: "If only Bradley's arm was longer. Best photo ever. #oscars",
+      image: 'https://pbs.twimg.com/media/BhxWutnCEAAtEQ6.jpg', w: 1920, h: 1080,
+      icon: expect.stringMatching(/^https:\/\/pbs\.twimg\.com\/profile_images\/.+_200x200\.jpg$/),
+    });
+    expect(fromSyndication(samples.link)?.text).toMatch(/the Twitter <iframe>[\s\S]*vercel\.com\/blog\/introduci…$/);
+    expect(fromSyndication(samples.tombstone)).toBeNull();
+
+    const spy = web({
+      'https://cdn.syndication.twimg.com/tweet-result?id=1668408059125702661&lang=en&token=': () => Response.json(samples.video),
+      'https://cdn.syndication.twimg.com/tweet-result?id=1629307668568633344&': () => Response.json(samples.tombstone),
+      'https://publish.twitter.com/oembed': () => Response.json({ author_name: 'Gone', author_url: 'https://twitter.com/gone', html: '<blockquote><p>Old text <a href="https://t.co/x">pic.twitter.com/x</a></p></blockquote>' }),
+    });
+    const clip = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'https://x.com/dillionverma/status/1668408059125702661?s=20' } });
+    expect(clip.data).toMatchObject({
+      handle: '@dillionverma', w: 1920, h: 1080, duration: 15749,
+      image: 'https://pbs.twimg.com/ext_tw_video_thumb/1668388166598787079/pu/img/mA7mfmJyXKLcGmo_.jpg',
+      video: 'https://video.twimg.com/ext_tw_video/1668388166598787079/pu/vid/1280x720/cgF7yrTZB8KcydKN.mp4?tag=12',
+    });
+    expect(clip.data.title).toBe(clip.data.text);
+
+    const gone = await call('POST', '/v1/unfurl', { key: key1, body: { url: 'https://twitter.com/gone/status/1629307668568633344' } });
+    expect(gone.data).toEqual({ author: 'Gone', handle: '@gone', text: 'Old text' });
+
+    // Saved, a clip is a Video that plays the mp4.
+    const saved = await call('POST', '/v1/save', { key: key1, body: { url: 'https://x.com/dillionverma/status/1668408059125702661' } });
+    expect(saved.data.item).toMatchObject({ type: 'video', source: 'x.com', file: clip.data.video, media: clip.data.image, duration: 15749 });
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it('says when a page cannot be read', async () => {

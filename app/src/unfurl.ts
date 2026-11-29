@@ -3,6 +3,7 @@
 import { Image } from 'expo-image';
 import { hostOf } from './classify';
 import { decode } from './item/readable';
+import { fromSyndication, syndicationUrl, xPostId } from './xpost';
 
 export type Unfurl = {
   title?: string;
@@ -15,6 +16,8 @@ export type Unfurl = {
   icon?: string;
   ogType?: string;
   readMin?: number;
+  video?: string; // a playable mp4 (X clips)
+  duration?: number; // ms
 };
 
 export class OfflineError extends Error {}
@@ -73,7 +76,14 @@ async function youtube(url: string): Promise<Unfurl | null> {
   };
 }
 
+// X's syndication answer has the media and avatar; oEmbed (text and author only) is the fallback.
 async function x(url: string): Promise<Unfurl | null> {
+  const id = xPostId(url);
+  const j = id ? await json(syndicationUrl(id)).catch((e) => { if (e instanceof OfflineError) throw e; return null; }) : null;
+  return (j && fromSyndication(j)) ?? xOembed(url);
+}
+
+async function xOembed(url: string): Promise<Unfurl | null> {
   const j = await json(`https://publish.twitter.com/oembed?omit_script=1&url=${encodeURIComponent(url)}`);
   if (!j?.html) return null;
   // The post text is the embed's first <p>; drop the trailing pic/t.co links.

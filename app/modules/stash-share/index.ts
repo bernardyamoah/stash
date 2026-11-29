@@ -22,6 +22,7 @@ export type HapticKind = 'confirm' | 'threshold-on' | 'threshold-off' | 'long-pr
 
 type Native = {
   readShare(): Promise<SharePayload | null>;
+  waitForFocus(timeoutMs: number): Promise<boolean>;
   close(): void;
   openApp(): void;
   haptic(kind: HapticKind): void;

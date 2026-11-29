@@ -12,7 +12,7 @@ import { WebView } from 'react-native-webview';
 import type { Item } from '../db';
 import { describeSource } from '../sources';
 import { font, radius, type as ty, useColors, type Colors } from '../theme';
-import { SourceMark, Spinner } from '../ui/Card';
+import { Avatar, SourceMark, Spinner } from '../ui/Card';
 import { Press } from '../ui/Press';
 import { clock } from './clock';
 import { type Embed, embedFor, embedHtml, needsResolve } from './embed';
@@ -68,9 +68,7 @@ export function Hero({ item, top }: { item: Item; top: number }) {
       return band(
         <View style={[styles.post, { width: boxW }]}>
           <View style={styles.author}>
-            <View style={[styles.avatar, { backgroundColor: c.border }]}>
-              <Text style={[ty.cardTitle, { color: c.textSecondary }]}>{Array.from(item.author?.trim() || '?')[0].toUpperCase()}</Text>
-            </View>
+            <Avatar item={item} size={36} c={c} />
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontFamily: font.w450, fontSize: 15, lineHeight: 20, color: c.textPrimary }}>{item.author}</Text>
               {item.handle ? <Text numberOfLines={1} style={{ fontFamily: font.w400, fontSize: 13, lineHeight: 17, color: c.textSecondary }}>{item.handle}</Text> : null}
@@ -226,7 +224,6 @@ const styles = StyleSheet.create({
   swatch: { width: 120, height: 120, borderRadius: radius.card, borderWidth: 1 },
   post: { gap: 12, paddingTop: 12 },
   author: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   tile: { width: 72, height: 72, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   bigPlay: { width: 56, height: 56, borderRadius: 28, backgroundColor: OVERLAY, alignItems: 'center', justifyContent: 'center' },
   duration: { position: 'absolute', right: 8, bottom: 8, backgroundColor: OVERLAY, borderRadius: 6, paddingVertical: 3, paddingHorizontal: 6 },
