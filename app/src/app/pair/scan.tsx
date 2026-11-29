@@ -40,7 +40,9 @@ export default function Scan() {
   // `asked` turns on once answered, so A24d never shows behind the system prompt.
   const asking = useRef(false);
   useEffect(() => {
-    if (perm && !perm.granted && perm.canAskAgain && !asking.current) { asking.current = true; ask().finally(() => setAsked(true)); }
+    // Always ask once, whatever canAskAgain says: some phones report false before Stash ever asked, which skipped the
+    // system prompt. If Android has blocked it, the request just comes back denied and A24d offers system settings.
+    if (perm && !perm.granted && !asking.current) { asking.current = true; ask().finally(() => setAsked(true)); }
   }, [perm]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
