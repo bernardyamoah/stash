@@ -4,15 +4,17 @@
 // ink SelectionBar pill in the same place (motion-spec 2.4). Tab switches don't animate (2.7).
 import { House, LayoutGrid, Plus, Search, Settings } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  FadeIn, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { Tabs } from 'expo-router';
 import { AddSheet } from '../organise/AddSheet';
 import { SelectionBar } from '../organise/SelectionBar';
 import { useSelecting } from '../organise/selection';
-import { cssEase, font, useColors } from '../theme';
+import { cssEase, ease, font, useColors } from '../theme';
 import { Press } from './Press';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -39,6 +41,14 @@ export function useDockAdd(route: string, add: () => void) {
 
 const ICONS = { index: House, boards: LayoutGrid, search: Search, settings: Settings } as const;
 
+const TAB = 52; // an inactive tab, and the gap of 2 between tabs
+const LABELLED = 120; // the active tab with its label: fits "Settings"
+const ICON_ONLY = 64;
+// Dock (6 + 6 padding, 2 border, 3 gaps) + 12 + Add 64, with 12 at each side.
+const fits = (screen: number, active: number) => 14 + 6 + active + 3 * TAB + 12 + 64 + 24 <= screen;
+// The pill slides and the tabs resize together: transform for the pill, a layout transition for the tabs.
+const MOVE = { duration: 200, easing: ease.out };
+
 export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -47,9 +57,22 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
   const [adding, setAdding] = useState(false);
   const route = state.routes[state.index].name;
   const add = () => (adders[route] ?? (() => setAdding(true)))();
+  // One width on every tab, so the dock never resizes; narrow phones keep the active tab to its icon.
+  const { width } = useWindowDimensions();
+  const labelled = fits(width, LABELLED);
+  const active = labelled ? LABELLED : ICON_ONLY;
+  const reduced = useReducedMotion();
+  const x = useSharedValue(state.index * (TAB + 2));
+  useEffect(() => {
+    const to = state.index * (TAB + 2);
+    x.set(reduced ? to : withTiming(to, { ...MOVE, reduceMotion: ReduceMotion.Never }));
+  }, [state.index, reduced]);
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const resize = reduced ? undefined : LinearTransition.duration(MOVE.duration).easing(MOVE.easing).reduceMotion(ReduceMotion.Never);
 
   return (
-    // Off while typing, at once: nothing animates on keyboard actions.
+    <>
+    {/* Off while typing, at once: nothing animates on keyboard actions. */}
     <View pointerEvents="box-none" style={[styles.root, { height: FADE + insets.bottom, display: keyboard ? 'none' : 'flex' }]}>
       <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs>
@@ -71,6 +94,7 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
         }]}
       >
         <View style={[styles.dock, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Animated.View pointerEvents="none" style={[styles.pill, { width: active, backgroundColor: c.sunken }, pill]} />
           {state.routes.map((r, i) => {
             const on = state.index === i;
             const Icon = ICONS[r.name as keyof typeof ICONS] ?? House;
@@ -80,11 +104,18 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
               if (!on && !e.defaultPrevented) navigateToTab(r.key);
             };
             return (
-              <Press key={r.key} onPress={go} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}
-                style={[on ? styles.active : styles.tab, on && { backgroundColor: c.sunken }]}>
-                <Icon size={22} color={on ? c.textPrimary : c.textSecondary} strokeWidth={1.75} />
-                {on ? <Text numberOfLines={1} style={[styles.label, { color: c.textPrimary }]}>{label}</Text> : null}
-              </Press>
+              <Animated.View key={r.key} layout={resize} style={{ width: on ? active : TAB, overflow: 'hidden' }}>
+                <Press onPress={go} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} style={styles.tab}>
+                  <Icon size={22} color={on ? c.textPrimary : c.textSecondary} strokeWidth={1.75} />
+                  {on && labelled ? (
+                    <Animated.Text
+                      // The old label goes at once (fading, it spilled over the next icon as its tab shrank).
+                      entering={reduced ? undefined : FadeIn.duration(150).delay(60).reduceMotion(ReduceMotion.Never)}
+                      numberOfLines={1} style={[styles.label, { color: c.textPrimary }]}
+                    >{label}</Animated.Text>
+                  ) : null}
+                </Press>
+              </Animated.View>
             );
           })}
         </View>
@@ -97,8 +128,11 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
       <View pointerEvents="box-none" style={[styles.row, { bottom: insets.bottom + DOCK_GAP }]}>
         <SelectionBar />
       </View>
-      <AddSheet visible={adding} onClose={() => setAdding(false)} />
     </View>
+    {/* Outside the part that hides for the keyboard: its note composer is a Modal, and hiding it took the
+        focus, so the keyboard closed as soon as it opened. */}
+    <AddSheet visible={adding} onClose={() => setAdding(false)} />
+    </>
   );
 }
 
@@ -117,8 +151,8 @@ const styles = StyleSheet.create({
   row: { position: 'absolute', left: 0, right: 0, height: DOCK, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   dock: { height: DOCK, flexDirection: 'row', alignItems: 'center', gap: 2, padding: 6, borderRadius: 32, borderWidth: 1, boxShadow: DOCK_SHADOW },
   // Radii are exactly half the height: Android drew radius.pill (999) square once a fill toggled.
-  tab: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  active: { height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 18 },
+  tab: { height: TAB, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  pill: { position: 'absolute', left: 6, top: 5, height: TAB, borderRadius: 26 },
   label: { fontFamily: font.w450, fontSize: 14, lineHeight: 18 },
   add: { width: DOCK, height: DOCK, borderRadius: 32, alignItems: 'center', justifyContent: 'center', boxShadow: DOCK_SHADOW },
 });

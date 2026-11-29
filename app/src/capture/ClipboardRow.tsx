@@ -13,6 +13,7 @@ import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
 import { ease, radius, spring, type as ty, useColors } from '../theme';
 import { type Clip, clipKnown, markHandled, readClip, saveClip, savedAs, sharing } from './clipboard';
+import { TOO_BIG } from '../save';
 import { looksSecret } from './text';
 
 /** For the grid's wrapper on Home, so it closes the gap on spring-layout when the row leaves. */
@@ -44,7 +45,7 @@ export function ClipboardRow() {
   const save = () => {
     setClip(null);
     saveClip(clip)
-      .then(({ kind, item }) => snack({ text: kind === 'duplicate' ? 'Already saved' : savedAs(item) }))
+      .then((r) => snack({ text: r.kind === 'tooBig' ? TOO_BIG : r.kind === 'duplicate' ? 'Already saved' : savedAs(r.item) }))
       .catch(() => snack({ text: "Couldn't save that" }));
   };
 

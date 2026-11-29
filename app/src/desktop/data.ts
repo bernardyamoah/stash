@@ -5,7 +5,7 @@ import { classify, cleanUrl, hostOf, tagsFor } from '../classify';
 import { type Item, db, findByUrl, insertItem, newId, subscribe } from '../db';
 import { syncedMedia } from '../sync';
 import { newestId } from '../organise/data';
-import { saveShare } from '../save';
+import { MAX_FILE_BYTES, saveShare } from '../save';
 import { img, invoke, tauri } from './tauri';
 
 /** Re-reads whenever the library changes. */
@@ -123,6 +123,7 @@ export async function saveFiles(files: File[]): Promise<string[]> {
   for (const f of files) {
     const type = classify({ mime: f.type });
     if (type !== 'image' && type !== 'video') continue;
+    if (f.size > MAX_FILE_BYTES) continue; // the library takes 100 MB a file; the caller says so
     let uri: string;
     let w: number | null = null;
     let h: number | null = null;

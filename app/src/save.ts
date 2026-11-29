@@ -8,7 +8,10 @@ import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
 import { OfflineError, imageSize, unfurl } from './unfurl';
 
-export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item };
+export type SaveResult = { kind: 'saved' | 'offline' | 'duplicate'; item: Item } | { kind: 'tooBig' };
+/** One file's ceiling, the same as the library's (worker/src/index.ts MAX_MEDIA). */
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const TOO_BIG = 'Too big to save · up to 100 MB';
 
 /** What started the share activity (SharePayload.action). */
 export const ACTION = {
@@ -32,6 +35,7 @@ export async function saveShare(p: SharePayload): Promise<SaveResult> {
   // Settings > "Sort new saves" off: the type comes from the MIME type or URL alone, and no tags are guessed.
   const sort = pref('sortSaves');
 
+  if (p.tooBig) return { kind: 'tooBig' };
   if (p.media) {
     const m = p.media;
     const playable = !m.mime.startsWith('image/'); // a shared video or audio file plays in Stash

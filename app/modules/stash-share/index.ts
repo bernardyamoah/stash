@@ -17,6 +17,8 @@ export type SharePayload = {
   subject: string | null;
   referrer: string | null;
   media: SharedMedia | null;
+  /** A shared file over the 100 MB limit: nothing was copied (media is null). */
+  tooBig?: boolean;
 };
 export type HapticKind = 'confirm' | 'threshold-on' | 'threshold-off' | 'long-press';
 

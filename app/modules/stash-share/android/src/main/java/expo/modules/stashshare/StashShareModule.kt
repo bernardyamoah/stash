@@ -10,6 +10,7 @@ import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.view.HapticFeedbackConstants
 import android.view.ViewTreeObserver
 import android.webkit.MimeTypeMap
@@ -18,6 +19,9 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.util.UUID
+
+/** The library's per-file ceiling (worker/src/index.ts MAX_MEDIA, Cloudflare's request limit). */
+private const val MAX_FILE_BYTES = 100L * 1024 * 1024
 
 class StashShareModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -35,13 +39,16 @@ class StashShareModule : Module() {
         @Suppress("DEPRECATION")
         intent.getParcelableExtra(Intent.EXTRA_STREAM)
       } ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      val media = stream?.let { copyMedia(activity, it, intent.type) }
+      val tooBig = media?.get("tooBig") == true
       mapOf(
         "action" to intent.action,
         "type" to intent.type,
         "text" to (intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString(),
         "subject" to intent.getStringExtra(Intent.EXTRA_SUBJECT),
         "referrer" to referrer,
-        "media" to stream?.let { copyMedia(activity, it, intent.type) }
+        "media" to media.takeUnless { tooBig },
+        "tooBig" to tooBig
       )
     }
 
@@ -128,8 +135,28 @@ class StashShareModule : Module() {
     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (kind == "image") "jpg" else "bin"
     val dir = File(activity.filesDir, "media").apply { mkdirs() }
     val id = UUID.randomUUID().toString()
+    // Files go up to the library at most 100 MB (the Worker's MAX_MEDIA); bigger ones aren't copied at all.
+    val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+      if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+    }
+    if (size != null && size > MAX_FILE_BYTES) return mapOf("tooBig" to true)
     val file = File(dir, "$id.$ext")
-    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: return null
+    // No size from the provider: count while copying and stop at the limit.
+    val copied = resolver.openInputStream(uri)?.use { input ->
+      file.outputStream().use { out ->
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          total += n
+          if (total > MAX_FILE_BYTES) return@use false
+          out.write(buf, 0, n)
+        }
+        true
+      }
+    } ?: return null
+    if (!copied) { file.delete(); return mapOf("tooBig" to true) }
     val out = mutableMapOf<String, Any?>("uri" to Uri.fromFile(file).toString(), "mime" to mime)
 
     if (kind == "image") {

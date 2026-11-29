@@ -2,13 +2,13 @@
   "expo": {
     "name": "Stash",
     "slug": "stash",
-    "version": "0.4.4",
+    "version": "0.4.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.stash",
-      "versionCode": 12,
+      "versionCode": 13,
       "adaptiveIcon": {
         "backgroundColor": "#2B3FFF",
         "foregroundImage": "./assets/android-icon-foreground.png",

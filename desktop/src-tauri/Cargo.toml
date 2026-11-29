@@ -1,6 +1,6 @@
 [package]
 name = "stash-desktop"
-version = "0.4.4"
+version = "0.4.5"
 description = "Stash for macOS: the Expo web build in a Tauri shell"
 edition = "2021"
 

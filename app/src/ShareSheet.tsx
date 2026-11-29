@@ -2,7 +2,7 @@
 // leaves after 3s unless touched; the countdown runs under the handle. Every timing is from motion-spec 2.1.
 import { Image } from 'expo-image';
 import {
-  AudioLines, Clapperboard, Code, CircleCheck, CloudOff, CopyCheck, Image as ImageIcon, Link, MessageSquareText,
+  AudioLines, Clapperboard, Code, CircleAlert, CircleCheck, CloudOff, CopyCheck, Image as ImageIcon, Link, MessageSquareText,
   Newspaper, Palette, PenLine, Quote, Smartphone, StickyNote, X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -23,13 +23,13 @@ import { looksSecret } from './capture/text';
 import { TYPE_LABEL, classify, hostOf, type ItemType } from './classify';
 import { type Item, getItem, updateItem } from './db';
 import { useLive } from './item/parts';
-import { ACTION, type SaveResult, saveShare } from './save';
+import { ACTION, type SaveResult, TOO_BIG, saveShare } from './save';
 import { describeSource, sourceFromReferrer } from './sources';
 import { SourceMark, Spinner } from './ui/Card';
 import { Press } from './ui/Press';
 import { ease, radius, spring, t, type as ty, useColors } from './theme';
 
-type Phase = 'idle' | 'saving' | 'saved' | 'offline' | 'duplicate';
+type Phase = 'idle' | 'saving' | 'saved' | 'offline' | 'duplicate' | 'tooBig';
 
 const TYPE_ICON: Record<ItemType, typeof Quote> = {
   image: ImageIcon, video: Clapperboard, audio: AudioLines, article: Newspaper, link: Link, design: Smartphone,
@@ -85,6 +85,7 @@ function Capture() {
         .then((r) => setToast(
           !r ? { text: 'Nothing copied', ms: 2000 }
           : r === 'secret' ? { text: 'Looks like a password, not saved', ms: 2000 }
+          : r.kind === 'tooBig' ? { text: TOO_BIG, ms: 2500 }
           : r.kind === 'duplicate' ? { text: 'Already saved', action: { label: 'View', onPress: () => { stay.current = true; StashShare.openApp(); } } }
           : { text: savedAs(r.item), ok: true, action: { label: 'Add to board', onPress: () => openSheet(r.item) } },
         ))
@@ -195,11 +196,13 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
         clearTimeout(slow);
         if (!alive) return;
         if (!result || result === 'secret') return exit();
-        noteRef.current.id = result.item.id;
-        setItemId(result.item.id);
+        if (result.kind !== 'tooBig') {
+          noteRef.current.id = result.item.id;
+          setItemId(result.item.id);
+        }
         setPhase(result.kind);
         swap.set(reduced ? withTiming(1, { ...own, duration: t.micro }) : withSpring(1, spring.snap));
-        if (result.kind !== 'duplicate') StashShare.haptic('confirm'); // lands with the tick; a duplicate isn't a success
+        if (result.kind === 'saved' || result.kind === 'offline') StashShare.haptic('confirm'); // lands with the tick; a duplicate isn't a success
         landed.current = true;
         if (!touched.current) bar.set(1);
         runCountdown();
@@ -309,17 +312,18 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
   const remainingStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: countdown.get() }] }));
 
   const done = phase !== 'idle' && phase !== 'saving';
-  const label = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Saved offline', duplicate: 'Already saved' }[phase];
+  const label = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Saved offline', duplicate: 'Already saved', tooBig: 'Too big to save' }[phase];
   // Saved: the source's real logo, then "TikTok · @handle".
   const source = phase === 'saved' && item?.source ? describeSource(item.source, item.type) : null;
   const sub =
     phase === 'saving' ? (from ? `From ${from} · reading the page` : 'Reading the page')
     : phase === 'offline' ? "Syncs when you're back online"
+    : phase === 'tooBig' ? 'Up to 100 MB'
     : phase === 'duplicate' && item ? `In Stash since ${sinceLabel(item.created)}`
     : phase === 'saved' ? [source?.label, item?.handle].filter(Boolean).join(' · ')
     : '';
-  const ResultIcon = phase === 'offline' ? CloudOff : phase === 'duplicate' ? CopyCheck : CircleCheck;
-  const resultColor = phase === 'offline' ? c.textSecondary : phase === 'duplicate' ? c.accentInk : c.success;
+  const ResultIcon = phase === 'offline' ? CloudOff : phase === 'duplicate' ? CopyCheck : phase === 'tooBig' ? CircleAlert : CircleCheck;
+  const resultColor = phase === 'offline' ? c.textSecondary : phase === 'duplicate' ? c.accentInk : phase === 'tooBig' ? c.danger : c.success;
   const TypeIcon = item ? TYPE_ICON[item.type] : Quote;
 
   const setTags = (tags: string[]) => item && updateItem(item.id, { tags });
@@ -384,6 +388,7 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
             ) : null}
           </View>
 
+          {phase === 'tooBig' ? null : (<>
           <View onLayout={zone(0)} style={styles.chips}>
             {done && item ? (
               <Animated.View key="chips" entering={FadeIn.duration(t.micro).reduceMotion(ReduceMotion.Never)} style={styles.chips}>
@@ -422,6 +427,7 @@ function ShareSheet({ job, initial }: { job: Job; initial?: Item }) {
               style={[ty.body, styles.input, { color: c.textPrimary }]}
             />
           </View>
+          </>)}
 
           <View style={{ paddingTop: 4 }}>
             <Press onPress={exit} style={[styles.done, { backgroundColor: c.ink }]}>
