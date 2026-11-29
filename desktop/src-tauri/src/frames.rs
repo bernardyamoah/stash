@@ -420,7 +420,7 @@ pub fn watch_control(app: AppHandle) {
                         if locked.contains(&l) {
                             let _ = w.set_ignore_cursor_events(true);
                         }
-                        let _ = w.emit_to(l.as_str(), "frame:wake", false);
+                        let _ = w.emit_to(l.as_str(), "frame:wake", serde_json::json!({ "label": l, "on": false }));
                     }
                     awake = None;
                 }
@@ -434,7 +434,7 @@ pub fn watch_control(app: AppHandle) {
                         if since.elapsed() >= Duration::from_millis(300) {
                             if let Some(w) = app.get_webview_window(&l) {
                                 let _ = w.set_ignore_cursor_events(false);
-                                let _ = w.emit_to(l.as_str(), "frame:wake", true);
+                                let _ = w.emit_to(l.as_str(), "frame:wake", serde_json::json!({ "label": l, "on": true }));
                             }
                             awake = Some(l);
                             held = None;

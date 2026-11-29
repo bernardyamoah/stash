@@ -21,6 +21,8 @@ export type FrameState = {
   rect: Rect;
   /** First state only: grow out of the card (rects inside the oversized grow window), or fade in. */
   grow?: { from: Rect; to: Rect }; fade?: boolean;
+  /** The frame it's for. Tauri's global listen hears events sent to every window, so each frame checks. */
+  to: string;
 };
 
 type Targets = { me: Rect; area: Rect; others: Rect[] };
@@ -116,6 +118,7 @@ export function Frame() {
     let gone = false;
     // Listening before saying hello, so the answer can't arrive first.
     tauri?.event.listen<FrameState>('frame:state', ({ payload: next }) => {
+      if (next.to !== label) return; // another frame's card: taking it made duplicates
       const prev = now.current.s;
       if (prev && prev.item.id !== next.item.id && stepping.current) showChip();
       stepping.current = false;
@@ -127,7 +130,10 @@ export function Frame() {
       setPinned(next.pinned);
     }).then((u) => { if (gone) u(); else { off = u; send('frame:hello'); } });
     // Control held over this locked frame (frames.rs): it takes clicks until the pointer leaves.
-    const offWake = listen<boolean>('frame:wake', (on) => { setAwake(on); setTools(on); if (!on) setSlider(false); });
+    const offWake = listen<{ label: string; on: boolean }>('frame:wake', ({ label: to, on }) => {
+      if (to !== label) return;
+      setAwake(on); setTools(on); if (!on) setSlider(false);
+    });
     return () => { gone = true; off(); offWake(); };
   }, []);
 
@@ -249,7 +255,7 @@ export function Frame() {
       if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return; // the slider's own keys
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepping.current = true; send('frame:step', { dir: e.key === 'ArrowLeft' ? -1 : 1 }); }
       else if (/^[0-9]$/.test(e.key)) setOp(e.key === '0' ? 1 : Number(e.key) / 10);
-      else if (e.key.toLowerCase() === 'l') lock(true);
+      else if (e.key.toLowerCase() === 'l') lock(!now.current.locked);
       else if (e.key === ' ') { e.preventDefault(); play(!playing); }
       else if (e.key === 'Enter') open();
     };

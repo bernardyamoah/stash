@@ -54,7 +54,7 @@ function stateOf(r: Rec): FrameState | null {
   return {
     item: shown(item), colors, lang: item.type === 'code' ? codeLanguage(item.text ?? '') : null,
     board: boardName(r.board), pos: items.findIndex((i) => i.id === r.id) + 1, count: items.length,
-    opacity: r.opacity, locked: r.locked, pinned: r.pinned, rect: r.rect, ...r.first,
+    opacity: r.opacity, locked: r.locked, pinned: r.pinned, rect: r.rect, ...r.first, to: r.label,
   };
 }
 const push = (r: Rec) => { const s = stateOf(r); if (s) emitTo(r.label, 'frame:state', s); };
