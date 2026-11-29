@@ -17,6 +17,7 @@ import {
 import { ease, font, radius, t, type as ty, useColors } from '../../theme';
 import { Grid, openItem } from '../../ui/Grid';
 import { EmptyState } from '../../ui/Illo';
+import { useDockInset } from '../../ui/BottomNav';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { IconButton } from '../../ui/m3/IconButton';
 import { ListRow, ListSubheader } from '../../ui/m3/List';
@@ -68,6 +69,7 @@ export default function SearchScreen() {
   const edit = (s: string) => { setQ(s); show(true); };
   const openResult = (item: Item) => { remember(q); openItem(item); };
   const sel = useSelectableGrid(openResult);
+  const dockInset = useDockInset();
   const selecting = useSelecting();
   const label = (k: FilterKey) => options[k].find((o) => o.value === filters[k])?.label;
   const filtered = !!(filters.type || filters.source || filters.board);
@@ -156,7 +158,7 @@ export default function SearchScreen() {
                   exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
                 >
                   {results.length ? (
-                    <Grid items={results} {...sel} />
+                    <Grid items={results} bottom={dockInset} {...sel} />
                   ) : (
                     <View style={styles.none}>
                       <EmptyState
@@ -169,13 +171,13 @@ export default function SearchScreen() {
                 </Animated.View>
               </LayoutAnimationConfig>
             ) : (
-              <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>{suggestions}</ScrollView>
+              <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.body, { paddingBottom: dockInset }]}>{suggestions}</ScrollView>
             )}
           </View>
         </>
       ) : (
         <>
-          <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingTop: top + 4 }]}>
+          <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingTop: top + 4, paddingBottom: dockInset }]}>
             {suggestions}
           </Animated.ScrollView>
           <AppBar

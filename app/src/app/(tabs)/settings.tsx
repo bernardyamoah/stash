@@ -17,6 +17,7 @@ import { ago, deviceName, syncLine } from '../../settings/Pairing';
 import { formatBytes, libraryCounts, setPref, storageUsed, usePref } from '../../settings/prefs';
 import { forgetDevice, listDevices, unpair, usePairing } from '../../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
+import { useDockInset } from '../../ui/BottomNav';
 import { Dialog } from '../../ui/Dialog';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { ListDivider, ListRow, ListSubheader } from '../../ui/m3/List';
@@ -36,6 +37,7 @@ export default function SettingsScreen() {
   const c = useColors();
   const bar = useAppBarScroll();
   const top = useAppBarInset('large');
+  const dockInset = useDockInset();
   const version = useLibraryVersion();
   const counts = useMemo(libraryCounts, [version]);
   const [used, setUsed] = useState<number | null>(null);
@@ -81,7 +83,7 @@ export default function SettingsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />
-      <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: 16 }}>
+      <Animated.ScrollView onScroll={bar.onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: dockInset }}>
         {paired ? (
           <ListRow
             leading={<RefreshCw size={20} color={paired.lastSync && !paired.error ? c.success : c.textSecondary} strokeWidth={1.75} />}

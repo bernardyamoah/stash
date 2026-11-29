@@ -11,14 +11,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { FILTERS } from './classify';
 import { type Item, allItems, subscribe } from './db';
-import { AddSheet } from './organise/AddSheet';
 import { purgeExpired } from './organise/data';
-import { Fab } from './organise/Fab';
 import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from './organise/selection';
 import { Grid, MARGIN, openItem } from './ui/Grid';
 import { FirstRise, IlloHome } from './ui/Illo';
 import { ClipboardRow } from './capture/ClipboardRow';
 import { Press } from './ui/Press';
+import { useDockInset } from './ui/BottomNav';
 import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
 import { IconButton } from './ui/m3/IconButton';
 import { cssEase, ease, radius, spring, t, type as ty, useColors } from './theme';
@@ -51,7 +50,6 @@ export function Home() {
   const items = useItems();
   const selecting = useSelecting();
   const [filter, setFilter] = useState(0);
-  const [adding, setAdding] = useState(false);
   const bar = useAppBarScroll();
   const top = useAppBarInset('large', items.length ? CHIPS : 0);
 
@@ -74,6 +72,7 @@ export function Home() {
   }, [items, filter]);
 
   const sel = useSelectableGrid(openItem);
+  const dockInset = useDockInset();
 
   const pick = (i: number) => {
     bar.scrollY.set(0); // the fresh grid starts at the top, so the bar reopens with it (2.5)
@@ -114,7 +113,7 @@ export function Home() {
                 <Grid
                   items={shown}
                   top={top + clipH}
-                  bottom={88}
+                  bottom={dockInset}
                   animate
                   onScroll={bar.onScroll}
                   {...sel}
@@ -144,8 +143,6 @@ export function Home() {
         }}
       />
 
-      {items.length ? <Fab onPress={() => setAdding(true)} hidden={selecting} lift /> : null}
-      <AddSheet visible={adding} onClose={() => setAdding(false)} />
     </View>
   );
 }

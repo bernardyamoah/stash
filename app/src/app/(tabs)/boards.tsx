@@ -9,8 +9,8 @@ import Animated from 'react-native-reanimated';
 import { type Board, allBoards, createBoard, subscribe } from '../../db';
 import { FieldSheet } from '../../organise/BoardSheets';
 import { plural } from '../../organise/data';
-import { Fab } from '../../organise/Fab';
 import { radius, type as ty, useColors } from '../../theme';
+import { useDockAdd, useDockInset } from '../../ui/BottomNav';
 import { EmptyState } from '../../ui/Illo';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
@@ -28,6 +28,8 @@ export default function Boards() {
   useEffect(() => subscribe(() => setBoards(allBoards())), []);
   const w = (width - MARGIN * 2 - GAP) / 2;
   const create = () => setCreating(true);
+  useDockAdd('boards', create); // the dock's Add makes a board here
+  const dockInset = useDockInset();
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -36,7 +38,7 @@ export default function Boards() {
           onScroll={bar.onScroll}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.grid, { paddingTop: top }]}
+          contentContainerStyle={[styles.grid, { paddingTop: top, paddingBottom: dockInset }]}
         >
           {boards.map((b) => <Tile key={b.id} board={b} size={w} />)}
         </Animated.ScrollView>
@@ -47,7 +49,6 @@ export default function Boards() {
         </View>
       )}
       <AppBar variant="large" title="Boards" scrollY={bar.scrollY} />
-      {boards.length ? <Fab label="New board" scrollY={bar.scrollY} onPress={create} /> : null}
       <FieldSheet
         visible={creating}
         title="New board"

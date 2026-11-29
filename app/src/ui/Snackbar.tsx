@@ -12,7 +12,7 @@ import { Press } from './Press';
 
 export type Snack = { text: string; action?: { label: string; onPress: () => void }; undo?: () => void };
 
-const NAV = 81; // bottom nav height above the gesture inset (NAV_HEIGHT + hairline; importing it would cycle)
+const NAV = 76; // the floating dock's top above the gesture inset (DOCK 64 + DOCK_GAP 12; importing it would cycle)
 const IN = { duration: 400, easing: Easing.ease, reduceMotion: ReduceMotion.Never };
 const OUT = { duration: 320, easing: Easing.ease, reduceMotion: ReduceMotion.Never };
 

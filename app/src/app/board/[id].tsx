@@ -16,10 +16,10 @@ import { Fab } from '../../organise/Fab';
 import { SelectionBar } from '../../organise/SelectionBar';
 import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from '../../organise/selection';
 import { timeAgo } from '../../sources';
-import { cssEase, ease, radius, t, type as ty, useColors } from '../../theme';
+import { ease, radius, t, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
 import { Grid, openItem } from '../../ui/Grid';
-import { NAV_HEIGHT } from '../../ui/BottomNav';
+import { DOCK, DOCK_GAP } from '../../ui/BottomNav';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { IconButton } from '../../ui/m3/IconButton';
@@ -88,16 +88,10 @@ export default function BoardScreen() {
       />
       {/* An empty board's illustration already carries the screen's one cobalt. */}
       {items.length ? <Fab onPress={() => setAdding(true)} bottom={insets.bottom + 16} hidden={selecting} /> : null}
-      {/* No bottom nav on a board: the A12 bar rises from the bottom edge at the nav's height instead. */}
-      <Animated.View
-        pointerEvents="box-none"
-        style={[styles.selbar, {
-          height: NAV_HEIGHT + 1 + insets.bottom, borderTopColor: selecting ? c.border : 'transparent',
-          transitionProperty: 'borderTopColor', transitionDuration: selecting ? 200 : 160, transitionTimingFunction: cssEase.out,
-        }]}
-      >
+      {/* No dock on a board: the A12 ink pill floats where the dock sits on the tabs. */}
+      <View pointerEvents="box-none" style={[styles.selbar, { bottom: insets.bottom + DOCK_GAP }]}>
         <SelectionBar />
-      </Animated.View>
+      </View>
 
       {menu ? (
         <Menu
@@ -202,7 +196,7 @@ function IlloBoard() {
 }
 
 const styles = StyleSheet.create({
-  selbar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1 },
+  selbar: { position: 'absolute', left: 0, right: 0, height: DOCK, alignItems: 'center', justifyContent: 'center' },
   description: { ...ty.body, paddingHorizontal: 16, paddingBottom: 12 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 32, paddingHorizontal: 24 },
   quiet: { height: 40, borderRadius: radius.button, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
