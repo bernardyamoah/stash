@@ -6,7 +6,7 @@ import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Tabs } from 'expo-router';
-import { radius, type as ty, useColors } from '../theme';
+import { type as ty, useColors } from '../theme';
 import { Press } from './Press';
 import { SelectionBar } from '../organise/SelectionBar';
 
@@ -49,5 +49,6 @@ const styles = StyleSheet.create({
   nav: { flexDirection: 'row', paddingTop: 12, paddingHorizontal: 8, borderTopWidth: 1 },
   flex: { flex: 1 },
   item: { alignItems: 'center', gap: 4 },
-  pill: { width: 64, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // Half the height, not radius.pill: Android drew 999 as a square once the fill toggled on a tab switch.
+  pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });
