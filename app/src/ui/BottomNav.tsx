@@ -4,7 +4,7 @@
 // ink SelectionBar pill in the same place (motion-spec 2.4). Tab switches don't animate (2.7).
 import { House, LayoutGrid, Plus, Search, Settings } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
 import Animated, {
   FadeIn, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated';
@@ -62,6 +62,8 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
   const labelled = fits(width, LABELLED);
   const active = labelled ? LABELLED : ICON_ONLY;
   const reduced = useReducedMotion();
+  // Dark: the raised surface for the dock and the border tone for the pill; sunken on surface was invisible.
+  const dark = useColorScheme() === 'dark';
   const x = useSharedValue(state.index * (TAB + 2));
   useEffect(() => {
     const to = state.index * (TAB + 2);
@@ -93,8 +95,8 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: TabBar
           transitionProperty: 'opacity', transitionDuration: selecting ? 160 : 200, transitionTimingFunction: cssEase.out,
         }]}
       >
-        <View style={[styles.dock, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Animated.View pointerEvents="none" style={[styles.pill, { width: active, backgroundColor: c.sunken }, pill]} />
+        <View style={[styles.dock, { backgroundColor: dark ? c.surfaceRaised : c.surface, borderColor: c.border }]}>
+          <Animated.View pointerEvents="none" style={[styles.pill, { width: active, backgroundColor: dark ? c.border : c.sunken }, pill]} />
           {state.routes.map((r, i) => {
             const on = state.index === i;
             const Icon = ICONS[r.name as keyof typeof ICONS] ?? House;

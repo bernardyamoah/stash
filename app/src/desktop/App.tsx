@@ -50,6 +50,9 @@ const mediaRect = (id: string) => {
   const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
   return (card?.querySelector(':scope>div>div[tabindex]') ?? card?.querySelector('.lthumb') ?? card)?.getBoundingClientRect();
 };
+// Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
+const NARROW = '(max-width: 760px)';
+const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
 const SIDE_SHIFT = 244; // sidebar width (252) less the panel's 8px inset on the window ground // shrinking gaps; the rest arrive with the fifth (3.4)
 
 export function DesktopApp() {
@@ -90,7 +93,7 @@ export function DesktopApp() {
   // layout the content panel has, changed once per toggle: at the start of a close (the panel takes
   // its wider size, held in place, then slides left) and at the end of an open (it slides right at
   // its wider size, then takes the narrower one). A toggle mid-flight reverses from where it is.
-  const [side, setSide] = useState(() => { const open = pref.get('side', '1') === '1'; return { open, laid: open, moving: false }; });
+  const [side, setSide] = useState(() => { const open = pref.get('side', '1') === '1' && !narrow(); return { open, laid: open, moving: false }; });
   const sideNow = useRef(side);
   sideNow.current = side;
   const mainRef = useRef<HTMLElement>(null);
@@ -120,6 +123,14 @@ export function DesktopApp() {
     // transitionend never comes for a hidden window or a cancelled transition; this settles it anyway.
     settle.current = setTimeout(commitSide, open ? 320 : 260);
   };
+  // Narrowing past NARROW closes it, without the slide and without changing the saved choice.
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined') return;
+    const mq = matchMedia(NARROW);
+    const on = () => { if (mq.matches && sideNow.current.open) setSide({ open: false, laid: false, moving: false }); };
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const sideSettled = (e: React.TransitionEvent) => { if (e.target === mainRef.current && e.propertyName === 'transform') commitSide(); };
 
   // ── Data for the current view ──────────────────────────────────────────
@@ -517,6 +528,8 @@ export function DesktopApp() {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
+        // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
+        if (side.open && narrow() && !t.closest('.side,.topbar .ibtn')) setSide({ open: false, laid: false, moving: false });
       }}>
         <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />

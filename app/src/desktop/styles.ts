@@ -94,6 +94,11 @@ body:has(.app[data-shell=true]){background:transparent}
 .app[data-laid=closed][data-side=open] .main{transform:translateX(244px)}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
 .app[data-laid=closed][data-shell=true] .topbar{padding-left:84px}
+/* Phone-width browser: the panel keeps the whole width and the open sidebar floats over it. */
+@media (max-width:760px){
+  .app .main,.app[data-laid=closed][data-side=open] .main{margin-left:8px;transform:none}
+  .app[data-side=open] .side{z-index:40;background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
+}
 .topbar{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 32px 8px;position:relative}
 .search{flex:1;min-width:180px;max-width:520px;height:40px;border-radius:12px;background:var(--sunken);display:flex;align-items:center;gap:10px;padding:0 12px;position:relative}
 .search input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;font:15px/22px var(--w400);caret-color:var(--accent)}
