@@ -6,13 +6,16 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { timeAgo } from '../sources';
-import type { Pairing } from '../sync';
+import { type Pairing, savedName } from '../sync';
 import { normalizeCode } from '../sync/engine';
 import { friendlyName } from './pairlink';
 import { ease, font, radius, useColors } from '../theme';
 
 const sys = (Platform.constants ?? {}) as { Brand?: string; Model?: string };
-export const deviceName = () => friendlyName(Constants.deviceName, sys.Brand, sys.Model);
+/** This device's name: the one given in Devices, else a friendly one from the system. */
+export const deviceName = () => savedName() || friendlyName(Constants.deviceName, sys.Brand, sys.Model);
+/** The hardware model code Android reports, for the Devices page's "This phone · …" line. */
+export const deviceModel = () => sys.Model?.trim() || null;
 
 /** "just now", "5m ago", "3 Nov". */
 export function ago(t: number, now = Date.now()) {

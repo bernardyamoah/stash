@@ -14,7 +14,7 @@ export type Pairing =
   | { state: 'unpaired' }
   | { state: 'paired'; baseUrl: string; deviceId: string; lastSync: number | null; error: string | null };
 
-const K = { key: 'sync.key', url: 'sync.url', device: 'sync.device', last: 'sync.last', typed: 'sync.typedUrl', own: 'sync.ownServer' };
+const K = { key: 'sync.key', url: 'sync.url', device: 'sync.device', last: 'sync.last', typed: 'sync.typedUrl', own: 'sync.ownServer', name: 'device.name' };
 const cursorKey = (t: Table) => `sync.cursor.${t}`;
 const KIND = Platform.OS === 'web' ? 'desktop' : 'phone';
 
@@ -137,6 +137,17 @@ export async function makePairCode(): Promise<{ code: string; expiresAt: number;
 export async function listDevices(): Promise<{ id: string; name: string; kind: string; lastSeen: number; current: boolean }[]> {
   const r = await call<{ devices: { id: string; name: string; kind: string; lastSeen: number; current: boolean }[] }>('/v1/devices');
   return r.devices.map(({ id, name, kind, lastSeen, current }) => ({ id, name, kind, lastSeen, current }));
+}
+
+/** The name given to this device in Devices, if any (Pairing.tsx's deviceName falls back to the system's). */
+export const savedName = () => Storage.getItemSync(K.name);
+
+/** Renames this device: on the library when paired (the others see it on their next list), then here. */
+export async function renameDevice(name: string): Promise<string> {
+  const clean = cleanName(name);
+  if (isPaired()) await call('/v1/devices/me', { method: 'PATCH', body: { name: clean } });
+  Storage.setItemSync(K.name, clean);
+  return clean;
 }
 
 export async function forgetDevice(id: string): Promise<void> {

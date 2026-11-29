@@ -22,7 +22,8 @@ import { cssEase, font, t, type as ty, useColors } from '../../theme';
 import { IconButton } from './IconButton';
 
 export const BAR_SMALL = 64;
-export const BAR_LARGE = 152;
+// 112, M3's medium height: at 152 the title sat low under an empty 64dp row.
+export const BAR_LARGE = 112;
 /** How far the large bar scrolls before it is the small bar. */
 export const BAR_COLLAPSE = BAR_LARGE - BAR_SMALL;
 
@@ -181,7 +182,8 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   titleAlone: { marginLeft: 12 },
   actions: { flexDirection: 'row', alignItems: 'center' },
-  block: { height: BAR_COLLAPSE, justifyContent: 'flex-end', gap: 4, paddingHorizontal: 16, paddingBottom: 20 },
+  // flex-end: a supporting line grows the block upward, still clear of the back arrow's row.
+  block: { height: BAR_COLLAPSE, justifyContent: 'flex-end', gap: 4, paddingHorizontal: 16, paddingBottom: 8 },
   // The contextual title sits over the normal one, bottom-aligned.
   over: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

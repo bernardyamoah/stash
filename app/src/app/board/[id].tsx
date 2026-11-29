@@ -160,7 +160,8 @@ function Menu({ top, items, onClose }: { top: number; items: MenuItem[]; onClose
     };
   };
   return (
-    <View style={StyleSheet.absoluteFill}>
+    // Above the large app bar, which floats at zIndex 1: without this the bar hid the menu's top rows.
+    <View style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close menu" />
       <Animated.View
         entering={grow}
