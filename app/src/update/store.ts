@@ -24,12 +24,13 @@ export function setUpdateProgress(p: number | null) {
 /** `asset` is this platform's installer in the release: Stash-android.apk or Stash-mac-arm64.dmg.
  *  The Mac passes the shell's own version: the web bundle's copy of app.json can be a stale build cache. */
 export async function checkForUpdate(asset: string, installed = state.installed) {
+  if (installed !== state.installed) set({ installed }); // Settings shows it even when offline
   if (Date.now() - checkedAt < EVERY || state.progress !== null) return;
   checkedAt = Date.now();
   try {
     const res = await fetch(LATEST_URL, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(String(res.status));
-    set({ installed, update: pickUpdate(await res.json(), asset, installed) });
+    set({ update: pickUpdate(await res.json(), asset, installed) });
   } catch {
     checkedAt = 0;
   }

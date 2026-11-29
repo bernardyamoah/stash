@@ -41,6 +41,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
   const [theme, setTheme] = useState(themeChoice);
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof listDevices>> | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const installed = useUpdate().installed;
   const paired = pairing.state === 'paired';
 
   const loadDevices = () => { if (paired) listDevices().then(setDevices).catch(() => setDevices(null)); };
@@ -134,6 +135,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         <Group label="Library">
           <Row title="Trash" sub="Each item goes 30 days after you trash it."><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onTrash}>Open</button></Row>
         </Group>
+        <span className="label">Stash {installed}</span>
       </div>
       {leaving ? (
         <Dialog title="Disconnect this Mac?" onClose={() => setLeaving(false)} actions={<>
