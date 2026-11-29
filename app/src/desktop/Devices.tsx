@@ -125,7 +125,7 @@ export function AddDevice({ onClose, onHow }: { onClose: () => void; onHow: () =
   const [now, setNow] = useState(Date.now());
   const [joined, setJoined] = useState<Device | null>(null);
   const known = useRef<Set<string> | null>(null);
-  const fresh = () => { setError(null); makePairCode().then(setCode).catch((e) => setError(e instanceof SyncError && e.status === 0 ? 'No internet.' : (e as Error).message)); };
+  const fresh = () => { setError(null); makePairCode().then(setCode).catch((e) => setError(e instanceof SyncError && e.status === 0 ? noAnswer() : (e as Error).message)); };
   useEffect(fresh, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : TEN_MINUTES;
@@ -161,7 +161,7 @@ export function AddDevice({ onClose, onHow }: { onClose: () => void; onHow: () =
       <span className="spacer" />
       <button className="btn btn-primary press" onClick={onClose}>Done</button>
     </>}>
-      {error ? <div className="pair-error"><WifiOff size={16} color={c.textPrimary} strokeWidth={1.75} />{error}<button className="btn btn-line press" onClick={fresh}>Try again</button></div> : (
+      {error ? <div className="pair-error"><NoAnswerIcon size={16} color={c.textPrimary} strokeWidth={1.75} />{error}<button className="btn btn-line press" onClick={fresh}>Try again</button></div> : (
         <div className="pair-body">
           <div className="qr big" key={code?.code ?? 'wait'} data-swap={code ? true : undefined}>{code ? <QR text={code.qr} /> : null}<span className="qr-mark"><Mark size={26} /></span></div>
           <div className="pair-code mono" aria-label={code ? `Code ${code.code.split('').join(' ')}` : 'Getting a code'}>{code ? spaced(code.code) : ' '}</div>
@@ -219,9 +219,15 @@ export function HowDialog({ onClose }: { onClose: () => void }) {
 type Step = 'ask' | 'server' | 'code' | 'connected';
 type Fail = { icon: 'expired' | 'wrong' | 'offline'; text: string } | null;
 
+/** No answer at all: the Wi-Fi when the browser says it's down, otherwise the library itself. */
+const noAnswer = () => (navigator.onLine ? "Can't reach your library." : 'No internet.');
+function NoAnswerIcon(p: { size: number; color: string; strokeWidth: number }) {
+  return navigator.onLine ? <CloudOff {...p} /> : <WifiOff {...p} />;
+}
+
 function failOf(e: unknown): Fail {
   const s = e instanceof SyncError ? e.status : -1;
-  if (s === 0) return { icon: 'offline', text: 'No internet.' };
+  if (s === 0) return { icon: 'offline', text: noAnswer() };
   if (s === 410) return { icon: 'expired', text: 'This code expired. Ask for a new one.' };
   if (s === 404 || s === 400) return { icon: 'wrong', text: "That's not a Stash code." };
   if (s === 429) return { icon: 'wrong', text: 'Too many tries. Wait a while, then try again.' };
@@ -316,7 +322,7 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
 
 function FailLine({ fail }: { fail: NonNullable<Fail> }) {
   const c = useColors();
-  const Icon = fail.icon === 'expired' ? TimerOff : fail.icon === 'wrong' ? CircleX : WifiOff;
+  const Icon = fail.icon === 'expired' ? TimerOff : fail.icon === 'wrong' ? CircleX : NoAnswerIcon;
   return <div className="fail" role="alert"><Icon size={16} color={fail.icon === 'wrong' ? c.danger : c.textPrimary} strokeWidth={1.75} />{fail.text}</div>;
 }
 

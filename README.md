@@ -54,6 +54,17 @@ cd worker && npm test
 cd extension && npm test
 ```
 
+## Releasing
+
+Every part ships the same version. Set it, commit, then push a tag:
+
+```bash
+node scripts/version.mjs 0.4.3     # phone (bumps versionCode), extension, desktop, site, Cargo
+git commit -am "Stash 0.4.3" && git tag v0.4.3 && git push origin main v0.4.3
+```
+
+The Release workflow refuses a tag whose version differs from any part (`node scripts/version.mjs --check v0.4.3`), then builds the APK, the Mac dmg, the Windows installers and the extension zip into a GitHub Release.
+
 ## Notes
 
 - Saves are classified by simple rules on the device. If the Worker has a `TYPESAFE_API_KEY`, it uses TypeSafe's Jev model instead (see `worker/README.md`). Classifying sends the saved content to TypeSafe.

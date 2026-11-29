@@ -35,7 +35,8 @@ test('isComplete wants all 8', () => {
 });
 
 test('pairFail words each failed claim the way FLOW.md does', () => {
-  assert.deepEqual(pairFail(0), { kind: 'offline', text: 'No internet.' });
+  assert.deepEqual(pairFail(0, undefined, false), { kind: 'offline', text: 'No internet.' });
+  assert.deepEqual(pairFail(0, undefined, true), { kind: 'unreachable', text: "Can't reach your library." });
   assert.deepEqual(pairFail(410), { kind: 'expired', text: 'This code expired. Ask for a new one.' });
   assert.equal(pairFail(404).kind, 'invalid');
   assert.equal(pairFail(400).text, "That's not a Stash code.");

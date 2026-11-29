@@ -27,6 +27,13 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Every part ships the tag's version; set it first with `node scripts/version.mjs x.y.z`.
+      - name: Check versions match the tag
+        run: node scripts/version.mjs --check "$TAG"
       - name: Create the draft release
         run: |
           gh release view "$TAG" >/dev/null 2>&1 ||
@@ -76,7 +83,7 @@ jobs:
 
   mac:
     needs: draft
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

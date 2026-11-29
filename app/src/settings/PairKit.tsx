@@ -4,7 +4,7 @@
 // the desktop bundle.
 import { router } from 'expo-router';
 import {
-  ArrowRight, Check, CircleX, Laptop, type LucideIcon, Puzzle, ScanLine, Smartphone, TimerOff, WifiOff,
+  ArrowRight, Check, CircleX, CloudOff, Laptop, type LucideIcon, Puzzle, ScanLine, Smartphone, TimerOff, WifiOff,
 } from 'lucide-react-native';
 import qrcode from 'qrcode-generator';
 import { type ReactNode, useEffect, useMemo } from 'react';
@@ -141,7 +141,10 @@ export type Fail = { kind: 'expired' | 'offline' | 'invalid' | 'other'; text: st
 export function claimFail(e: unknown): Fail {
   const status = e instanceof SyncError ? e.status : -1;
   if (status === 410) return { kind: 'expired', text: 'This code expired. Ask for a new one.', icon: TimerOff };
-  if (status === 0) return { kind: 'offline', text: 'No internet.', icon: WifiOff };
+  // shortcut: React Native has no navigator.onLine, so the phone always says the library; add expo-network if "No internet." matters there.
+  if (status === 0) return globalThis.navigator?.onLine === false
+    ? { kind: 'offline', text: 'No internet.', icon: WifiOff }
+    : { kind: 'offline', text: 'Can’t reach your library.', icon: CloudOff };
   if (status === 400 || status === 404 || e === 'invalid') return NOT_A_CODE;
   if (status === 429) return { kind: 'other', text: 'Too many tries. Wait a while, then ask for a new code.', icon: TimerOff };
   return { kind: 'other', text: (e instanceof Error && e.message) || 'That didn’t work. Try again.', icon: CircleX };

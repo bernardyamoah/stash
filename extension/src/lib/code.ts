@@ -32,13 +32,14 @@ export function linkBaseUrl(raw: string): string | null {
   return u ? decodeURIComponent(u) : null;
 }
 
-export type PairFail = { kind: 'expired' | 'invalid' | 'offline' | 'other'; text: string };
+export type PairFail = { kind: 'expired' | 'invalid' | 'offline' | 'unreachable' | 'other'; text: string };
 
 /** What a failed claim says (FLOW.md Errors, word for word), by the Worker's status (0: no answer). */
-export function pairFail(status: number, message?: string): PairFail {
+export function pairFail(status: number, message?: string, online = globalThis.navigator?.onLine ?? true): PairFail {
   switch (status) {
     case 0:
-      return { kind: 'offline', text: 'No internet.' };
+      // No answer while the network is up: the library (or its DNS) is the problem, not the Wi-Fi.
+      return online ? { kind: 'unreachable', text: "Can't reach your library." } : { kind: 'offline', text: 'No internet.' };
     case 410:
       return { kind: 'expired', text: 'This code expired. Ask for a new one.' };
     case 400:

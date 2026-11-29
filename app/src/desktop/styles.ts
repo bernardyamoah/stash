@@ -319,7 +319,8 @@ a.btn.btn-primary{color:var(--on-ink)}
 .pdemo-qr svg{width:100%;height:100%;display:block}
 .onboard{position:fixed;inset:0;z-index:52;background:var(--bg);display:flex;flex-direction:column;align-items:center;overflow-y:auto;animation:fade 200ms var(--ease-out)}
 .onboard-top{align-self:stretch;height:64px;flex:none;display:flex;align-items:flex-end;padding:0 20px}
-.app[data-shell=true]~.onboard .onboard-top,.onboard-top:has(.back){padding-left:20px}
+/* Mac shell: the traffic lights sit at (21,42), so Back/Close starts past them, centred on their row. */
+.app[data-shell=true]~.onboard .onboard-top{padding:25px 20px 0 92px;align-items:flex-start}
 .onboard .back{height:32px;padding:0 10px;gap:6px;font-size:13px}
 .onboard-col{width:420px;max-width:calc(100vw - 32px);margin:auto 0;padding:24px 0 48px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 .onboard-col>*{animation:rise 300ms var(--ease-out) both}
