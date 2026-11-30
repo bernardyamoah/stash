@@ -539,8 +539,11 @@ a.btn.btn-primary{color:var(--on-ink)}
 :is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close])[data-disabled]{opacity:.4;pointer-events:none}
 @media (hover:hover) and (pointer:fine){:is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close]):not(.ibtn,[data-variant]):hover{background:var(--sunken)}}
 /* Head controls 2: sort is a word with a chevron. */
-.lcs{display:flex;align-items:center;gap:6px;flex:none}
-[data-slot=button].lc-sort{width:auto;min-width:0;aspect-ratio:auto;height:30px;padding:0 8px;gap:4px}
+.lcs{display:flex;align-items:center;gap:8px;flex:none}
+[data-slot=button].hchip{width:auto;min-width:0;aspect-ratio:auto;height:28px;padding:0 10px;gap:6px;border-radius:8px;background:var(--sunken);color:var(--text-primary);font:13px/16px var(--w450);transition:background-color 150ms ease,scale 150ms var(--ease-out)}
+[data-slot=button].hchip[data-open]{background:var(--border)}
+[data-slot=button].hchip[data-variant=solid]{background:var(--ink);color:var(--on-ink)}
+@media (hover:hover) and (pointer:fine){[data-slot=button].hchip:not([data-variant]):hover{background:var(--border)}}
 /* Icon buttons keep .ibtn; ui-sdk's Toggle marks the pressed place. */
 .rail .ibtn[data-pressed]{background:var(--border)}
 /* Tooltips: the ink label, 125ms grow, instant within a group. */

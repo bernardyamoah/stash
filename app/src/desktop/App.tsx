@@ -97,7 +97,7 @@ export function DesktopApp() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const [reading, setReading] = useState<Item | null>(null);
-  const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number } | null>(null);
+  const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number; from?: 'sort' } | null>(null);
   const [adding, setAdding] = useState(false);
   const [newBoard, setNewBoard] = useState<{ thenAdd: string[]; rename?: Board } | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void } | null>(null);
@@ -583,7 +583,7 @@ export function DesktopApp() {
   const sortMenu = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const pick = (s: Sort) => () => { setSort(s); pref.set('sort', s); };
-    setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 180, items: [
+    setMenu({ at: { x: r.left, y: r.bottom + 6 }, width: 180, from: 'sort', items: [
       { label: 'Newest first', icon: sort === 'newest' ? Check : undefined, onSelect: pick('newest') },
       { label: 'Oldest first', icon: sort === 'oldest' ? Check : undefined, onSelect: pick('oldest') },
       { label: 'Title', icon: sort === 'title' ? Check : undefined, onSelect: pick('title') },
@@ -591,10 +591,10 @@ export function DesktopApp() {
   };
   const pickView = (m: 'grid' | 'list') => { setMode(m); pref.set('view', m); };
   const sortLabel = sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title';
-  // Head controls 2 (segmented view): sort is a word, the view a two-part control, Select an icon.
+  // Head controls 2, sort and Select as D (one material): chips cut from the view's own track; Done is the row's one ink.
   const controls = items.length ? (
     <span className="lcs">
-      <Button className="lc-sort" title="Sort" onClick={sortMenu}>
+      <Button className="hchip" title="Sort" data-open={menu?.from === 'sort' ? '' : undefined} onClick={sortMenu}>
         {sortLabel}<ChevronDown size={14} color={c.textSecondary} strokeWidth={1.75} />
       </Button>
       <SegmentedControl className="lc-view" aria-label="View" value={mode} onValueChange={(v) => v && pickView(v as 'grid' | 'list')}>
@@ -603,11 +603,9 @@ export function DesktopApp() {
         <SegmentedControlItem value="list" aria-label="List"><List size={14} color={c.textPrimary} strokeWidth={1.75} /></SegmentedControlItem>
       </SegmentedControl>
       {selecting ? (
-        <Button data-variant="solid" aria-label="Done selecting" onClick={clearSelection}>
-          <Check size={16} color="currentColor" strokeWidth={2} />Done
-        </Button>
+        <Button className="hchip" data-variant="solid" onClick={clearSelection}><Check size={14} color="currentColor" strokeWidth={2} />Done</Button>
       ) : (
-        <IconButton label="Select" onClick={() => setPicking(true)}><ListChecks size={16} color="currentColor" strokeWidth={1.75} /></IconButton>
+        <Button className="hchip" onClick={() => setPicking(true)}><ListChecks size={14} color={c.textPrimary} strokeWidth={1.75} />Select</Button>
       )}
     </span>
   ) : null;
