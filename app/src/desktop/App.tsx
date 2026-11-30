@@ -183,6 +183,8 @@ export function DesktopApp() {
   }, [view, query, filters, sort, searching]);
   const library = useLive(allItems);
   // The accent dot: clips saved since Clipboard was last opened.
+  // The rail's All items shows the four newest pictures, live.
+  const covers = useMemo(() => library.filter((i) => i.media && i.status === 'ready').slice(0, 4).map((i) => shown(i).media!), [library]);
   const clipsWaiting = useMemo(() => {
     const ids = new Set(clipIds().slice(0, 20));
     return library.some((i) => ids.has(i.id) && i.created > clipsSeen);
@@ -617,7 +619,7 @@ export function DesktopApp() {
         {/* The title band: the traffic lights, then the toggle, in the same place open or hidden. The content
             starts under it, so its top edge never moves and never runs under the lights. */}
         <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
-        <Sidebar view={view} go={go} boards={boards} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+        <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
           onFind={() => setCommanding(true)} onSave={() => setAdding(true)}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
@@ -747,8 +749,8 @@ export function DesktopApp() {
 /** Sidebar D, "Rail and panel" (picked 30 Nov 2026; the storyboard canvas, "Sidebar · D"): a 48px rail that always
  *  shows (All items, Clipboard, Trash; sync and Settings at its foot) and a 192px board panel the toggle slides
  *  away: "Stash" with Search and Add, New board, then the boards. */
-function Sidebar({ view, go, boards, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
-  view: View; go: (v: View) => void; boards: Board[]; clipsWaiting: boolean; over: string | null;
+function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
+  view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
   pairing: ReturnType<typeof usePairing>; open: boolean; onFind: () => void; onSave: () => void;
   onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
 }) {
@@ -769,7 +771,9 @@ function Sidebar({ view, go, boards, clipsWaiting, over, pairing, open, onFind, 
         <IconButton label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
         <span className="rail-gap" aria-hidden />
         {/* Line icons, as the Codex rail draws its places. */}
-        <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}><LayoutGrid size={20} color={icon(at('all'))} strokeWidth={1.75} /></IconButton>
+        <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}>
+          <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
+        </IconButton>
         <IconButton label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
           <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
           {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}

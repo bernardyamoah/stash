@@ -70,6 +70,11 @@ body:has(.app[data-shell=true]){background:transparent}
 .rail .ibtn{width:36px;height:36px;border-radius:10px}
 .rail .ibtn[aria-pressed=true]{background:var(--border)}
 .rail .spacer{flex:1}
+/* All items: the four newest pictures, live, in a 2 x 2 of rounded cells. */
+.rail .mosaic{display:grid;grid-template-columns:9px 9px;grid-auto-rows:9px;gap:2px}
+.rail .mosaic span{background:var(--sunken);border-radius:3px;overflow:hidden;position:relative}
+.rail .mosaic span::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.rail .mosaic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rail-gap{height:8px;flex:none}
 .rail .tip{top:50%;left:calc(100% + 8px);translate:0 -50%;transform-origin:left center}
 .rail-dot{position:absolute;top:5px;right:5px;width:7px;height:7px}
