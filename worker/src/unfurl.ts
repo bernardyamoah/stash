@@ -153,11 +153,23 @@ export function fromSyndication(j: any): Unfurl | null {
   const mp4 = ((m?.video_info?.variants ?? []) as Variant[])
     .filter((v) => v.content_type === 'video/mp4')
     .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
-  return {
+  const who = {
     author: j.user.name,
     handle: '@' + j.user.screen_name,
     // The post's avatar rides in icon: X's logo on the meta line comes from SourceMark, not the favicon.
     icon: j.user.profile_image_url_https?.replace('_normal.', '_200x200.'),
+  };
+  // An X Article: the post itself is only its t.co link, so the card comes from the article.
+  const a = j.article;
+  if (a?.title) {
+    const cover = a.cover_media?.media_info;
+    return {
+      ...who, title: a.title, text: a.preview_text?.trim() || undefined, ogType: 'article',
+      image: cover?.original_img_url, w: cover?.original_img_width, h: cover?.original_img_height,
+    };
+  }
+  return {
+    ...who,
     // A clip is typed Video, whose card captions with the title (as TikTok's description does).
     title: mp4 && text ? text : undefined,
     text: text || undefined,

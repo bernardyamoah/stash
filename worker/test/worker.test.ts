@@ -562,6 +562,10 @@ describe('unfurl and SSRF', () => {
     });
     expect(fromSyndication(samples.link)?.text).toMatch(/the Twitter <iframe>[\s\S]*vercel\.com\/blog\/introduci…$/);
     expect(fromSyndication(samples.tombstone)).toBeNull();
+    expect(fromSyndication(samples.article)).toMatchObject({
+      title: 'How to Make Your Product Unforgettable (The Most Ignored Skill in Design)', ogType: 'article',
+      image: 'https://pbs.twimg.com/media/HYPrLx8XUAAmUT5.jpg', w: 1813, h: 725,
+    });
 
     const spy = web({
       'https://cdn.syndication.twimg.com/tweet-result?id=1668408059125702661&lang=en&token=': () => Response.json(samples.video),

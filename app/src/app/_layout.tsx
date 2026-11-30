@@ -9,6 +9,7 @@ import { plural } from '../organise/data';
 import { onFiled, startSync, usePairing } from '../sync';
 import { useColors } from '../theme';
 import { SnackHost, snack } from '../ui/Snackbar';
+import { refreshXArticles } from '../save';
 import { checkForUpdate } from '../update/store';
 import { APK } from '../update/UpdateRow';
 
@@ -21,6 +22,7 @@ export default function RootLayout() {
     text: f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`,
     undo: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])),
   })), []);
+  useEffect(() => void refreshXArticles(), []);
   useEffect(() => {
     void checkForUpdate(APK);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void checkForUpdate(APK));

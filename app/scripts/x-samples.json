@@ -1,5 +1,5 @@
 {
- "_note": "Real cdn.syndication.twimg.com/tweet-result answers, saved 29 Nov 2026.",
+ "_note": "Real cdn.syndication.twimg.com/tweet-result answers, saved 29 Nov 2026; article on 30 Nov 2026.",
  "photo": {
   "__typename": "Tweet",
   "favorite_count": 1889641,
@@ -682,5 +682,67 @@
     "text": "This post was deleted by the post author. Learn more"
    }
   }
+ },
+ "article": {
+  "__typename": "Tweet",
+  "favorite_count": 143,
+  "lang": "zxx",
+  "possibly_sensitive": false,
+  "created_at": "2026-11-28T22:23:24.000Z",
+  "display_text_range": [
+   0,
+   23
+  ],
+  "entities": {
+   "urls": [
+    {
+     "display_url": "x.com/i/article/2126…",
+     "expanded_url": "https://x.com/i/article/2126781712977846272",
+     "indices": [
+      0,
+      23
+     ],
+     "url": "https://t.co/nNvlaotSJm"
+    }
+   ]
+  },
+  "id_str": "2126804177456132430",
+  "text": "https://t.co/nNvlaotSJm",
+  "user": {
+   "id_str": "1959978480269213696",
+   "name": "Tobi",
+   "screen_name": "tobiadonadon_",
+   "is_blue_verified": true,
+   "profile_image_shape": "Circle",
+   "verified": false,
+   "profile_image_url_https": "https://pbs.twimg.com/profile_images/2102052243289554944/2B95fYbk_normal.jpg"
+  },
+  "edit_control": {
+   "edit_tweet_ids": [
+    "2126804177456132430"
+   ],
+   "editable_until_msecs": "1795908204000",
+   "edits_remaining": "5",
+   "is_edit_eligible": false
+  },
+  "conversation_count": 5,
+  "news_action_type": "conversation",
+  "article": {
+   "cover_media": {
+    "id": "QXBpTWVkaWE6DAAFCgABHYPrLx8XUAAKAAIbMz4LG9tAAAAA",
+    "media_info": {
+     "__typename": "ApiImage",
+     "original_img_height": 725,
+     "original_img_url": "https://pbs.twimg.com/media/HYPrLx8XUAAmUT5.jpg",
+     "original_img_width": 1813
+    }
+   },
+   "id": "QXJ0aWNsZUVudGl0eToyMTI2NzgxNzEyOTc3ODQ2Mjcy",
+   "preview_text": "close your eyes and think of Netflix.\nyou didn't picture the homepage. you heard \"ta-dum\".\nsame with the Mac startup chime. the ding when Apple Pay goes through.\nyou couldn't draw those screens from",
+   "rest_id": "2126781712977846272",
+   "title": "How to Make Your Product Unforgettable (The Most Ignored Skill in Design)"
+  },
+  "isEdited": false,
+  "isStaleEdit": false
  }
 }

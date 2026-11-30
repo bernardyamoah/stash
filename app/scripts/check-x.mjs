@@ -43,6 +43,13 @@ assert.equal(l.video, undefined);
 assert.equal(fromSyndication(s.text).text, 'just setting up my twttr');
 assert.equal(fromSyndication(s.text).author, 'jack');
 
+// An X Article: the post is only a t.co link, so title, preview and cover come from the article.
+const a = fromSyndication(s.article);
+assert.equal(a.title, 'How to Make Your Product Unforgettable (The Most Ignored Skill in Design)');
+assert.ok(a.text.startsWith('close your eyes and think of Netflix.'), a.text);
+assert.deepEqual([a.image, a.w, a.h, a.ogType], ['https://pbs.twimg.com/media/HYPrLx8XUAAmUT5.jpg', 1813, 725, 'article']);
+assert.equal(a.handle, '@' + s.article.user.screen_name);
+
 // Deleted post or empty answer: null, so unfurl falls back to oEmbed.
 assert.equal(fromSyndication(s.tombstone), null);
 assert.equal(fromSyndication({}), null);

@@ -2,7 +2,8 @@
 // preview fetch then fills it in (or marks it Failed, which offers Retry).
 import type { SharePayload } from '../modules/stash-share';
 import { classify, cleanUrl, hostOf, tagsFor } from './classify';
-import { type Item, findByUrl, getItem, insertItem, newId, updateItem } from './db';
+import { type Item, db, findByUrl, getItem, insertItem, newId, updateItem } from './db';
+import { Storage } from 'expo-sqlite/kv-store';
 import { pref } from './settings/prefs';
 import { sourceFromReferrer } from './sources';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -129,6 +130,29 @@ export async function fill(item: Item): Promise<SaveResult> {
     updateItem(item.id, { status: 'failed' });
     return { kind: e instanceof OfflineError ? 'offline' : 'saved', item: { ...item, status: 'failed' } };
   }
+}
+
+/** X Articles saved before Stash read them landed as an empty post ("x.com/i/article/…"). Once per device, fetch them
+ *  again, only where X now answers with the article, so a bad fetch never costs a save what it had. */
+export async function refreshXArticles() {
+  if (Storage.getItemSync('fix.xArticles') === '1') return;
+  const rows = db.getAllSync<{ id: string; url: string }>(
+    `SELECT id, url FROM items WHERE deleted IS NULL AND type = 'post' AND (text LIKE 'x.com/i/article/%' OR url LIKE '%x.com/%/article/%')`,
+  );
+  let done = true;
+  for (const { id, url } of rows) {
+    const item = getItem(id);
+    if (!item) continue;
+    if (url.includes('/article/')) { updateItem(id, { type: 'article' }); continue; } // its page already gave the card
+    try {
+      if ((await preview(url)).ogType !== 'article') continue;
+    } catch {
+      done = false;
+      continue;
+    }
+    await fill(item);
+  }
+  if (done) Storage.setItemSync('fix.xArticles', '1');
 }
 
 async function keep(id: string, url: string): Promise<string> {

@@ -37,7 +37,8 @@ export function classify({ url, mime, text, ogType }: ClassifyInput): ItemType {
     const path = url.replace(/^https?:\/\/[^/?#]+/i, '').toLowerCase();
     if (is(host, 'tiktok.com', 'youtube.com', 'youtu.be', 'vimeo.com')) return 'video';
     if (is(host, 'instagram.com')) return /^\/(reels?|tv)\//.test(path) ? 'video' : 'image';
-    if (is(host, 'x.com', 'twitter.com', 'threads.net', 'threads.com', 'bsky.app')) return 'post';
+    if (is(host, 'x.com', 'twitter.com')) return ogType === 'article' || path.includes('/article/') ? 'article' : 'post';
+    if (is(host, 'threads.net', 'threads.com', 'bsky.app')) return 'post';
     if (is(host, 'mobbin.com', 'screenlane.com', 'pageflows.com')) return 'design';
     if (is(host, 'dribbble.com', 'behance.net', 'pinterest.com', 'pin.it')) return 'image';
     if (/\.(png|jpe?g|webp|gif|avif)(\?|$)/.test(path)) return 'image';
