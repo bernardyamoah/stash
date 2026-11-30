@@ -1,7 +1,7 @@
 {
   "name": "stash-desktop",
   "private": true,
-  "version": "0.4.10",
+  "version": "0.4.11",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --target aarch64-apple-darwin",
