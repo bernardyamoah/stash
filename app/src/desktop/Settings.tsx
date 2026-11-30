@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { CodeBoxes, ago } from '../settings/Pairing';
 import { KIND_ICON } from '../settings/PairKit';
 import { ABOUT_LINKS } from '../settings/links';
-import { libraryCounts } from '../settings/prefs';
+import { libraryCounts, setPref, usePref } from '../settings/prefs';
 import { claimCode, createLibrary, forgetDevice, listDevices, newRecoveryCode, recoveryMade, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
 import { toast } from './toast';
@@ -46,6 +46,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
   const [about, setAbout] = useState(false);
   const installed = useUpdate().installed;
   const paired = pairing.state === 'paired';
+  const fileSaves = usePref('fileSaves');
 
   const [made, setMade] = useState<number | null | undefined>(undefined); // undefined: not known yet
   const [recovery, setRecovery] = useState<string | null>(null);
@@ -84,6 +85,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
             </Row>
           ) : null}
         </Group>
+
+        {paired ? (
+          <Group label="Saving">
+            <Row title="File new saves into boards">
+              <Toggle label="File new saves into boards" on={fileSaves} onChange={(on) => setPref('fileSaves', on)} />
+            </Row>
+          </Group>
+        ) : null}
 
         <Group label="Shortcut">
           <Row title="Open Stash from the menu bar"><Keys keys={['⌥', '⇧', 'Space']} /></Row>

@@ -19,7 +19,7 @@ import {
 import { type Filters, addRecent, filterOptions, find, topTags } from '../find/query';
 import { plural, purgeExpired } from '../organise/data';
 import { describeSource, timeAgo } from '../sources';
-import { startSync, syncNow, usePairing } from '../sync';
+import { onFiled, startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
 import { IlloBoard, IlloClipboard, IlloHome, IlloSearch, IlloTrash } from '../ui/Illo';
 import { CommandDialog } from './Command';
@@ -196,6 +196,9 @@ export function DesktopApp() {
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
   useEffect(() => { purgeExpired(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
+  useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`, {
+    action: { label: 'Undo', onClick: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])) },
+  })), []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
   // Mac only: the swap-in-place install is macOS's. Stash lives in the menu bar for days, so it asks
