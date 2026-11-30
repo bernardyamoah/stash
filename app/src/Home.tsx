@@ -21,8 +21,8 @@ import { WhatsNewCard } from './whatsnew/WhatsNewCard';
 import { Press } from './ui/Press';
 import { useDockInset } from './ui/BottomNav';
 import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
-import { IconButton } from './ui/m3/IconButton';
 import { InviteCard } from './shared/InviteCard';
+import { IconButton } from './ui/m3/IconButton';
 import { cssEase, ease, radius, spring, t, type as ty, useColors } from './theme';
 
 function useItems() {
@@ -129,11 +129,11 @@ export function Home() {
           {/* Outside the keyed grid, so a filter change doesn't remount it and re-read the clipboard.
               It rides the scroll like the first row of the feed; the grid pads for it. */}
           <Animated.View pointerEvents="box-none" onLayout={(e) => setClipH(Math.round(e.nativeEvent.layout.height))} style={[styles.clip, { top }, ride]}>
+            <WhatsNewCard />
             <ClipboardRow />
+            <InviteCard />
           </Animated.View>
         </>
-            <WhatsNewCard />
-            <InviteCard />
       )}
       <AppBar
         variant="large"
