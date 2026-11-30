@@ -64,3 +64,10 @@ html, body { width: 960px; height: 540px; overflow: hidden; background: var(--bg
 .vwin { position: absolute; left: 80px; top: 92px; width: 800px; height: 450px; border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 24px 60px -18px rgba(13, 13, 18, 0.22); }
 .vtake { display: block; width: 800px; height: 450px; }
 .nocap .vh2 { visibility: hidden; }
+/* Vertical (9:16) social videos */
+.vert, .vert body, .vert .vframe { width: 540px; height: 960px; }
+.vhook { position: absolute; left: 36px; right: 36px; top: 96px; }
+.vhook .vh { font-size: 46px; letter-spacing: -0.045em; line-height: 1.04; }
+.vcrop { position: absolute; overflow: hidden; border-radius: 20px; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 24px 60px -18px rgba(13, 13, 18, 0.22); }
+.vcrop img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.vcards2 { position: absolute; left: 36px; right: 36px; top: 300px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

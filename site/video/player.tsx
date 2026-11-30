@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 export const BPM = 110
 export const B = 60 / BPM
 export type Scene = { beats: number; render: (t: number) => ReactNode }
-export type Video = { scenes: Scene[] }
+export type Video = { scenes: Scene[]; vertical?: boolean }
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 export const lin = (a: number, b: number, t: number) => clamp((t - a) / (b - a))
