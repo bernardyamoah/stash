@@ -4,9 +4,9 @@ import { Storage } from 'expo-sqlite/kv-store';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import type { Item } from '../db';
-import { type Block, enough, readable } from '../item/readable';
+import { type Block, type Run, enough, readable } from '../item/readable';
 import { describeSource } from '../sources';
-import { useColors } from '../theme';
+import { font, useColors } from '../theme';
 import { SourceMark, Spinner } from '../ui/Card';
 import { shown } from './data';
 import { openUrl } from './tauri';
@@ -28,7 +28,7 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
     const timer = setTimeout(() => ctrl.abort(), 10000);
     fetch(item.url, { signal: ctrl.signal, headers: { Accept: 'text/html' } })
       .then((res) => (res.ok ? res.text() : ''))
-      .then((html) => setBlocks(readable(html.slice(0, 3_000_000))))
+      .then((html) => setBlocks(readable(html.slice(0, 3_000_000), item.url ?? undefined)))
       .catch(() => setBlocks([]))
       .finally(() => clearTimeout(timer));
     return () => { clearTimeout(timer); ctrl.abort(); };
@@ -61,13 +61,26 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
           {blocks === null ? (
             <span style={{ display: 'grid', placeItems: 'center', padding: 24 }}><Spinner color={c.textSecondary} size={20} /></span>
           ) : enough(blocks) ? (
-            blocks.map((b, i) =>
-              b.kind === 'h2' ? <h2 key={i} style={{ fontSize: size + 4 }}>{b.text}</h2>
-              : b.kind === 'h3' ? <h3 key={i} style={{ fontSize: size + 1 }}>{b.text}</h3>
-              : b.kind === 'li' ? <li key={i}>{b.text}</li>
-              : b.kind === 'quote' ? <blockquote key={i}>{b.text}</blockquote>
-              : <p key={i}>{b.text}</p>,
-            )
+            blocks.map((b, i) => {
+              switch (b.kind) {
+                case 'h2': return <h2 key={i} style={{ fontSize: size + 4 }}><Runs runs={b.runs} /></h2>;
+                case 'h3': return <h3 key={i} style={{ fontSize: size + 1 }}><Runs runs={b.runs} /></h3>;
+                case 'li':
+                  return (
+                    <div key={i} style={{ display: 'flex', gap: 10, maxWidth: '65ch' }}>
+                      <span style={{ minWidth: 22, color: c.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{b.n ? `${b.n}.` : '•'}</span>
+                      <span><Runs runs={b.runs} /></span>
+                    </div>
+                  );
+                case 'quote':
+                  return <blockquote key={i} style={{ fontFamily: font.w400, borderLeftColor: c.textTertiary }}><Runs runs={b.runs} /></blockquote>;
+                case 'img': return <Figure key={i} src={b.src} caption={b.caption} />;
+                case 'pre':
+                  return <pre key={i} style={{ margin: 0, padding: '12px 14px', borderRadius: 10, background: c.sunken, overflowX: 'auto', font: `14px/21px ${font.mono}`, color: c.textPrimary }}>{b.text}</pre>;
+                case 'hr': return <hr key={i} style={{ width: 48, margin: '8px auto', border: 0, borderTop: `1px solid ${c.border}` }} />;
+                default: return <p key={i}><Runs runs={b.runs} /></p>;
+              }
+            })
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'flex-start' }}>
               {item.text ? <p>{item.text}</p> : null}
@@ -77,5 +90,36 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
         </article>
       </div>
     </div>
+  );
+}
+
+function Runs({ runs }: { runs: Run[] }) {
+  const c = useColors();
+  return (
+    <>
+      {runs.map((r, k) => {
+        const style = {
+          fontFamily: r.b ? font.w600 : r.i ? font.w400i : undefined,
+          ...(r.code ? { fontFamily: font.mono, fontSize: '0.85em' } : null),
+        };
+        return r.href ? (
+          <a key={k} href={r.href} onClick={(e) => { e.preventDefault(); openUrl(r.href); }} style={{ ...style, color: c.accentInk, textDecoration: 'underline' }}>{r.text}</a>
+        ) : <span key={k} style={style}>{r.text}</span>;
+      })}
+    </>
+  );
+}
+
+/** An article image at its own shape, outlined like the cover, with its caption; gone if it fails to load. */
+function Figure({ src, caption }: { src: string; caption?: string }) {
+  const c = useColors();
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return (
+    <figure style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <img src={src} alt={caption ?? ''} loading="lazy" referrerPolicy="no-referrer" onError={() => setGone(true)}
+        style={{ width: '100%', borderRadius: 12, outline: `1px solid ${c.mediaOutline}`, outlineOffset: -1, background: c.sunken }} />
+      {caption ? <figcaption style={{ fontSize: 13, lineHeight: '18px', color: c.textSecondary }}>{caption}</figcaption> : null}
+    </figure>
   );
 }

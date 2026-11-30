@@ -46,12 +46,35 @@ const page = `<html><body><nav><ul><li>Home</li><li>About</li></ul></nav>
 <h2>Quiet &amp; calm</h2><blockquote><p>A quiet interface steps back.</p></blockquote>
 <ul><li>One loud thing</li></ul><figure><img src="x"><figcaption><p>caption</p></figcaption></figure>
 <p> </p></article><footer><p>© 2026</p></footer></body></html>`;
-assert.deepEqual(readable(page), [
+const flat = (bs) => bs.map((b) => ('text' in b ? { kind: b.kind, text: b.text } : b));
+assert.deepEqual(flat(readable(page)), [
   { kind: 'p', text: 'Most products are loud by default. Every surface competes.' },
   { kind: 'h2', text: 'Quiet & calm' },
   { kind: 'quote', text: 'A quiet interface steps back.' },
   { kind: 'li', text: 'One loud thing' },
 ]);
+assert.deepEqual(readable(page)[0].runs, [{ text: 'Most products are ' }, { text: 'loud', i: true }, { text: ' by default. Every surface competes.' }]);
+
+// Formatting and media: runs, links made absolute, numbered lists, figures, code, dividers, lazy images, no icons.
+const rich = readable(`<article><h1>Title</h1>
+<p>Has a <strong>sound <em>world</em></strong>, <a href="/study">read it</a> or <a href="javascript:x">not</a>, <code>play()</code>.</p>
+<ol><li>first</li><li>second <b>one</b></li></ol>
+<figure><img data-src="img/a.jpg" src="data:image/gif;base64,R0"><figcaption>The <em>location</em> matters.</figcaption></figure>
+<hr><pre><code>play('confirm')
+  .then(done)</code></pre>
+<p>Logo <img src="https://cdn.x.com/i.png" width="16"> inline <img src="//cdn.x.com/b.png"></p><hr></article>`, 'https://site.com/blog/post?x=1');
+assert.deepEqual(rich[0].runs, [
+  { text: 'Has a ' }, { text: 'sound ', b: true }, { text: 'world', b: true, i: true }, { text: ', ' },
+  { text: 'read it', href: 'https://site.com/study' }, { text: ' or not, ' }, { text: 'play()', code: true }, { text: '.' },
+]);
+assert.deepEqual(rich.slice(1, 3).map((b) => [b.kind, b.n, b.text]), [['li', 1, 'first'], ['li', 2, 'second one']]);
+assert.deepEqual(rich[3], { kind: 'img', src: 'https://site.com/blog/img/a.jpg', caption: 'The location matters.' });
+assert.deepEqual(rich[4], { kind: 'hr' });
+assert.deepEqual(rich[5], { kind: 'pre', text: "play('confirm')\n  .then(done)" });
+assert.equal(rich[6].text, 'Logo inline');
+assert.deepEqual(rich[7], { kind: 'img', src: 'https://cdn.x.com/b.png' });
+assert.equal(rich.length, 8, 'the leading h1 and the trailing hr are dropped');
+assert.deepEqual(readable('<p><img src="./a.png"> <img src="../b/c.png"></p>', 'https://s.com/x/y/post/').map((b) => b.src), ['https://s.com/x/y/post/a.png', 'https://s.com/x/y/b/c.png']);
 assert.equal(enough(readable(page)), false);
 assert.equal(enough([{ kind: 'p', text: 'x'.repeat(500) }]), true);
 assert.deepEqual(readable('<body><div id="root"></div></body>'), []);

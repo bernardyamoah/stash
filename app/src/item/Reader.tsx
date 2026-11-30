@@ -17,7 +17,7 @@ import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
 import { MenuList, Popover } from './Popover';
 import { PrimaryButton } from './parts';
-import { type Block, enough, readable } from './readable';
+import { type Block, type Run, enough, readable } from './readable';
 
 const SIZES = [15, 16, 18, 20, 22];
 const KEY = 'reader.size';
@@ -39,7 +39,7 @@ export function Reader() {
     const timer = setTimeout(() => ctrl.abort(), 10000);
     fetch(item.url, { signal: ctrl.signal, headers: { 'User-Agent': UA, Accept: 'text/html' } })
       .then((res) => (res.ok ? res.text() : ''))
-      .then((html) => setBlocks(readable(html.slice(0, 3_000_000))))
+      .then((html) => setBlocks(readable(html.slice(0, 3_000_000), item.url ?? undefined)))
       .catch(() => setBlocks([]))
       .finally(() => clearTimeout(timer));
     return () => { clearTimeout(timer); ctrl.abort(); };
@@ -91,18 +91,45 @@ export function Reader() {
           {blocks === null ? (
             <View style={styles.loading}><Spinner color={c.textSecondary} size={20} /></View>
           ) : enough(blocks) ? (
-            blocks.map((b, i) =>
-              b.kind === 'h2' ? <Text key={i} selectable style={[head(size + 4), styles.headGap]}>{b.text}</Text>
-              : b.kind === 'h3' ? <Text key={i} selectable style={[head(size + 1), styles.headGap]}>{b.text}</Text>
-              : b.kind === 'li' ? (
-                <View key={i} style={styles.li}>
-                  <Text style={[body, { color: c.textSecondary }]}>•</Text>
-                  <Text selectable style={[body, { flex: 1 }]}>{b.text}</Text>
-                </View>
-              )
-              : b.kind === 'quote' ? <Text key={i} selectable style={[body, styles.quote, { fontFamily: font.w400i, color: c.textSecondary }]}>{b.text}</Text>
-              : <Text key={i} selectable style={body}>{b.text}</Text>,
-            )
+            blocks.map((b, i) => {
+              const text = (runs: Run[], style: object) => (
+                <Text key={i} selectable style={style}>
+                  {runs.map((r, k) => (
+                    <Text
+                      key={k}
+                      onPress={r.href ? () => Linking.openURL(r.href!) : undefined}
+                      style={[
+                        r.b ? { fontFamily: font.w600 } : r.i ? { fontFamily: font.w400i } : null,
+                        r.code ? { fontFamily: font.mono, fontSize: Math.round(size * 0.85) } : null,
+                        r.href ? { color: c.accentInk, textDecorationLine: 'underline' } : null,
+                      ]}
+                    >{r.text}</Text>
+                  ))}
+                </Text>
+              );
+              switch (b.kind) {
+                case 'h2': return text(b.runs, [head(size + 4), styles.headGap]);
+                case 'h3': return text(b.runs, [head(size + 1), styles.headGap]);
+                case 'li':
+                  return (
+                    <View key={i} style={styles.li}>
+                      <Text style={[body, styles.mark, { color: c.textSecondary }]}>{b.n ? `${b.n}.` : '•'}</Text>
+                      {text(b.runs, [body, { flex: 1 }])}
+                    </View>
+                  );
+                case 'quote':
+                  return <View key={i} style={[styles.quote, { borderColor: c.textTertiary }]}>{text(b.runs, [body, { color: c.textSecondary }])}</View>;
+                case 'img': return <Figure key={i} src={b.src} caption={b.caption} />;
+                case 'pre':
+                  return (
+                    <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={[styles.pre, { backgroundColor: c.sunken }]} contentContainerStyle={styles.preInner}>
+                      <Text selectable style={{ fontFamily: font.mono, fontSize: 14, lineHeight: 21, color: c.textPrimary }}>{b.text}</Text>
+                    </ScrollView>
+                  );
+                case 'hr': return <View key={i} style={styles.hr}><View style={[styles.rule, { backgroundColor: c.border }]} /></View>;
+                default: return text(b.runs, body);
+              }
+            })
           ) : (
             <View style={{ gap: 16 }}>
               {item.text ? <Text selectable style={body}>{item.text}</Text> : null}
@@ -150,6 +177,29 @@ export function Reader() {
   );
 }
 
+/** An article image at its own shape (16:9 until it loads), outlined like the cover, with its caption. */
+function Figure({ src, caption }: { src: string; caption?: string }) {
+  const c = useColors();
+  const [ratio, setRatio] = useState(16 / 9);
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[styles.figure, { aspectRatio: ratio, backgroundColor: c.sunken }]}>
+        <Image
+          source={{ uri: src }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          onLoad={(e) => e.source.width && e.source.height && setRatio(Math.min(3, Math.max(0.6, e.source.width / e.source.height)))}
+          onError={() => setGone(true)}
+        />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.outline, { borderColor: c.mediaOutline }]} />
+      </View>
+      {caption ? <Text selectable style={{ fontFamily: font.w400, fontSize: 13, lineHeight: 18, color: c.textSecondary }}>{caption}</Text> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   // The pass's small top bar row: 64dp, 48dp icon buttons (MOBILE-PASS G4, G5).
@@ -162,7 +212,13 @@ const styles = StyleSheet.create({
   loading: { paddingTop: 24, alignItems: 'center' },
   headGap: { marginTop: 8 },
   li: { flexDirection: 'row', gap: 10 },
-  quote: { paddingLeft: 16 },
+  mark: { minWidth: 22, fontVariant: ['tabular-nums'] },
+  quote: { paddingLeft: 16, borderLeftWidth: 2 },
+  figure: { borderRadius: radius.input, overflow: 'hidden' },
+  pre: { borderRadius: 10, flexGrow: 0 },
+  preInner: { paddingVertical: 12, paddingHorizontal: 14 },
+  hr: { paddingVertical: 8, alignItems: 'center' },
+  rule: { width: 48, height: StyleSheet.hairlineWidth * 2 },
   slider: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   track: { flex: 1, height: 24, flexDirection: 'row', alignItems: 'center' },
   stepCell: { height: 44, alignItems: 'center', justifyContent: 'center' },
