@@ -684,7 +684,7 @@ export function DesktopApp() {
               {searching ? (
                 <>
                   {query ? <span className="qchip">“{query}”<button aria-label="Clear search" onClick={() => setQuery('')}><X size={14} color={c.textSecondary} strokeWidth={2} /></button></span> : null}
-                  <span className="label tnum">{plural(items.length, 'result')}</span>
+                  <span className="label tnum">{plural(ranked ? ranked.closest.length + ranked.rest.length : items.length, 'result')}</span>
                 </>
               ) : title ? (
                 <>
@@ -766,7 +766,7 @@ export function DesktopApp() {
                         {ranked.closest.map((i) => (
                           <button key={i.id} className="press" onClick={() => handlers.open(i)}>
                             <span className="pic">{shown(i).media ? <img src={shown(i).media!} alt="" /> : <span className="words">{i.title ?? i.text}</span>}</span>
-                            <span className="why">{why(i)}</span>
+                            {i.media ? <span className="why">{why(i)}</span> : null}
                           </button>
                         ))}
                       </div>

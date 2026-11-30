@@ -25,7 +25,8 @@ export function Closest({ items, more, onPress }: { items: Item[]; more: boolean
                 <Text numberOfLines={6} style={[ty.label, { color: c.textPrimary }]}>{i.title ?? i.text ?? ''}</Text>
               </View>
             )}
-            <Text numberOfLines={2} style={[ty.supporting, { color: c.textSecondary }]}>{why(i)}</Text>
+            {/* A text save already shows its words; the reason line is for pictures. */}
+            {i.media ? <Text numberOfLines={2} style={[ty.supporting, { color: c.textSecondary }]}>{why(i)}</Text> : null}
           </Press>
         ))}
         {/* Fewer than three keep their width. */}
