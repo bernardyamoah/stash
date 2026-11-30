@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.stash",
+      "sha256_cert_fingerprints": [
+        "9A:92:70:B8:20:DC:DF:B9:8E:FB:3B:26:CF:D7:B6:2A:CE:8D:C5:AF:41:CB:A4:8B:DB:09:B6:AB:36:62:53:58"
+      ]
+    }
+  }
+]

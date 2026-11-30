@@ -17,6 +17,7 @@ import {
 } from '../../settings/PairKit';
 import { deviceName } from '../../settings/Pairing';
 import { parsePairLink } from '../../settings/pairlink';
+import { readInvite } from '../../sync/shared';
 import { claimCode } from '../../sync';
 import { useColors } from '../../theme';
 import { Spinner } from '../../ui/Card';
@@ -69,7 +70,10 @@ export default function Scan() {
     if (state !== 'scan' || how || data === seen.current) return;
     seen.current = data;
     const link = parsePairLink(data);
+    // A board invite's QR opens Join rather than failing as "not a code".
+    const invite = link ? null : readInvite(data);
     if (link) claim(link);
+    else if (invite) router.replace({ pathname: '/join', params: { u: invite.base, c: invite.code } });
     else setState(NOT_A_CODE);
   };
   const again = () => { seen.current = ''; setState('scan'); };
