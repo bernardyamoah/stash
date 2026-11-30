@@ -31,7 +31,8 @@ import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome,
 import { GetApps } from './GetApps';
 import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag } from './Grid';
 import { Reader } from './Reader';
-import { DMG, Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
+import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
+import { DMG, UpdateButton } from './Update';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
@@ -39,7 +40,7 @@ import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
 import { backfillThumbs } from '../thumb';
-import { checkForUpdate, useUpdate } from '../update/store';
+import { checkForUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Close, Confirm, Dialog, IconButton, Menu, type MenuEntry } from './ui';
@@ -756,7 +757,6 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
   const c = useColors();
   const at = (k: View['kind']) => view.kind === k;
   const icon = (on: boolean) => (on ? c.textPrimary : c.textSecondary);
-  const update = useUpdate().update;
   // The sync ring opens the devices popover (D20); the gear opens Settings.
   const [devices, setDevices] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
@@ -782,15 +782,13 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
         {tauri ? null : (
           <IconButton side="right" label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
         )}
+        <UpdateButton />
         <span data-devices-trigger style={{ display: 'contents' }}>
           <IconButton side="right" label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
             <SyncIcon kind={sync.kind} />
           </IconButton>
         </span>
-        <IconButton side="right" label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} />
-          {/* A newer release waits in Settings (stash.pen A1). */}
-          {update && !at('settings') ? <span className="dot rail-dot" style={{ background: c.accent }} /> : null}
-        </IconButton>
+        <IconButton side="right" label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} /></IconButton>
       </nav>
       <div className="side-clip">
         <aside className="side" aria-label="Boards" inert={!open}>

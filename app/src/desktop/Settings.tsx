@@ -11,9 +11,9 @@ import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../the
 import { toast } from './toast';
 import { pref, useLive } from './data';
 import { DEVICE_NAME, RecoveryDialog, defaultLibrary } from './Devices';
-import { invoke, listen, openUrl, tauri } from './tauri';
+import { invoke, openUrl, tauri } from './tauri';
 import { Confirm, Dialog, Mark, Toggle } from './ui';
-import { setUpdateProgress, useUpdate } from '../update/store';
+import { useUpdate } from '../update/store';
 
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
 /** The web build runs in a browser, not on "this Mac". */
@@ -70,7 +70,6 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
     <div className="scroll">
       <div className="settings">
         <div className="display">Settings</div>
-        <UpdateGroup />
 
         <Group label="Clipboard">
           <Row title="Save what I copy">
@@ -183,7 +182,6 @@ function About({ onBack }: { onBack: () => void }) {
           <span className="label" style={{ fontSize: 13 }}>Version {installed}</span>
           {tauri && checked && !update ? <span className="uptodate"><Check size={14} color={c.success} strokeWidth={2} />Up to date</span> : null}
         </div>
-        <UpdateGroup />
         <Group label="Library">
           <Row title="Saves">{value(counts.items.toLocaleString())}</Row>
           <Row title="Boards">{value(counts.boards.toLocaleString())}</Row>
@@ -205,33 +203,6 @@ function About({ onBack }: { onBack: () => void }) {
         </Group>
       </div>
     </div>
-  );
-}
-
-export const DMG = 'Stash-mac-arm64.dmg';
-
-/** A2/A3 in stash.pen "Update variants · Mac": the shell downloads the dmg, checks its SHA-256, swaps
- *  Stash.app in place and relaunches. If that fails (dev build, read-only folder) the dmg opens in the browser. */
-function UpdateGroup() {
-  const { update, progress, installed } = useUpdate();
-  if (!update) return null;
-  const install = () => {
-    setUpdateProgress(0);
-    const off = listen<[number, number]>('update-progress', ([done, total]) => setUpdateProgress(done / (total || update.size)));
-    invoke('install_update', { url: update.url, sha256: update.sha256 }).catch((e) => {
-      off();
-      setUpdateProgress(null);
-      toast(typeof e === 'string' ? e : message(e), { error: true });
-      openUrl(update.url);
-    });
-  };
-  const status = progress === null ? `Installed ${installed}` : progress >= 1 ? 'Relaunching' : `Downloading · ${Math.round(progress * 100)}%`;
-  return (
-    <Group label="Update">
-      <Row title={`Stash ${update.version}`} sub={<>{status}{progress !== null && progress < 1 ? <span className="ubar"><i style={{ transform: `scaleX(${progress})` }} /></span> : null}</>}>
-        {progress === null ? <button className="btn btn-primary press" style={{ height: 32 }} onClick={install}>Install</button> : null}
-      </Row>
-    </Group>
   );
 }
 

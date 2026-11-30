@@ -382,6 +382,10 @@ a.btn.btn-primary{color:var(--on-ink)}
 .dev-row .grow{flex:1;min-width:0}
 .dev-row .dev-value{max-width:120px}
 .dev-row.add{font-family:var(--w450)}
+.dev-row.install{background:var(--sunken)}
+.dev-row.installing{height:auto;padding:9px 8px;flex-direction:column;align-items:stretch;gap:0}
+.dev-line{display:flex;align-items:center;gap:10px}
+.installing .ubar{margin:8px 0 0 26px}
 @media (hover:hover) and (pointer:fine){button.dev-row:hover{background:var(--sunken)}}
 .spin-slow{display:grid;animation:spin 1.6s linear infinite}
 .dialog.center{align-items:center;text-align:center}
