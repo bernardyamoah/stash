@@ -135,9 +135,9 @@ export async function fill(item: Item): Promise<SaveResult> {
 /** X Articles saved before Stash read them landed as an empty post ("x.com/i/article/…"). Once per device, fetch them
  *  again, only where X now answers with the article, so a bad fetch never costs a save what it had. */
 export async function refreshXArticles() {
-  if (Storage.getItemSync('fix.xArticles') === '1') return;
+  if (Storage.getItemSync('fix.xArticles2') === '1') return; // 2: also the ones Jev had retyped as Article
   const rows = db.getAllSync<{ id: string; url: string }>(
-    `SELECT id, url FROM items WHERE deleted IS NULL AND type = 'post' AND (text LIKE 'x.com/i/article/%' OR url LIKE '%x.com/%/article/%')`,
+    `SELECT id, url FROM items WHERE deleted IS NULL AND (text LIKE 'x.com/i/article/%' OR (type = 'post' AND url LIKE '%x.com/%/article/%'))`,
   );
   let done = true;
   for (const { id, url } of rows) {
@@ -152,7 +152,7 @@ export async function refreshXArticles() {
     }
     await fill(item);
   }
-  if (done) Storage.setItemSync('fix.xArticles', '1');
+  if (done) Storage.setItemSync('fix.xArticles2', '1');
 }
 
 async function keep(id: string, url: string): Promise<string> {
