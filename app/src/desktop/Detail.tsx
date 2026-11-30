@@ -38,15 +38,20 @@ export function DetailPanel({ id, open, instant, actions }: { id: string | null;
   const last = useRef<Item | null>(null);
   if (item) last.current = item;
   const shownItem = item ?? last.current;
+  // Was it already open last render? Then a new Body is a swap and crossfades (3.2).
+  const wasOpen = useRef(false);
+  const swap = wasOpen.current && open;
+  useEffect(() => { wasOpen.current = open; });
   return (
     <aside className="panel" data-open={open} data-instant={instant} aria-hidden={!open} aria-label="Item">
-      {shownItem ? <Body key={shownItem.id} item={shownItem} actions={actions} /> : null}
+      {shownItem ? <Body key={shownItem.id} item={shownItem} actions={actions} swap={swap} /> : null}
     </aside>
   );
 }
 
-function Body({ item, actions }: { item: Item; actions: DetailActions }) {
+function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swap: boolean }) {
   const c = useColors();
+  const [fade] = useState(swap); // decided once, at mount: a later re-render never fades it again
   const boards = useLive(() => itemBoards(item.id), [item.id]);
   const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[] } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -94,7 +99,7 @@ function Body({ item, actions }: { item: Item; actions: DetailActions }) {
           <IconButton label="Close" onClick={actions.close}>{icon(X)}</IconButton>
         </span>
       </div>
-      <div className="panel-body">
+      <div className={fade ? 'panel-body swap' : 'panel-body'}>
         <Hero item={item} v={v} />
 
         {(!textual && item.title) || subtitle ? (

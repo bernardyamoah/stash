@@ -29,7 +29,12 @@ const dark = String.raw`
 `;
 
 export const css = String.raw`
-:root{--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-in-out:cubic-bezier(0.77,0,0.175,1);--ease-drawer:cubic-bezier(0.32,0.72,0,1);
+/* --lag: WebKit in Tauri puts a transition's first frame on screen about two frames (32ms) after its
+   clock starts, so a slide showed up a third of the way along. Delaying the edge panels' slides by that
+   much lets them show from the start at the same moment. The sidebar's close still drops its first two
+   frames (the panel's off-screen right edge is drawn only once it moves; a longer delay didn't help).
+   shortcut: measured on WebKit, macOS 27; re-measure (screen recording, frame by frame) if WebKit changes. */
+:root{--lag:32ms;--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-in-out:cubic-bezier(0.77,0,0.175,1);--ease-drawer:cubic-bezier(0.32,0.72,0,1);
   --float:0 12px 32px rgba(13,13,18,.16);--modal:0 20px 48px rgba(13,13,18,.2);--w400:'SchibstedGrotesk-400';--w450:'SchibstedGrotesk-450';--w550:'SchibstedGrotesk-550';--w600:'SchibstedGrotesk-600'}
 html,body,#root{height:100%}
 body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/22px var(--w400),system-ui,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow:hidden;cursor:default}
@@ -55,11 +60,12 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .app[data-shell=true]{background:transparent}
 body:has(.app[data-shell=true]){background:transparent}
 
-/* Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): the window ground, 252 wide */
+/* Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): the window ground, 252 wide.
+   Edge-attached, so it slides on the drawer curve: in 280ms, out 220ms (motion-spec 3.7). */
 .side{position:absolute;left:0;top:0;bottom:0;width:252px;display:flex;flex-direction:column;padding:8px 12px 12px;min-height:0;
-  transition:transform 220ms var(--ease-out),opacity 220ms var(--ease-out),visibility 0s 220ms}
+  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
 .app[data-side=closed] .side{transform:translateX(-252px);opacity:.4;visibility:hidden}
-.app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:0s}
+.app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:var(--lag),var(--lag),0s}
 .side-top{height:64px;flex:none;display:flex;align-items:center;justify-content:flex-end}
 /* Web: no toggle row, so the wordmark lines up with the search bar in the inset main panel (centre 43px down). */
 .app:not([data-shell=true]) .side{padding-top:23px}
@@ -106,15 +112,20 @@ body:has(.app[data-shell=true]){background:transparent}
 
 /* Main column and top bar */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:8px 8px 8px 252px;border:1px solid var(--border);border-radius:14px;
-  transition:transform 220ms var(--ease-out)}
+  transition:transform 220ms var(--ease-drawer) var(--lag)}
 .app[data-laid=closed] .main{margin-left:8px}
 .app[data-side=open] .main{transition-duration:280ms}
 .app[data-laid=closed][data-side=open] .main{transform:translateX(244px)}
+/* Opening: the panel slides right at its wide size, but its content already has the narrow width
+   (App.tsx sets data-fit a frame before the slide), so nothing re-flows when it lands. */
+.app[data-laid=closed][data-fit=narrow] .main{padding-right:244px}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
-.app[data-laid=closed][data-shell=true] .topbar{padding-left:84px}
+/* The frame before an open: the sidebar paints while still off screen, not in the slide's first frame. */
+.app[data-moving=true] .side{visibility:visible;transition-delay:var(--lag),var(--lag),0s}
+.app[data-side=closed][data-shell=true] .topbar{padding-left:84px}
 /* Phone-width browser: the panel keeps the whole width and the open sidebar floats over it. */
 @media (max-width:760px){
-  .app .main,.app[data-laid=closed][data-side=open] .main{margin-left:8px;transform:none}
+  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin-left:8px;transform:none;padding-right:0}
   .app[data-side=open] .side{z-index:40;background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
 }
 .topbar{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 32px 8px;position:relative}
@@ -153,8 +164,9 @@ body:has(.app[data-shell=true]){background:transparent}
 .lc .lc-label{display:inline-flex}
 @media (hover:hover) and (pointer:fine){.lc:not(.lc-done):hover{background:var(--sunken)}}
 @media (max-width:560px){.lc .lc-label{display:none}.lc .lc-narrow{display:inline-flex}.lc,.lc-sort{width:32px;padding:0}.lc-done{width:auto;padding:0 10px}}
-.cols{display:flex;gap:16px;padding:0 32px;align-items:flex-start}
-.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* Masonry (Grid.tsx): one flat list, each card placed in its column by left/top. */
+.cols{position:relative}
+.cols>.dcard{position:absolute;left:0;top:0}
 .empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:72px 32px;text-align:center}
 .illo{display:flex}
 .illo[data-first=true]{animation:rise 300ms var(--ease-out) both}
@@ -178,9 +190,11 @@ img{-webkit-user-drag:none}
 @media (hover:hover) and (pointer:fine){.dcard[data-ready=true]:hover>div>div[tabindex]::after{opacity:1}}
 .dcard>div>div[tabindex]{outline:2px solid transparent;outline-offset:0;transition:outline-color 120ms var(--ease-out)}
 .dcard[data-selected=true]>div>div[tabindex],.dcard[data-open=true]>div>div[tabindex]{outline-color:var(--accent)}
-.pick{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:rgb(255 255 255/.85);box-shadow:inset 0 0 0 1.5px rgb(13 13 18/.25);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity 150ms var(--ease-out)}
-.app[data-selecting=true] .pick,.pick:focus-visible{opacity:1;pointer-events:auto}
-@media (hover:hover) and (pointer:fine){.dcard:hover .pick{opacity:1;pointer-events:auto}}
+.pick{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:rgb(255 255 255/.85);box-shadow:inset 0 0 0 1.5px rgb(13 13 18/.25);opacity:0;pointer-events:none;transition:opacity 150ms var(--ease-out)}
+/* The blur only while the circle shows: a hidden backdrop-filter on every card still costs WebKit a
+   layer per card, re-filtered whenever the grid moves. */
+.app[data-selecting=true] .pick,.pick:focus-visible{opacity:1;pointer-events:auto;backdrop-filter:blur(8px)}
+@media (hover:hover) and (pointer:fine){.dcard:hover .pick{opacity:1;pointer-events:auto;backdrop-filter:blur(8px)}}
 .check{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:var(--accent);display:grid;place-items:center;pointer-events:none;animation:swap 300ms var(--ease-out)}
 .dcard.enter{animation:enter 200ms var(--ease-out) both}
 .lift{transform:scale(1.03);border-radius:14px;position:relative}
@@ -201,14 +215,16 @@ img{-webkit-user-drag:none}
 .fopt[aria-checked=true]{color:var(--text-primary);font-family:var(--w450)}
 @media (hover:hover) and (pointer:fine){.fopt:hover{color:var(--text-primary)}}
 
-/* Detail panel (D02): 420px over the grid. In 280ms, out 220ms, Esc instant (3.2). */
+/* Detail panel (D02): 420px over the grid. In 280ms, out 220ms on the drawer curve, Esc instant (3.2). */
 .scrim-click{position:absolute;inset:0;z-index:20}
 .panel{position:absolute;top:0;right:0;bottom:0;width:420px;background:var(--surface);border-left:1px solid var(--border);z-index:21;display:flex;flex-direction:column;
-  transform:translateX(100%);visibility:hidden;transition:transform 220ms var(--ease-out),visibility 0s 220ms;box-shadow:var(--float)}
-.panel[data-open=true]{transform:none;visibility:visible;transition:transform 280ms var(--ease-out),visibility 0s}
+  transform:translateX(100%);visibility:hidden;transition:transform 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag));box-shadow:var(--float)}
+.panel[data-open=true]{transform:none;visibility:visible;transition:transform 280ms var(--ease-drawer) var(--lag),visibility 0s}
 .panel[data-instant=true]{transition:none}
 .panel-bar{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 20px}
-.panel-body{flex:1;overflow-y:auto;padding:0 24px 32px;display:flex;flex-direction:column;gap:24px;animation:fade 150ms ease}
+.panel-body{flex:1;overflow-y:auto;padding:0 24px 32px;display:flex;flex-direction:column;gap:24px}
+/* Only when another card replaces the content in an open panel; on open it rides in with the panel. */
+.panel-body.swap{animation:fade 150ms ease}
 .hero{border-radius:14px;overflow:hidden;background:var(--sunken);position:relative;display:grid;place-items:center}
 .hero img,.hero video,.hero iframe{width:100%;height:100%;display:block;object-fit:contain;border:0}
 .hero::after{content:'';position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}

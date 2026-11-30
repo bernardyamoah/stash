@@ -52,6 +52,18 @@ const mediaRect = (id: string) => {
   const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
   return (card?.querySelector(':scope>div>div[tabindex]') ?? card?.querySelector('.lthumb') ?? card)?.getBoundingClientRect();
 };
+/** Runs `go` at the first quick frame from now (or after `max` frames): a re-flow can take a few
+ *  frames to paint, and a slide that starts during them shows up already part way along. */
+const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
+  let last = 0;
+  let n = 0;
+  const tick = (t: number) => {
+    if (last && (t - last < 20 || ++n >= max)) return go();
+    last = t;
+    id.current = requestAnimationFrame(tick);
+  };
+  id.current = requestAnimationFrame(tick);
+};
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
@@ -68,7 +80,8 @@ export function DesktopApp() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Select mode from the top bar (D18b): plain clicks toggle until Done, Esc or an empty selection after an action.
   const [picking, setPicking] = useState(false);
-  const clearSelection = useCallback(() => { setSelected(new Set()); setPicking(false); }, []);
+  // Keeps the same empty set, so opening a card doesn't hand every grid card new handlers.
+  const clearSelection = useCallback(() => { setSelected((s) => (s.size ? new Set() : s)); setPicking(false); }, []);
   const selecting = picking || selected.size > 0;
   const anchorId = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -94,12 +107,17 @@ export function DesktopApp() {
   // Sidebar toggle (motion-spec 1, 5): only transforms move. `open` is where it's heading; `laid` is the
   // layout the content panel has, changed once per toggle: at the start of a close (the panel takes
   // its wider size, held in place, then slides left) and at the end of an open (it slides right at
-  // its wider size, then takes the narrower one). A toggle mid-flight reverses from where it is.
-  const [side, setSide] = useState(() => { const open = pref.get('side', '1') === '1' && !narrow(); return { open, laid: open, moving: false }; });
+  // its wider size, then takes the narrower one). `fit` is the width its content has (narrow beside an
+  // open sidebar), always the target. It changes first; the slide starts at the next quiet frame, so
+  // the grid's re-flow (and, opening, the sidebar's paint while still off screen) never eats the
+  // slide's first frames (WebKit starts the clock at the style change). Nothing moves when the slide
+  // ends. A toggle mid-flight reverses from where it is, in one step.
+  const [side, setSide] = useState(() => { const open = pref.get('side', '1') === '1' && !narrow(); return { open, laid: open, fit: open, moving: false }; });
   const sideNow = useRef(side);
   sideNow.current = side;
   const mainRef = useRef<HTMLElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const slide = useRef(0);
   // Apply a layout without animating the jump: the panel is already where the new layout puts it.
   const lay = (next: typeof side, held?: number) => {
     const el = mainRef.current!;
@@ -112,24 +130,33 @@ export function DesktopApp() {
   };
   const commitSide = useCallback(() => {
     clearTimeout(settle.current);
-    const s = sideNow.current;
-    if (s.open && !s.laid) lay({ open: true, laid: true, moving: false });
+    cancelAnimationFrame(slide.current);
+    // `fit` is always the target, so a slide that never started (rAF waits while hidden) lands too.
+    const s = { ...sideNow.current, open: sideNow.current.fit };
+    if (s.open && !s.laid) lay({ ...s, laid: true, moving: false });
     else if (s.moving) setSide({ ...s, moving: false });
   }, []);
   const toggleSide = (open: boolean) => {
     pref.set('side', open ? '1' : '0');
     clearTimeout(settle.current);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setSide({ open, laid: open, moving: false });
-    if (!open && sideNow.current.laid) lay({ open: false, laid: false, moving: true }, SIDE_SHIFT);
-    else setSide((s) => ({ ...s, open, moving: true }));
+    cancelAnimationFrame(slide.current);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setSide({ open, laid: open, fit: open, moving: false });
+    const s = sideNow.current;
+    if (s.moving) setSide({ ...s, open, fit: open });
+    else {
+      // Opening narrows the content in place; closing takes the wider layout, held where it is.
+      if (open) setSide({ ...s, fit: true, moving: true });
+      else if (s.laid) lay({ ...s, laid: false, fit: false, moving: true }, SIDE_SHIFT);
+      quietFrame(slide, () => setSide((x) => ({ ...x, open })));
+    }
     // transitionend never comes for a hidden window or a cancelled transition; this settles it anyway.
-    settle.current = setTimeout(commitSide, open ? 320 : 260);
+    settle.current = setTimeout(commitSide, 420);
   };
   // Narrowing past NARROW closes it, without the slide and without changing the saved choice.
   useEffect(() => {
     if (typeof matchMedia === 'undefined') return;
     const mq = matchMedia(NARROW);
-    const on = () => { if (mq.matches && sideNow.current.open) setSide({ open: false, laid: false, moving: false }); };
+    const on = () => { if (mq.matches && sideNow.current.open) setSide({ open: false, laid: false, fit: false, moving: false }); };
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
@@ -576,26 +603,26 @@ export function DesktopApp() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); endCarry(false); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
-      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
+      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-fit={side.fit ? 'narrow' : 'wide'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
         // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
-        if (side.open && narrow() && !t.closest('.side,.topbar .ibtn')) setSide({ open: false, laid: false, moving: false });
+        if (side.open && narrow() && !t.closest('.side,.topbar .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
       }}>
         <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
           {view.kind === 'settings' || view.kind === 'apps' ? (
             <>
-              <div className="topbar" data-tauri-drag-region>{tauri && side.laid ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}</div>
+              <div className="topbar" data-tauri-drag-region>{tauri && side.open ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}</div>
               {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
                 : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
             </>
           ) : (
             <>
               <div className="topbar" data-tauri-drag-region>
-                {tauri && side.laid ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}
+                {tauri && side.open ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}
                 <label className="search">
                   <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
                   <input ref={searchRef} value={query} placeholder="Search everything" aria-label="Search"
@@ -647,7 +674,7 @@ export function DesktopApp() {
                   ) : searching ? <div className="head"><div className="row-line"><span className="label tnum">{plural(items.length, 'result')}</span>{controls}</div></div> : <div style={{ height: 8 }} />}
                   {items.length === 0 ? empty
                     : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
-                    : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} frozen={side.moving} />}
+                    : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
                 </div>
               </div>
             </>

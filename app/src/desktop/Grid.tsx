@@ -2,7 +2,8 @@
 // Card.tsx inside. The list view is the same items as rows. Cards drag onto boards (D04).
 import { useDraggable } from '@dnd-kit/core';
 import { Check } from 'lucide-react-native';
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { TYPE_LABEL } from '../classify';
 import { type Item, updateItem } from '../db';
 import { fill } from '../save';
@@ -90,48 +91,76 @@ function useFlip(deps: unknown[]) {
 /** When a drag just ended, the click that ends it must not open the card. */
 export const drag = { endedAt: 0 };
 
-type Props = { items: Item[]; openId: string | null; selected: Set<string>; entering: Map<string, number>; handlers: CardHandlers; frozen?: boolean };
+type Props = { items: Item[]; openId: string | null; selected: Set<string>; entering: Map<string, number>; handlers: CardHandlers };
 
-/** `frozen` (the sidebar sliding) keeps the columns as they are; they re-flow once when it settles,
- *  so no card re-renders while the panel moves. */
-export function Masonry({ items, openId, selected, entering, handlers, frozen }: Props) {
+/** One flat list of cards, each placed absolutely in its column. A card that changes column (a new
+ *  width, a re-sort) moves instead of being rebuilt, so its image never reloads or flashes. When the
+ *  sidebar slides, the panel's content box takes its final width on the first frame (styles.ts), so
+ *  the columns change then, under the motion, and nothing re-flows after it. */
+export function Masonry({ items, openId, selected, entering, handlers }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const hold = useRef(frozen);
-  hold.current = frozen;
   useLayoutEffect(() => {
     const el = ref.current!;
-    const ro = new ResizeObserver(() => { if (!hold.current) setWidth(el.clientWidth); });
+    // flushSync: the new columns paint in the frame the width changed, not one frame late.
+    const last = { w: el.clientWidth };
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === last.w) return; // the grid only grew taller
+      last.w = el.clientWidth;
+      flushSync(() => setWidth(last.w));
+    });
     ro.observe(el);
-    setWidth(el.clientWidth);
+    setWidth(last.w);
     return () => ro.disconnect();
   }, []);
-  useLayoutEffect(() => { if (!frozen && ref.current) setWidth(ref.current.clientWidth); }, [frozen]);
   const inner = Math.max(0, width - MARGIN * 2);
   const n = Math.max(1, Math.floor((inner + GUTTER) / (MIN + GUTTER)));
   const colW = Math.floor((inner - GUTTER * (n - 1)) / n);
-  // Newest first, each card into the shortest column.
+  // Newest first, each card into the shortest column (by estimate, so a card's column never
+  // depends on when its fonts or images arrived).
   // shortcut: renders every card; virtualise once a library passes a few thousand items.
   const cols = useMemo(() => {
-    const out = Array.from({ length: n }, () => ({ h: 0, items: [] as Item[] }));
-    for (const item of items) {
-      const col = out.reduce((a, b) => (b.h < a.h ? b : a));
-      col.items.push(item);
-      col.h += estimate(item, colW) + GUTTER;
-    }
-    return out;
+    const h = Array<number>(n).fill(0);
+    return items.map((item) => {
+      const col = h.indexOf(Math.min(...h));
+      h[col] += estimate(item, colW) + GUTTER;
+      return col;
+    });
   }, [items, n, colW]);
+  // Stack each column from the cards' real heights: read them all, then write, so layout runs once.
+  const place = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const cards = Array.from(el.children) as HTMLElement[];
+    const heights = cards.map((c) => c.offsetHeight);
+    const tops = Array<number>(n).fill(0);
+    cards.forEach((c, i) => {
+      const col = Number(c.dataset.col);
+      c.style.left = `${MARGIN + col * (colW + GUTTER)}px`;
+      c.style.top = `${tops[col]}px`;
+      tops[col] += heights[i] + GUTTER;
+    });
+    el.style.height = `${Math.max(0, Math.max(...tops) - GUTTER)}px`;
+  }, [n, colW]);
+  // Before paint, and before useFlip measures where each card landed.
+  useLayoutEffect(place);
+  // A card that changes height on its own (a font or an embed arriving) restacks its column.
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const watch = useRef<{ ro: ResizeObserver; seen: WeakSet<Element> } | null>(null);
+  useLayoutEffect(() => {
+    const w = (watch.current ??= { ro: new ResizeObserver(() => placeRef.current()), seen: new WeakSet() });
+    Array.from(box.current?.children ?? []).forEach((c) => { if (!w.seen.has(c)) { w.seen.add(c); w.ro.observe(c); } });
+  });
+  useEffect(() => () => { watch.current?.ro.disconnect(); watch.current = null; }, []);
   useFlip([cols]);
   return (
     <div ref={ref}>
       {width ? (
-        <div className="cols">
-          {cols.map((col, i) => (
-            <div key={i} className="col" style={{ width: colW }}>
-              {col.items.map((item) => (
-                <GridCard key={item.id} item={item} width={colW} open={item.id === openId} selected={selected.has(item.id)} enter={entering.get(item.id)} handlers={handlers} />
-              ))}
-            </div>
+        <div className="cols" ref={box}>
+          {items.map((item, i) => (
+            <GridCard key={item.id} item={item} col={cols[i]} width={colW} open={item.id === openId} selected={selected.has(item.id)} enter={entering.get(item.id)} handlers={handlers} />
           ))}
         </div>
       ) : null}
@@ -139,8 +168,8 @@ export function Masonry({ items, openId, selected, entering, handlers, frozen }:
   );
 }
 
-const GridCard = memo(function GridCard({ item, width, open, selected, enter, handlers }: {
-  item: Item; width: number; open: boolean; selected: boolean; enter?: number; handlers: CardHandlers;
+const GridCard = memo(function GridCard({ item, col, width, open, selected, enter, handlers }: {
+  item: Item; col: number; width: number; open: boolean; selected: boolean; enter?: number; handlers: CardHandlers;
 }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: item.id, data: { item, width }, disabled: item.status !== 'ready' });
   const mods = useRef({ meta: false, shift: false });
@@ -148,8 +177,9 @@ const GridCard = memo(function GridCard({ item, width, open, selected, enter, ha
     <div
       ref={setNodeRef}
       data-card={item.id}
+      data-col={col}
       className={enter === undefined ? 'dcard' : 'dcard enter'}
-      style={enter ? { animationDelay: `${enter}ms` } : undefined}
+      style={enter ? { width, animationDelay: `${enter}ms` } : { width }}
       data-ready={item.status === 'ready'}
       data-selected={selected}
       data-open={open}
