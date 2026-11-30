@@ -13,9 +13,11 @@ This is the one personal library behind one Worker. There are no accounts (brief
 
 | Route | Body | Returns |
 | --- | --- | --- |
-| `POST /v1/library` | `{ deviceName, kind }` | `201 { deviceKey, deviceId }`. Returns `409` if a library already exists. |
+| `POST /v1/library` | `{ deviceName, kind }` | `201 { deviceKey, deviceId, recoveryCode }`. Returns `409` if a library already exists. `recoveryCode` (`ABCD-EFGH-JKMN-PQRS`, 16 Crockford characters) is shown once; the Worker keeps only its SHA-256. |
 | `POST /v1/pair` | — | `{ code: "ABCD-EFGH", expiresAt }`. The code is 8 characters of Crockford base32 in two groups of four, single use, and lasts 10 minutes. The QR encodes `stash://pair?u=<baseUrl>&c=<code>`. |
-| `POST /v1/pair/claim` | `{ code, deviceName, kind }` | `{ deviceKey, deviceId }`. Returns `410` if the code expired or was used, `404` if there's no such code, `400` if it isn't 8 characters, and `429` after 10 bad codes per IP per hour (every failed claim counts). The code is read the Crockford way: any case, dash optional, O as 0, I and L as 1. |
+| `POST /v1/pair/claim` | `{ code, deviceName, kind }` | `{ deviceKey, deviceId }`. Returns `410` if the code expired or was used, `404` if there's no such code, `400` if it isn't 8 characters or a 16-character recovery code, and `429` after 10 bad codes per IP per hour (every failed claim counts). The code is read the Crockford way: any case, dash optional, O as 0, I and L as 1. |
+| `GET /v1/recovery` | — | `{ made }`: when the recovery code was made (ms), or `null` for a library made before recovery codes. |
+| `POST /v1/recovery` | — | `{ code, made }`. A new recovery code; the old one stops working. A recovery code claims like a pairing code but isn't used up and doesn't expire. |
 | `GET /v1/devices` | — | `{ devices: [{ id, name, kind, created, lastSeen, current }] }` |
 | `PATCH /v1/devices/me` | `{ name }` (at most 60 characters) | `{ name }`. Renames the device making the call. |
 | `DELETE /v1/devices/:id` | — | `204` (revokes the key and any pairing code that device made). Returns `409` for the only device left. |

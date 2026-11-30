@@ -10,6 +10,7 @@ import StashShare from '../../../modules/stash-share';
 import { Field } from '../../organise/BoardSheets';
 import { ErrorLine, type Fail, Primary, YoureSet, finishPairing } from '../../settings/PairKit';
 import { deviceName } from '../../settings/Pairing';
+import { RecoveryCode } from '../../settings/Recovery';
 import { connectFirstDevice } from '../../sync';
 import { SyncError } from '../../sync/engine';
 import { font, useColors } from '../../theme';
@@ -21,8 +22,10 @@ export default function OwnServer() {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<Fail | null>(null);
   const [set, setSet] = useState(false);
+  const [recovery, setRecovery] = useState<string | null>(null);
   const [taken, setTaken] = useState(false); // the server already has a library: join it by its code
 
+  const youreSet = () => { setSet(true); setTimeout(finishPairing, 1200); };
   const go = async () => {
     if (taken) return router.replace('/pair/scan');
     const u = url.trim();
@@ -30,10 +33,10 @@ export default function OwnServer() {
     setBusy(true);
     setFail(null);
     try {
-      await connectFirstDevice(deviceName(), u);
+      const code = await connectFirstDevice(deviceName(), u);
       StashShare.haptic('confirm');
-      setSet(true);
-      setTimeout(finishPairing, 1200);
+      if (code) setRecovery(code);
+      else youreSet();
     } catch (e) {
       const status = e instanceof SyncError ? e.status : -1;
       setTaken(status === 409);
@@ -48,6 +51,7 @@ export default function OwnServer() {
   };
 
   if (set) return <YoureSet />;
+  if (recovery) return <RecoveryCode code={recovery} onDone={youreSet} />;
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <StatusBar style="auto" />

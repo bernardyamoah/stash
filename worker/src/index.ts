@@ -95,6 +95,10 @@ async function route(req: Request, env: Env): Promise<Response> {
   let id: string | undefined;
 
   if (m === 'POST' && path === '/v1/pair') return pair(env, me);
+  if (path === '/v1/recovery') {
+    if (m === 'GET') return recoveryMade(env);
+    if (m === 'POST') return newRecovery(env);
+  }
   if (m === 'GET' && path === '/v1/devices') return devices(env, me);
   if (m === 'PATCH' && path === '/v1/devices/me') return rename(req, env, me);
   if (m === 'DELETE' && (id = param(/^\/v1\/devices\/([^/]+)$/))) return forget(env, id);
@@ -257,18 +261,39 @@ async function createLibrary(req: Request, env: Env) {
   const d = await newDevice(await body(req));
   const now = Date.now();
   // One transaction: the device lands only if no library existed, then the library row is made.
+  const recovery = recoveryCode();
   const [added] = await env.DB.batch([
     insertDevice(env, d, now, true),
     env.DB.prepare('INSERT OR IGNORE INTO library (id, created) VALUES (1, ?)').bind(now),
+    // Only when this call made the device above: a refused second call must not replace the code.
+    env.DB.prepare('UPDATE library SET recovery_hash = ?, recovery_made = ? WHERE id = 1 AND EXISTS (SELECT 1 FROM devices WHERE id = ?)')
+      .bind(await sha256(recovery), now, d.deviceId),
   ]);
   if (!added.meta.changes) fail(409, 'library_exists', 'This Worker already has a library. Pair from a device that is in it.');
-  return json({ deviceKey: d.deviceKey, deviceId: d.deviceId }, 201);
+  return json({ deviceKey: d.deviceKey, deviceId: d.deviceId, recoveryCode: grouped(recovery) }, 201);
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const crockford = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CROCKFORD[b & 31]).join('');
+const grouped = (code: string) => code.match(/.{4}/g)!.join('-');
+/** 16 characters (80 bits): a pairing code's alphabet, twice the length, and it doesn't expire. */
+const recoveryCode = () => crockford(16);
+
+async function recoveryMade(env: Env) {
+  const row = await env.DB.prepare('SELECT recovery_made AS made FROM library WHERE id = 1').first<{ made: number | null }>();
+  return json({ made: row?.made ?? null });
+}
+
+/** Replaces the recovery code; the old one stops working. Shown once, like the first. */
+async function newRecovery(env: Env) {
+  const code = recoveryCode();
+  const made = Date.now();
+  await env.DB.prepare('UPDATE library SET recovery_hash = ?, recovery_made = ? WHERE id = 1').bind(await sha256(code), made).run();
+  return json({ code: grouped(code), made });
+}
 
 async function pair(env: Env, me: Device) {
-  const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => CROCKFORD[b & 31]).join('');
+  const code = crockford(8);
   const now = Date.now();
   const expiresAt = now + CODE_TTL;
   await env.DB.batch([
@@ -292,11 +317,20 @@ async function claim(req: Request, env: Env) {
   ]);
   // Crockford decoding: case-insensitive, dashes optional, O reads as 0 and I/L as 1.
   const code = String(b.code ?? '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  if (!/^[0-9A-HJKMNP-TV-Z]{8}$/.test(code)) {
+  if (!/^[0-9A-HJKMNP-TV-Z]{8}([0-9A-HJKMNP-TV-Z]{8})?$/.test(code)) {
     await strike();
-    bad('code must be 8 characters, like ABCD-EFGH');
+    bad('code must be 8 characters, like ABCD-EFGH, or a 16-character recovery code');
   }
   const hash = await sha256(code);
+  if (code.length === 16) {
+    const ok = await env.DB.prepare('SELECT 1 FROM library WHERE id = 1 AND recovery_hash = ?').bind(hash).first();
+    if (!ok) {
+      await strike();
+      fail(404, 'bad_code', 'No such recovery code. Check it and try again.');
+    }
+    await insertDevice(env, d, now).run();
+    return json({ deviceKey: d.deviceKey, deviceId: d.deviceId });
+  }
   const won = await env.DB.prepare('UPDATE pair_codes SET used = ?1 WHERE code_hash = ?2 AND used IS NULL AND expires > ?1 RETURNING code_hash')
     .bind(now, hash).first();
   if (!won) {

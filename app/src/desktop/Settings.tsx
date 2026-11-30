@@ -1,16 +1,16 @@
 // D09 settings. Adding and connecting devices is Pairing v2 (Devices.tsx); Join below is kept for
 // stash://pair links, which carry their own library address. Sync comes from src/sync's exports only.
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Laptop, type LucideIcon, QrCode, Unplug } from 'lucide-react-native';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, KeyRound, Laptop, type LucideIcon, QrCode, Unplug } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { CodeBoxes, ago } from '../settings/Pairing';
 import { KIND_ICON } from '../settings/PairKit';
 import { ABOUT_LINKS } from '../settings/links';
 import { libraryCounts } from '../settings/prefs';
-import { claimCode, createLibrary, forgetDevice, listDevices, typedUrl, unpair, usePairing } from '../sync';
+import { claimCode, createLibrary, forgetDevice, listDevices, newRecoveryCode, recoveryMade, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
 import { toast } from './toast';
 import { pref, useLive } from './data';
-import { DEVICE_NAME, defaultLibrary } from './Devices';
+import { DEVICE_NAME, RecoveryDialog, defaultLibrary } from './Devices';
 import { invoke, listen, openUrl, tauri } from './tauri';
 import { Dialog, Mark, Toggle } from './ui';
 import { setUpdateProgress, useUpdate } from '../update/store';
@@ -47,7 +47,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
   const installed = useUpdate().installed;
   const paired = pairing.state === 'paired';
 
-  const loadDevices = () => { if (paired) listDevices().then(setDevices).catch(() => setDevices(null)); };
+  const [made, setMade] = useState<number | null | undefined>(undefined); // undefined: not known yet
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const loadDevices = () => {
+    if (!paired) return;
+    listDevices().then(setDevices).catch(() => setDevices(null));
+    recoveryMade().then(setMade).catch(() => {});
+  };
+  const newCode = () => newRecoveryCode().then((code) => { setRecovery(code); setMade(Date.now()); }).catch((e) => toast(message(e), { error: true }));
   useEffect(loadDevices, [paired]);
   const cap = (next: typeof capture) => { setCap(next); setCapture(next); };
   const [shots, setShotsOn] = useState(shotsOn);
@@ -111,6 +118,11 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
                   {d.current ? null : <button className="btn btn-quiet press" onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
                 </Row>
               ))}
+              {made !== undefined ? (
+                <Row icon={KeyRound} title="Recovery code" sub={made ? `Made ${new Date(made).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : 'None'}>
+                  <button className="btn btn-quiet press" onClick={newCode}>New code</button>
+                </Row>
+              ) : null}
               <Row icon={QrCode} strong title="Add a device">
                 <button className="btn btn-primary press" onClick={onPair}>Show code</button>
               </Row>
@@ -144,6 +156,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
           <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Everything saved stays on {HERE}. Your other devices keep syncing without it.</span>
         </Dialog>
       ) : null}
+      {recovery ? <RecoveryDialog code={recovery} onClose={() => setRecovery(null)} /> : null}
     </div>
   );
 }
@@ -235,10 +248,12 @@ export function Join({ onClose, url: givenUrl, code: givenCode }: { onClose: () 
   const [url, setUrl] = useState(() => givenUrl ?? (typedUrl() || defaultLibrary()));
   const [code, setCode] = useState(givenCode ?? '');
   const [busy, setBusy] = useState(false);
-  const run = (job: Promise<void>, done: string) => {
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const run = (job: Promise<unknown>, done: string) => {
     setBusy(true);
-    job.then(() => { toast(done); onClose(); }).catch((e) => toast(message(e), { error: true })).finally(() => setBusy(false));
+    job.then((r) => { toast(done); if (typeof r === 'string') setRecovery(r); else onClose(); }).catch((e) => toast(message(e), { error: true })).finally(() => setBusy(false));
   };
+  if (recovery) return <RecoveryDialog code={recovery} onClose={onClose} />;
   return (
     <Dialog title="Connect to your library" onClose={onClose} actions={<>
       <button className="btn btn-quiet press" disabled={busy || !url.trim()} onClick={() => run(createLibrary(url.trim(), DEVICE_NAME), 'Library started')}>Start a library here</button>

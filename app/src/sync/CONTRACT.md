@@ -9,7 +9,9 @@ export type Pairing =
   | { state: 'paired'; baseUrl: string; deviceId: string; lastSync: number | null; error: string | null };
 
 export function usePairing(): Pairing;                      // live, re-renders on change
-export async function createLibrary(baseUrl: string, deviceName: string): Promise<void>; // first device only
+export async function createLibrary(baseUrl: string, deviceName: string): Promise<string | null>; // first device only; returns the recovery code, shown once
+export async function recoveryMade(): Promise<number | null>;
+export async function newRecoveryCode(): Promise<string>; // replaces the old one
 export async function makePairCode(): Promise<{ code: string; expiresAt: number; qr: string }>; // qr = stash://pair?u=<baseUrl>&c=<code>
 export async function claimCode(baseUrl: string, code: string, deviceName: string): Promise<void>;
 export async function listDevices(): Promise<{ id: string; name: string; kind: string; lastSeen: number; current: boolean }[]>;

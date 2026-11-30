@@ -12,6 +12,7 @@ import StashShare from '../../modules/stash-share';
 import { PairDemo } from '../settings/PairDemo';
 import { ErrorLine, type Fail, Quiet, Swap, YoureSet, claimFail, finishPairing } from '../settings/PairKit';
 import { deviceName } from '../settings/Pairing';
+import { RecoveryCode } from '../settings/Recovery';
 import { connectFirstDevice } from '../sync';
 import { SyncError } from '../sync/engine';
 import { font, type as ty, useColors } from '../theme';
@@ -24,15 +25,17 @@ export default function FirstLaunch() {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<Fail | null>(null);
   const [set, setSet] = useState(false);
+  const [recovery, setRecovery] = useState<string | null>(null);
 
+  const youreSet = () => { setSet(true); setTimeout(finishPairing, 1200); };
   const fresh = async () => {
     setBusy(true);
     setFail(null);
     try {
-      await connectFirstDevice(deviceName());
-      StashShare.haptic('confirm'); // lands with the tick
-      setSet(true);
-      setTimeout(finishPairing, 1200);
+      const code = await connectFirstDevice(deviceName());
+      StashShare.haptic('confirm');
+      if (code) setRecovery(code);
+      else youreSet();
     } catch (e) {
       // 409: this Stash already has devices; its message says to scan a code from one of them.
       setFail(e instanceof SyncError && e.status === 409 ? { kind: 'other', text: e.message, icon: ScanLine } : claimFail(e));
@@ -42,6 +45,7 @@ export default function FirstLaunch() {
   };
 
   if (set) return <YoureSet />;
+  if (recovery) return <RecoveryCode code={recovery} onDone={youreSet} />;
   return (
     <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 8 }]}>
       <StatusBar style="auto" />

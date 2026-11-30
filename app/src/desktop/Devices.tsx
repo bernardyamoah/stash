@@ -1,9 +1,11 @@
 // Pairing v2 on the Mac and the web app (stash.pen Desktop › Pairing v2, design-pass/pairing/FLOW.md):
 // D20 the devices popover on sidebar C's sync icon, D20b Add a device, D22 Connected, D24 How do I
 // connect?, and the join flow D21 (the question), D21b (type the code), D22b (Mac joined), D23 errors.
+// The recovery code (stash.pen "Recovery variants · phone", A chosen) is a dialog here, and D21b links
+// to sixteen boxes for typing one.
 // Built on src/sync's exports only. The library address is built in; "Use your own server" holds it.
 import {
-  ArrowLeft, Check, ChevronRight, CirclePlay, CircleX, CloudAlert, CloudCheck, CloudDownload, CloudOff, CloudSync, Laptop, Link, Plus,
+  ArrowLeft, Check, ChevronRight, CirclePlay, CircleX, CloudAlert, CloudCheck, CloudDownload, CloudOff, CloudSync, Copy, KeyRound, Laptop, Link, Plus,
   Puzzle, Smartphone, Timer, TimerOff, WifiOff, X,
 } from 'lucide-react-native';
 import qrcode from 'qrcode-generator';
@@ -16,6 +18,7 @@ import { SyncError, normalizeCode } from '../sync/engine';
 import { useColors } from '../theme';
 import { pref, shown, useLive } from './data';
 import { tauri } from './tauri';
+import { toast } from './toast';
 import { Dialog } from './ui';
 
 /** The library the Mac and web builds use unless "Use your own server" says otherwise. */
@@ -178,6 +181,23 @@ export function AddDevice({ onClose, onHow }: { onClose: () => void; onHow: () =
 
 const Tick = () => <span className="tick" aria-hidden><Check size={30} color="#fff" strokeWidth={2.5} /></span>;
 
+/** A1 as a dialog: the library's recovery code, shown once, after a library starts here or New code. */
+export function RecoveryDialog({ code, onClose }: { code: string; onClose: () => void }) {
+  const c = useColors();
+  const p = code.replace(/-/g, '');
+  const copy = () => navigator.clipboard.writeText(code).then(() => toast('Copied'), () => toast("Couldn't copy", { error: true }));
+  return (
+    <Dialog title="Recovery code" showTitle={false} className="center recovery" onClose={onClose} actions={<button className="btn btn-primary press wide" onClick={onClose}>Done</button>}>
+      <span className="key-tile" aria-hidden><KeyRound size={26} color={c.textPrimary} strokeWidth={1.75} /></span>
+      <div className="title">Recovery code</div>
+      <div className="rec-card">
+        <div className="pair-code mono" aria-label={`Recovery code ${p.split('').join(' ')}`}>{`${spaced(p.slice(0, 8))}\n${spaced(p.slice(8))}`}</div>
+        <button className="btn btn-quiet press" onClick={copy}><Copy size={16} color={c.textSecondary} strokeWidth={1.75} />Copy</button>
+      </div>
+    </Dialog>
+  );
+}
+
 export const Mark = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
     <rect width={16} height={16} rx={3.75} fill="var(--accent)" />
@@ -216,7 +236,7 @@ export function HowDialog({ onClose }: { onClose: () => void }) {
 
 // ── D21, D21b, D22b, D23: joining from this device ──────────────────────────
 
-type Step = 'ask' | 'server' | 'code' | 'connected';
+type Step = 'ask' | 'server' | 'code' | 'recovery' | 'saved' | 'connected';
 type Fail = { icon: 'expired' | 'wrong' | 'offline'; text: string } | null;
 
 /** No answer at all: the Wi-Fi when the browser says it's down, otherwise the library itself. */
@@ -249,8 +269,10 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
   const [fail, setFail] = useState<Fail>(null);
   const [shake, setShake] = useState(0);
   const [other, setOther] = useState<Device | null>(null);
+  const [recovery, setRecovery] = useState<string | null>(null);
   const done = () => { pref.set('welcomed', '1'); onClose(); };
   const base = server ?? defaultLibrary();
+  const need = step === 'recovery' ? 16 : 8;
 
   const connect = () => {
     setBusy(true);
@@ -270,7 +292,7 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
   const useServer = () => {
     setBusy(true);
     setFail(null);
-    createLibrary(typedServer.trim(), DEVICE_NAME).then(() => { syncNow(); done(); }).catch((e) => {
+    createLibrary(typedServer.trim(), DEVICE_NAME).then((r) => { syncNow(); if (r) { setRecovery(r); setStep('saved'); } else done(); }).catch((e) => {
       if (e instanceof SyncError && e.status === 409) { setServer(typedServer.trim()); setStep('code'); return; }
       setFail(failOf(e));
     }).finally(() => setBusy(false));
@@ -279,7 +301,7 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
   return (
     <div className="onboard" role="dialog" aria-modal="true" aria-label="Connect Stash">
       <div className="onboard-top" data-tauri-drag-region>
-        {step === 'code' || step === 'server' ? <button className="btn btn-quiet press back" onClick={() => { setFail(null); setStep('ask'); }}><ArrowLeft size={16} color={c.textSecondary} strokeWidth={1.75} />Back</button> : null}
+        {step === 'code' || step === 'server' || step === 'recovery' ? <button className="btn btn-quiet press back" onClick={() => { setFail(null); setCode(''); setStep(step === 'recovery' ? 'code' : 'ask'); }}><ArrowLeft size={16} color={c.textSecondary} strokeWidth={1.75} />Back</button> : null}
         {step === 'ask' && closable ? <button className="btn btn-quiet press back" onClick={onClose}><X size={16} color={c.textSecondary} strokeWidth={1.75} />Close</button> : null}
       </div>
       {step === 'ask' ? (
@@ -302,17 +324,24 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
           {fail ? <FailLine fail={fail} /> : null}
           <button className="btn btn-primary press wide" disabled={busy || !typedServer.trim()} onClick={useServer}>Continue</button>
         </div>
-      ) : step === 'code' ? (
-        <div className="onboard-col narrow" key="code">
-          <div className="onboard-q">Type the code</div>
-          <span className="hint">Open Stash on your phone → Add a device</span>
-          <CodeInput value={code} onChange={(v) => { setCode(v); if (fail?.icon !== 'offline') setFail(null); }} error={fail?.icon === 'wrong'} shake={shake} onEnter={() => code.length === 8 && connect()} />
+      ) : step === 'code' || step === 'recovery' ? (
+        <div className="onboard-col narrow" key={step}>
+          <div className="onboard-q">{step === 'code' ? 'Type the code' : 'Recovery code'}</div>
+          {step === 'code' ? <span className="hint">Open Stash on your phone → Add a device</span> : null}
+          <CodeInput length={need} value={code} onChange={(v) => { setCode(v); if (fail?.icon !== 'offline') setFail(null); }} error={fail?.icon === 'wrong'} shake={shake} onEnter={() => code.length === need && connect()} />
           {fail ? <FailLine fail={fail} /> : null}
           {fail?.icon === 'offline'
             ? <button className="btn btn-primary press wide" disabled={busy} onClick={connect}>Try again</button>
-            : <button className="btn btn-primary press wide" disabled={busy || code.length !== 8} onClick={connect}>Connect</button>}
-          <button className="btn btn-quiet press small" onClick={onHow}><CirclePlay size={16} color={c.textSecondary} strokeWidth={1.75} />How do I connect?</button>
+            : <button className="btn btn-primary press wide" disabled={busy || code.length !== need} onClick={connect}>Connect</button>}
+          {step === 'code' ? (
+            <>
+              <button className="btn btn-quiet press small" onClick={onHow}><CirclePlay size={16} color={c.textSecondary} strokeWidth={1.75} />How do I connect?</button>
+              <button className="btn btn-quiet press small" onClick={() => { setFail(null); setCode(''); setStep('recovery'); }}><KeyRound size={16} color={c.textSecondary} strokeWidth={1.75} />Use a recovery code</button>
+            </>
+          ) : null}
         </div>
+      ) : step === 'saved' && recovery ? (
+        <RecoveryDialog code={recovery} onClose={done} />
       ) : (
         <Connected other={other} onDone={done} />
       )}
@@ -326,21 +355,26 @@ function FailLine({ fail }: { fail: NonNullable<Fail> }) {
   return <div className="fail" role="alert"><Icon size={16} color={fail.icon === 'wrong' ? c.danger : c.textPrimary} strokeWidth={1.75} />{fail.text}</div>;
 }
 
-/** Eight boxes in two groups of four (DESIGN.md Pairing code), with one real input over them. */
-function CodeInput({ value, onChange, error, shake, onEnter }: { value: string; onChange: (v: string) => void; error: boolean; shake: number; onEnter: () => void }) {
+/** Eight boxes in two groups of four (DESIGN.md Pairing code), with one real input over them. Sixteen
+ *  (a recovery code) are two rows of the same. */
+function CodeInput({ value, onChange, error, shake, onEnter, length = 8 }: { value: string; onChange: (v: string) => void; error: boolean; shake: number; onEnter: () => void; length?: 8 | 16 }) {
   const [focus, setFocus] = useState(true);
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!shake || !row.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     row.current.animate([0, -4, 4, -4, 4, -4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 300, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' });
   }, [shake]);
-  const box = (i: number) => <span key={i} className="cbox" data-on={focus && i === Math.min(value.length, 7) ? true : undefined}>{value[i] ?? ''}</span>;
+  const box = (i: number) => <span key={i} className="cbox" data-on={focus && i === Math.min(value.length, length - 1) ? true : undefined}>{value[i] ?? ''}</span>;
   return (
-    <div ref={row} className="code-input" data-error={error || undefined}>
-      <span className="cgroup">{[0, 1, 2, 3].map(box)}</span>
-      <span className="cgroup">{[4, 5, 6, 7].map(box)}</span>
-      <input autoFocus value={value} aria-label="Code, 8 characters" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
-        onChange={(e) => onChange(normalizeCode(e.target.value))} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+    <div ref={row} className="code-input" data-error={error || undefined} data-rows={length / 8}>
+      {Array.from({ length: length / 8 }, (_, r) => (
+        <span key={r} className="crow">
+          <span className="cgroup">{[0, 1, 2, 3].map((i) => box(r * 8 + i))}</span>
+          <span className="cgroup">{[4, 5, 6, 7].map((i) => box(r * 8 + i))}</span>
+        </span>
+      ))}
+      <input autoFocus value={value} aria-label={`Code, ${length} characters`} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
+        onChange={(e) => onChange(normalizeCode(e.target.value, length))} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
         onKeyDown={(e) => { if (e.key === 'Enter') onEnter(); }} />
     </div>
   );

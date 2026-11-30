@@ -92,31 +92,41 @@ async function call<T>(path: string, init: { method?: string; body?: unknown } =
   }
 }
 
-export async function createLibrary(baseUrl: string, deviceName: string): Promise<void> {
+/** Returns the library's recovery code, shown once (null from a Worker older than recovery codes). */
+export async function createLibrary(baseUrl: string, deviceName: string): Promise<string | null> {
   const base = normalizeUrl(baseUrl);
   Storage.setItemSync(K.typed, base);
-  const r = await request<{ deviceKey: string; deviceId: string }>(base, '/v1/library', {
+  const r = await request<{ deviceKey: string; deviceId: string; recoveryCode?: string }>(base, '/v1/library', {
     method: 'POST', body: { deviceName: cleanName(deviceName), kind: KIND },
   });
   adopt(base, r);
+  return r.recoveryCode ?? null;
 }
+
+/** When this library's recovery code was made (ms), or null: made before recovery codes, or none yet. */
+export const recoveryMade = async () => (await call<{ made: number | null }>('/v1/recovery')).made;
+
+/** A new recovery code for this library; the old one stops working. */
+export const newRecoveryCode = async () => (await call<{ code: string; made: number }>('/v1/recovery', { method: 'POST' })).code;
 
 /**
  * "No, start fresh" (or "Use your own server" with `ownServer`): creates the library for this first device.
  * An own server is kept once it answers, so typed codes go there too. 409 means the library already has
  * devices: the message tells the person to scan a code from one of them.
  */
-export async function connectFirstDevice(deviceName: string, ownServer?: string): Promise<void> {
+export async function connectFirstDevice(deviceName: string, ownServer?: string): Promise<string | null> {
   const base = ownServer ? normalizeUrl(ownServer) : libraryUrl();
   const keep = () => { if (ownServer) Storage.setItemSync(K.own, base); }; // only once it answered as a library
+  let recovery: string | null;
   try {
-    await createLibrary(base, deviceName);
+    recovery = await createLibrary(base, deviceName);
   } catch (e) {
     if (!(e instanceof SyncError && e.status === 409)) throw e;
     keep();
     throw new SyncError(409, 'library_exists', 'Stash is already set up on another device. Scan the code it shows to connect.');
   }
   keep();
+  return recovery;
 }
 
 export async function claimCode(baseUrl: string, code: string, deviceName: string): Promise<void> {

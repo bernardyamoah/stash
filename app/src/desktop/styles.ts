@@ -453,8 +453,11 @@ a.btn.btn-primary{color:var(--on-ink)}
 .choice .grow{flex:1}
 .onboard .small{height:28px;font-size:13px;gap:6px}
 .onboard .wide{align-self:stretch;height:36px}
-.code-input{position:relative;align-self:stretch;display:flex;gap:20px;margin:12px 0 6px}
+.code-input{position:relative;align-self:stretch;display:flex;flex-direction:column;gap:12px;margin:12px 0 6px}
+.crow{display:flex;gap:20px}
 .cgroup{flex:1;display:flex;gap:8px}
+.key-tile{width:56px;height:56px;border-radius:18px;background:var(--sunken);display:grid;place-items:center}
+.rec-card{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 20px 14px;border-radius:16px;background:var(--sunken)}
 .cbox{flex:1;height:56px;border-radius:12px;background:var(--sunken);border:1.5px solid transparent;display:grid;place-items:center;font:24px/1 'JetBrainsMono-400',monospace;color:var(--text-primary)}
 .cbox[data-on]{border-color:var(--accent)}
 .code-input[data-error] .cbox{border-color:var(--danger)}

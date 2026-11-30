@@ -34,8 +34,9 @@ export function syncLine(p: Extract<Pairing, { state: 'paired' }>, now = Date.no
  * next box. Editable when given onChange. `error`: a wrong code outlines the boxes in red and shakes the
  * row 3 times over 300ms (motion-spec 3.8); with reduced motion only the outline shows.
  */
-export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
-  value: string; onChange?: (v: string) => void; onSubmit?: () => void; error?: boolean; autoFocus?: boolean;
+/** `length` 16 is a recovery code: two rows of the same two groups. */
+export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus, length = 8 }: {
+  value: string; onChange?: (v: string) => void; onSubmit?: () => void; error?: boolean; autoFocus?: boolean; length?: 8 | 16;
 }) {
   const c = useColors();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -47,7 +48,7 @@ export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
     x.set(withRepeat(withSequence(go(-4, 25), go(4, 50), go(0, 25)), 3));
   }, [error]);
   const shake = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  const at = Math.min(value.length, 7);
+  const at = Math.min(value.length, length - 1);
   const box = (i: number) => {
     const active = !!onChange && focus && i === at;
     return (
@@ -61,9 +62,13 @@ export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
     );
   };
   const boxes = (
-    <Animated.View style={[styles.code, shake]} pointerEvents="none">
-      <View style={styles.group}>{[0, 1, 2, 3].map(box)}</View>
-      <View style={styles.group}>{[4, 5, 6, 7].map(box)}</View>
+    <Animated.View style={[styles.rows, shake]} pointerEvents="none">
+      {Array.from({ length: length / 8 }, (_, r) => (
+        <View key={r} style={styles.code}>
+          <View style={styles.group}>{[0, 1, 2, 3].map((i) => box(r * 8 + i))}</View>
+          <View style={styles.group}>{[4, 5, 6, 7].map((i) => box(r * 8 + i))}</View>
+        </View>
+      ))}
     </Animated.View>
   );
   if (!onChange) {
@@ -76,7 +81,7 @@ export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
       <TextInput
         ref={input}
         value={value}
-        onChangeText={(t) => onChange(normalizeCode(t))}
+        onChangeText={(t) => onChange(normalizeCode(t, length))}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         onSubmitEditing={onSubmit}
@@ -87,7 +92,7 @@ export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
         autoCorrect={false}
         autoComplete="off"
         caretHidden
-        accessibilityLabel="Pairing code, 8 characters"
+        accessibilityLabel={length === 16 ? 'Recovery code, 16 characters' : 'Pairing code, 8 characters'}
         style={[StyleSheet.absoluteFill, { opacity: 0 }]}
       />
     </Pressable>
@@ -95,6 +100,7 @@ export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
 }
 
 const styles = StyleSheet.create({
+  rows: { gap: 12 },
   code: { flexDirection: 'row', gap: 24 },
   group: { flex: 1, flexDirection: 'row', gap: 6 },
   box: { flex: 1, height: 56, borderRadius: radius.input, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

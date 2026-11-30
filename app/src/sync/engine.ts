@@ -88,8 +88,9 @@ export function normalizeUrl(input: string): string {
 }
 
 /** Crockford reading, like the Worker's: any case, no dash, O as 0, I and L as 1, other characters dropped. */
-export const normalizeCode = (input: string) =>
-  input.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-HJKMNP-TV-Z]/g, '').slice(0, 8);
+/** `max` is 8 for a pairing code, 16 for a recovery code. */
+export const normalizeCode = (input: string, max = 8) =>
+  input.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-HJKMNP-TV-Z]/g, '').slice(0, max);
 
 /** Retry delay after `failures` failed rounds in a row: 5s, 10s, 20s… up to 5 minutes. */
 export const backoff = (failures: number) => Math.min(300_000, 5_000 * 2 ** Math.max(0, failures - 1));

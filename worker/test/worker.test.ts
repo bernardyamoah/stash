@@ -51,6 +51,7 @@ const html = (s: string, status = 200) => new Response(s, { status, headers: { '
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+let recovery = '';
 let key1 = '';
 let id1 = '';
 let key2 = '';
@@ -69,6 +70,8 @@ describe('library and devices', () => {
     expect(r.data.deviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
     key1 = r.data.deviceKey;
     id1 = r.data.deviceId;
+    recovery = r.data.recoveryCode;
+    expect(recovery).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
     const row = await env.DB.prepare('SELECT key_hash FROM devices WHERE id = ?').bind(id1).first<{ key_hash: string }>();
     expect(row!.key_hash).toBe(await sha256(key1));
     expect(JSON.stringify(row)).not.toContain(key1);
@@ -133,6 +136,25 @@ describe('library and devices', () => {
     const r = await claim('zzzz-9999');
     expect(r.status).toBe(410);
     expect(r.data.error).toBe('code_expired');
+  });
+
+  it('lets a device in with the recovery code until a new one replaces it', async () => {
+    const lib = await env.DB.prepare('SELECT recovery_hash AS h FROM library').first<{ h: string }>();
+    expect(lib!.h).toBe(await sha256(recovery.replace(/-/g, '')));
+    // A refused second library call never touched it.
+    const claim = (code: string) => call('POST', '/v1/pair/claim', { body: { code, deviceName: 'Rescued', kind: 'desktop' } });
+    const a = await claim(recovery.toLowerCase());
+    expect(a.status).toBe(200);
+    expect((await call('GET', '/v1/recovery', { key: a.data.deviceKey })).data.made).toEqual(expect.any(Number));
+    expect((await call('POST', '/v1/recovery')).status).toBe(401);
+
+    const n = await call('POST', '/v1/recovery', { key: a.data.deviceKey });
+    expect(n.data.code).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect((await claim(recovery)).status).toBe(404);
+    const b = await claim(n.data.code);
+    expect(b.status).toBe(200);
+    recovery = n.data.code;
+    for (const k of [a, b]) await call('DELETE', `/v1/devices/${k.data.deviceId}`, { key: key1 });
   });
 
   it('rate-limits wrong codes per IP', async () => {

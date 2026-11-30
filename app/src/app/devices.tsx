@@ -1,16 +1,18 @@
 // Devices (C · Devices page), from Settings: this phone on top with its name (the pencil renames it)
 // and model, then the other devices with Forget, then the ink button that adds one. Not paired, the
-// button connects this phone instead. Forget asks first, in a sheet. Values only, no explainers.
+// button connects this phone instead. Under the devices, the recovery code row (S3 in "Recovery
+// variants · phone"): New code shows a replacement once. Forget asks first, in a sheet. Values only, no explainers.
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { CloudCheck, CloudOff, Pencil, QrCode, Smartphone } from 'lucide-react-native';
+import { CloudCheck, CloudOff, KeyRound, Pencil, QrCode, Smartphone } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldSheet } from '../organise/BoardSheets';
 import { ago, deviceModel, deviceName, syncLine } from '../settings/Pairing';
 import { KIND_ICON } from '../settings/PairKit';
-import { forgetDevice, listDevices, renameDevice, usePairing } from '../sync';
+import { showRecovery } from '../settings/Recovery';
+import { forgetDevice, listDevices, newRecoveryCode, recoveryMade, renameDevice, usePairing } from '../sync';
 import { radius, type as ty, useColors } from '../theme';
 import { Dialog } from '../ui/Dialog';
 import { Press } from '../ui/Press';
@@ -33,10 +35,13 @@ export default function DevicesScreen() {
   const [confirm, setConfirm] = useState<Device | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now);
+  const [made, setMade] = useState<number | null | undefined>(undefined); // undefined: not known yet
 
   const load = useCallback(() => {
-    if (paired) listDevices().then(setDevices, () => {});
-    else setDevices(null);
+    if (paired) {
+      listDevices().then(setDevices, () => {});
+      recoveryMade().then(setMade, () => {});
+    } else setDevices(null);
   }, [!!paired]);
   // The tick keeps "2m ago" honest while the page is open.
   useFocusEffect(useCallback(() => {
@@ -108,6 +113,17 @@ export default function DevicesScreen() {
                 trailing={<TextButton label="Forget" onPress={() => setConfirm(d)} />}
               />
             ))}
+            {made !== undefined ? (
+              <>
+                <View style={[styles.rule, { backgroundColor: c.border }]} />
+                <ListRow
+                  icon={KeyRound}
+                  title="Recovery code"
+                  supporting={made ? `Made ${new Date(made).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : 'None'}
+                  trailing={<TextButton label="New code" tone="primary" onPress={() => newRecoveryCode().then(showRecovery, fail)} />}
+                />
+              </>
+            ) : null}
             <Ink label="Add a device" onPress={() => router.push('/pair/add')} />
           </>
         ) : (
