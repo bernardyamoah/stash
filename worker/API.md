@@ -62,6 +62,33 @@ How `/v1/save` reads its body:
 - Jev only moves an item within its family: text stays text (quote, note, code, colour) and web stays web. It never retypes a note or a shared file.
 - Without Jev, a rerun keeps the type (the rules no longer have the page's `og:type` or the file's MIME type) and adds rule tags. Reruns keep the tags already on the item, since some may be the user's.
 
+## Shared boards (migration 0005, `src/shared.ts`)
+
+A shared board lives on its owner's Worker. Friends join with an invite code and get a **member key** for that one board (32 random bytes, base64url, stored as SHA-256, like a device key). A member key reaches only its board's rows and media, never a library. A friend whose library is elsewhere, or who has none, can still join. No accounts: a member is a name.
+
+The link is `https://<site>/j/<code>` (the app also reads `stash://join?u=<baseUrl>&c=<code>`). The code is 8 Crockford characters, read the pairing way, lasts 7 days and can be used by many people. It is kept in the clear, because anyone in the board may share it again.
+
+| Route | Auth | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /v1/shared` | device | `{ name, description?, ownerName }` | `201 { board, memberId, memberKey, invite: { code, expiresAt } }`. The caller's library owns it. |
+| `GET /v1/shared/preview?code=` | none | — | `{ board: { id, name, description }, people: [names, owner first], covers: [up to 3 media] }`. Covers under `/v1/shared/` open with `?code=`. |
+| `POST /v1/shared/join` | none, or device | `{ code, name }` | `201 { board, memberId, memberKey }`. A device key from this Worker ties the member to its library, which is what makes in-app invites possible; then `409 already_member` if that library is already in. |
+| `GET /v1/shared/:b` | member | — | `{ board, you, owner, members: [{ id, name, owner, joined }], invite: { code, expiresAt } \| null }` |
+| `PATCH /v1/shared/:b` | owner | `{ name?, description? }` | `{ name, description }` |
+| `DELETE /v1/shared/:b` | owner | — | `204`. Deletes the board for everyone: rows and media go, and every member key gets `401`. |
+| `GET` / `POST /v1/shared/:b/items` | member | `{ items }` | Same cursor and last-write-wins rules as `/v1/items`. Pulled rows carry `by` (member id). A save is a copy: the Worker drops `note` and `tags`. Members may change only their own rows (`403 not_yours`); the owner may change any. `media`/`file` are this board's media paths or web URLs, never `/v1/media`. |
+| `PUT` / `GET /v1/shared/:b/media/:id` | member | raw bytes | `{ path: "/v1/shared/<b>/media/<id>" }`. Same types and 100 MB limit as `/v1/media`; 2 GB per board (`413 board_full`). `GET` also opens with `?code=<invite>`. |
+| `POST /v1/shared/:b/invite` | member | — | `{ code, expiresAt }`: a new link; the old one stops working. |
+| `DELETE /v1/shared/:b/invite` | owner | — | `204`. Turns the link off. |
+| `PATCH /v1/shared/:b/members/me` | member | `{ name }` | `{ name }` |
+| `DELETE /v1/shared/:b/members/:id` | member / owner | — | `204`. `me` (or your own id) leaves (`409 owner_cannot_leave` for the owner). Anyone else: owner only; `?saves=1` also tombstones their saves. Their key stops working (`401`). |
+| `GET /v1/people` | device | — | `{ people: [{ id, name }] }`: everyone whose library shares a board with yours on this Worker. `id` is an opaque handle, not a library id. |
+| `POST /v1/shared/:b/invites` | member with a library here | `{ person }` | `201`. An in-app invite to someone from `/v1/people` (`403 no_library` for a member from elsewhere, `409 already_member`). Makes a fresh link if the last one lapsed. |
+| `GET /v1/invites` | device | — | `{ invites: [{ id, created, from, board: { id, name }, code }] }`, newest first. `code` is `null` once the link was turned off. Accept by joining with `code`, which also closes the invite. |
+| `DELETE /v1/invites/:id` | device | — | `204`. Not now. |
+
+Codes: `404 bad_code` for an unknown code and `410 code_expired` for a lapsed one; both count towards the 10 wrong codes per IP per hour that pairing uses (`429`). There is no push: apps learn of new saves, people and invites when they sync, and notify from that.
+
 ## Errors
 
 The body is `{ error: "<code>", message }` with HTTP status 400, 401, 404, 409, 410, 413, 429 or 502.

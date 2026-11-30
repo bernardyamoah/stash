@@ -4,6 +4,7 @@
 import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Classification, type Verdict, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
+import { sharedRoute } from './shared';
 
 export interface Env {
   DB: D1Database;
@@ -101,6 +102,11 @@ async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Re
   const m = req.method;
   if (m === 'POST' && path === '/v1/library') return createLibrary(req, env);
   if (m === 'POST' && path === '/v1/pair/claim') return claim(req, env);
+  // Shared boards answer to member keys and invite codes as well as device keys (shared.ts).
+  if (path.startsWith('/v1/shared') || path === '/v1/people' || path.startsWith('/v1/invites')) {
+    const res = await sharedRoute(req, env, path, url);
+    if (res) return res;
+  }
   if (!path.startsWith('/v1/')) fail(404, 'not_found', 'No such route');
 
   const me = await authenticate(req, env);
