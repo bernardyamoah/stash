@@ -74,7 +74,11 @@ assert.deepEqual(rich[5], { kind: 'pre', text: "play('confirm')\n  .then(done)" 
 assert.equal(rich[6].text, 'Logo inline');
 assert.deepEqual(rich[7], { kind: 'img', src: 'https://cdn.x.com/b.png' });
 assert.equal(rich.length, 8, 'the leading h1 and the trailing hr are dropped');
-assert.deepEqual(readable('<p><img src="./a.png"> <img src="../b/c.png"></p>', 'https://s.com/x/y/post/').map((b) => b.src), ['https://s.com/x/y/post/a.png', 'https://s.com/x/y/b/c.png']);
+// Author photos and the cover above the text stay out; an image in the body stays in.
+assert.deepEqual(readable(`<article><img src="https://s.com/cover.jpg"><div class="byline"><img class="author-avatar" src="https://s.com/me.jpg"> Tobi</div>
+<p>First paragraph of the piece.</p><img alt="Tobi's profile photo" src="https://s.com/t.jpg"><img src="https://cdn.s.com/u/avatar/1.png"><img src="https://s.com/body.jpg" width="1200"></article>`)
+  .filter((b) => b.kind === 'img').map((b) => b.src), ['https://s.com/body.jpg']);
+assert.deepEqual(readable('<p>Words <img src="./a.png"> <img src="../b/c.png"></p>', 'https://s.com/x/y/post/').filter((b) => b.kind === 'img').map((b) => b.src), ['https://s.com/x/y/post/a.png', 'https://s.com/x/y/b/c.png']);
 assert.equal(enough(readable(page)), false);
 assert.equal(enough([{ kind: 'p', text: 'x'.repeat(500) }]), true);
 assert.deepEqual(readable('<body><div id="root"></div></body>'), []);

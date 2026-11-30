@@ -48,8 +48,10 @@ function absolute(raw: string | undefined, base?: string): string | undefined {
 function image(attrs: string, base?: string): string | undefined {
   // Lazy loaders keep the real address in data-src and a placeholder in src.
   const src = absolute(attr(attrs, 'data-src') ?? attr(attrs, 'src'), base);
-  const tiny = [attr(attrs, 'width'), attr(attrs, 'height')].some((v) => v && +v > 0 && +v < 48); // icons, avatars, pixels
-  return src && !tiny ? src : undefined;
+  const tiny = [attr(attrs, 'width'), attr(attrs, 'height')].some((v) => v && +v > 0 && +v < 100); // icons, avatars, pixels
+  // Bylines and author cards: the writer's face isn't part of the article.
+  const face = /avatar|author|profile|gravatar|byline|headshot|logo|icon/i.test([attr(attrs, 'class'), attr(attrs, 'alt'), src].join(' '));
+  return src && !tiny && !face ? src : undefined;
 }
 
 const plain = (html: string) => decode(html.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
@@ -100,6 +102,7 @@ export function readable(html: string, base?: string): Block[] {
     .replace(/<ol\b[^>]*>[\s\S]*?<\/ol>/gi, (ol) => { let n = 0; return ol.replace(/<li\b/gi, () => `<li data-n="${++n}"`); });
   const out: Block[] = [];
   const pic = (attrs: string, caption?: string) => {
+    if (!out.some((b) => b.kind === 'p')) return; // before the first paragraph: the byline photo or the cover, shown already
     const src = image(attrs, base);
     if (src) out.push(caption ? { kind: 'img', src, caption } : { kind: 'img', src });
   };
