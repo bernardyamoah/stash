@@ -1,7 +1,7 @@
 // Self-check for floating frames' sizes and snapping (src/desktop/snap.ts).
 // Run: node --experimental-strip-types --no-warnings scripts/check-frames.mjs
 import assert from 'node:assert/strict';
-import { defaultWidth, edgesAt, held, isMedia, landing, project, ratioOf, resized, sample, snapRect, velocity, within } from '../src/desktop/snap.ts';
+import { defaultWidth, edgesAt, fitTall, held, isMedia, landing, project, ratioOf, resized, sample, shapeOf, snapRect, velocity, within } from '../src/desktop/snap.ts';
 
 const card = (type, w = null, h = null, media = 'stash-media://localhost/a.png') => ({ type, media, file: null, w, h });
 assert.equal(defaultWidth(card('image', 600, 900)), 280, 'portrait media');
@@ -11,6 +11,12 @@ assert.equal(isMedia(card('link')), false, 'a link with a preview is still a tex
 assert.equal(isMedia(card('image', 1, 1, null)), false, 'an image with nothing to show');
 assert.equal(ratioOf({ w: 100, h: 1000 }), 3, 'very tall media is held to 3:1');
 assert.equal(ratioOf({ w: null, h: 10 }), null);
+assert.equal(shapeOf(card('video', 1080, 1920)), 'tall', 'portrait video');
+assert.equal(shapeOf(card('image', 1600, 900)), 'wide', 'landscape media');
+assert.equal(shapeOf(card('quote', null, null, null)), 'text', 'text keeps its own width');
+assert.deepEqual(fitTall(320, 569, 16 / 9, 700), { w: 320, h: 569 }, 'fits: unchanged');
+assert.deepEqual(fitTall(320, 960, 3, 700), { w: 233, h: 700 }, 'too tall media narrows to keep its shape');
+assert.deepEqual(fitTall(320, 900, null, 700), { w: 320, h: 700 }, 'text only shortens');
 
 const area = { x: 0, y: 25, w: 1440, h: 875 }; // below a 25pt menu bar
 const f = (x, y, w = 280, h = 400) => ({ x, y, w, h });

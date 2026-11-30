@@ -18,6 +18,17 @@ export function defaultWidth(i: Sized) {
   return r !== null && r < 1 ? 360 : 280;
 }
 
+/** Which remembered width a card uses: a board's tall media, wide media and text frames each keep their own,
+ *  so a width set on a text frame never opens a portrait video taller than the screen. */
+export type Shape = 'tall' | 'wide' | 'text';
+export const shapeOf = (i: Sized): Shape => (!isMedia(i) ? 'text' : (ratioOf(i) ?? 1) >= 1 ? 'tall' : 'wide');
+
+/** A frame held to `maxH` tall (the shell caps a frame at 80% of the display). Media keeps its shape, so it narrows. */
+export function fitTall(w: number, h: number, ratio: number | null, maxH: number) {
+  if (h <= maxH) return { w, h };
+  return { w: ratio ? Math.round(maxH / ratio) : w, h: Math.round(maxH) };
+}
+
 const INSET = 16; // a snapped frame sits 16pt in from the screen's edge, or 16pt off its neighbour
 const NEAR = 24; // and snaps once it's within 24pt of that line
 

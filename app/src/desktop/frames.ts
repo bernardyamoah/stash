@@ -7,7 +7,7 @@ import type { Colors } from '../theme';
 import { codeLanguage } from '../ui/Card';
 import { type Sort, pref, shown, sortItems } from './data';
 import type { FrameState } from './Frame';
-import { type Rect, defaultWidth, held, isMedia, ratioOf } from './snap';
+import { type Rect, type Shape, defaultWidth, fitTall, held, isMedia, ratioOf, shapeOf } from './snap';
 import { emitTo, invoke, listen } from './tauri';
 
 // pinned: kept on the desktop it opened on. Unpinned frames show on every desktop (frames.rs).
@@ -17,7 +17,7 @@ type Rec = {
 };
 type Saved = Pick<Rec, 'id' | 'board' | 'rect' | 'opacity' | 'locked' | 'pinned'>;
 /** Where a board's frames last sat. Cards floated from All items, Clipboard or a search share 'all'. */
-type Spot = { x: number; y: number; w: number; opacity: number; locked: boolean; pinned: boolean };
+type Spot = { x: number; y: number; ws?: Partial<Record<Shape, number>>; opacity: number; locked: boolean; pinned: boolean };
 type Opened = { label: string; rect: Rect; union: Rect | null; from: Rect | null };
 
 export type TrayFrame = { label: string; title: string; media: string | null; type: string; sub: string; locked: boolean; pinned: boolean; hidden: boolean };
@@ -41,7 +41,10 @@ function save(r?: Rec) {
   clearTimeout(timer);
   timer = setTimeout(() => {
     const all = spots();
-    for (const d of dirty) all[d.board] = { x: d.rect.x, y: d.rect.y, w: d.rect.w, opacity: d.opacity, locked: d.locked, pinned: d.pinned };
+    for (const d of dirty) {
+      const it = getItem(d.id);
+      all[d.board] = { x: d.rect.x, y: d.rect.y, ws: { ...all[d.board]?.ws, ...(it ? { [shapeOf(it)]: d.rect.w } : {}) }, opacity: d.opacity, locked: d.locked, pinned: d.pinned };
+    }
     dirty.clear();
     pref.set('frames.spots', JSON.stringify(all));
     pref.set('frames.open', JSON.stringify([...recs.values()].map(({ id, board, rect, opacity, locked, pinned }): Saved => ({ id, board, rect, opacity, locked, pinned }))));
@@ -83,9 +86,10 @@ export function float(item: Item, board: string | null, from?: DOMRect) {
   if (there) return frameAction(there.label, 'show');
   const key = board ?? ALL;
   const spot = spots()[key];
-  const w = spot?.w ?? defaultWidth(item);
+  const w0 = spot?.ws?.[shapeOf(item)] ?? defaultWidth(item);
   // Text frames measure themselves; this is only where they start.
-  const h = isMedia(item) ? Math.round(w * (ratioOf(item) ?? 1)) : from ? Math.round(from.height * (w / from.width)) : 200;
+  const h0 = isMedia(item) ? Math.round(w0 * (ratioOf(item) ?? 1)) : from ? Math.round(from.height * (w0 / from.width)) : 200;
+  const { w, h } = fitTall(w0, h0, isMedia(item) ? ratioOf(item) ?? 1 : null, screen.availHeight * 0.8);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   open(item.id, key, { x: spot?.x, y: spot?.y, w, h }, {
     opacity: spot?.opacity ?? 1, locked: spot?.locked ?? false, pinned: spot?.pinned ?? false,
@@ -106,8 +110,9 @@ export function carry(item: Item, board: string | null, grab: Point, pointer: Po
   const there = [...recs.values()].find((r) => r.id === item.id);
   const key = board ?? ALL;
   const spot = spots()[key];
-  const w = spot?.w ?? defaultWidth(item);
-  const h = isMedia(item) ? Math.round(w * (ratioOf(item) ?? 1)) : 200; // text frames measure themselves
+  const w0 = spot?.ws?.[shapeOf(item)] ?? defaultWidth(item);
+  const h0 = isMedia(item) ? Math.round(w0 * (ratioOf(item) ?? 1)) : 200; // text frames measure themselves
+  const { w, h } = fitTall(w0, h0, isMedia(item) ? ratioOf(item) ?? 1 : null, screen.availHeight * 0.8);
   const off = held(grab, w, h);
   let at = pointer;
   let out = true;
