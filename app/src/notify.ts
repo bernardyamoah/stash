@@ -11,6 +11,8 @@ import { type Activity, notifyText, onActivity, syncShared } from './sync/shared
 
 const TASK = 'stash.shared-sync';
 const CHANNEL = 'shared';
+// Set while the app's own listener posts, so a background run in the same process doesn't post again.
+let listening = false;
 
 /** Where tapping it goes: an invite to Activity (Join is there), anything else to its board. */
 const target = (a: Activity) => (a.kind === 'invite' || !a.board ? '/activity' : `/shared/${a.board}`);
@@ -19,6 +21,8 @@ async function post(list: Activity[]) {
   if (!(await Notifications.getPermissionsAsync()).granted) return;
   for (const a of list) {
     await Notifications.scheduleNotificationAsync({
+      // One per person and board: a later round replaces it with the folded count instead of stacking.
+      identifier: `${a.kind}:${a.board}:${a.who}`,
       content: { ...notifyText(a), data: { url: target(a) } },
       trigger: { channelId: CHANNEL },
     });
@@ -27,7 +31,7 @@ async function post(list: Activity[]) {
 
 TaskManager.defineTask(TASK, async () => {
   // Headless: no screen registered a listener, so this run posts what it finds itself.
-  const off = onActivity((a) => void post(a));
+  const off = listening ? () => {} : onActivity((a) => void post(a));
   try {
     await syncShared();
     return BackgroundTask.BackgroundTaskResult.Success;
@@ -54,6 +58,7 @@ export function startNotifications(): () => void {
   if (Platform.OS !== 'android') return () => {};
   void Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Shared boards', importance: Notifications.AndroidImportance.DEFAULT });
   void BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 15 }).catch(() => {});
+  listening = true;
   const off = onActivity((a) => { if (AppState.currentState !== 'active') void post(a); });
   const open = (r: Notifications.NotificationResponse | null) => {
     const url = r?.notification.request.content.data?.url;
@@ -61,5 +66,5 @@ export function startNotifications(): () => void {
   };
   void Notifications.getLastNotificationResponseAsync().then(open);
   const tap = Notifications.addNotificationResponseReceivedListener(open);
-  return () => { off(); tap.remove(); };
+  return () => { listening = false; off(); tap.remove(); };
 }

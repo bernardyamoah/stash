@@ -50,7 +50,9 @@ export default function People() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 64 }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {/* The small bar sits in the flow, so it goes first (as on Devices). */}
+      <AppBar title="People" back />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         <Text style={[ty.subheader, styles.sub, { color: c.textSecondary }]}>{plural(board.members.length, 'person', 'people')}</Text>
         {board.members.map((m) => (
@@ -71,7 +73,6 @@ export default function People() {
           ? row(Trash2, 'Delete board for everyone', () => setConfirm('delete'), undefined, true)
           : row(LogOut, 'Leave board', () => setConfirm('leave'), undefined, true)}
       </ScrollView>
-      <AppBar title="People" back />
 
       <Dialog
         visible={!!menu}

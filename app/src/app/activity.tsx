@@ -59,7 +59,9 @@ export default function ActivityScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 64 }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {/* The small bar sits in the flow, so it goes first (as on Devices). */}
+      <AppBar title="Activity" back />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         {invites.length ? sub('Invites') : null}
         {invites.map((a) => (
@@ -87,7 +89,6 @@ export default function ActivityScreen() {
         {earlier.map(event)}
         {!list.length ? <Text style={[ty.body, styles.empty, { color: c.textSecondary }]}>Nothing yet</Text> : null}
       </ScrollView>
-      <AppBar title="Activity" back />
     </View>
   );
 }

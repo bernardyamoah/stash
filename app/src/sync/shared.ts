@@ -44,6 +44,7 @@ function dropLocally(board: string) {
   db.withTransactionSync(() => {
     db.runSync('DELETE FROM shared_items WHERE board = ?', board);
     db.runSync('DELETE FROM shared_boards WHERE id = ?', board);
+    db.runSync('DELETE FROM activity WHERE board = ?', board); // its lines would lead nowhere
   });
   Storage.removeItemSync(keyOf(board));
   notify();
