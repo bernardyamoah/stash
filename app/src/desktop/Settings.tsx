@@ -12,7 +12,7 @@ import { toast } from './toast';
 import { pref, useLive } from './data';
 import { DEVICE_NAME, RecoveryDialog, defaultLibrary } from './Devices';
 import { invoke, listen, openUrl, tauri } from './tauri';
-import { Dialog, Mark, Toggle } from './ui';
+import { Confirm, Dialog, Mark, Toggle } from './ui';
 import { setUpdateProgress, useUpdate } from '../update/store';
 
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
@@ -158,12 +158,8 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </div>
       </div>
       {leaving ? (
-        <Dialog title={`Disconnect ${HERE}?`} onClose={() => setLeaving(false)} actions={<>
-          <button className="btn btn-quiet press" onClick={() => setLeaving(false)}>Cancel</button>
-          <button className="btn btn-primary press" onClick={() => unpair().then(() => setLeaving(false)).catch((e) => toast(message(e), { error: true }))}>Disconnect</button>
-        </>}>
-          <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Everything saved stays on {HERE}. Your other devices keep syncing without it.</span>
-        </Dialog>
+        <Confirm title={`Disconnect ${HERE}?`} body={`Everything saved stays on ${HERE}. Your other devices keep syncing without it.`} action="Disconnect" danger={false}
+          onConfirm={() => unpair().catch((e) => { toast(message(e), { error: true }); throw e; })} onClose={() => setLeaving(false)} />
       ) : null}
       {recovery ? <RecoveryDialog code={recovery} onClose={() => setRecovery(null)} /> : null}
     </div>

@@ -100,7 +100,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
         <span />
         <span style={{ display: 'flex', gap: 2 }}>
           {actions.float && item.status === 'ready' ? (
-            <IconButton label="Float" hint="F" onClick={(e) => actions.float!(item, e.currentTarget.closest('.panel')?.querySelector('.hero')?.getBoundingClientRect())}>{icon(PictureInPicture2)}</IconButton>
+            <IconButton label="Float" hint="f" onClick={(e) => actions.float!(item, e.currentTarget.closest('.panel')?.querySelector('.hero')?.getBoundingClientRect())}>{icon(PictureInPicture2)}</IconButton>
           ) : null}
           {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}>{icon(ArrowUpRight)}</IconButton> : null}
           <IconButton label="More" onClick={more}>{icon(EllipsisVertical)}</IconButton>
@@ -166,11 +166,11 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
           <span className="label tnum">{fullDate(item.created)}</span>
           <span style={{ display: 'flex', gap: 2 }}>
             {copyText ? (
-              <IconButton label={item.url ? 'Copy link' : 'Copy'} up onClick={copy}>
+              <IconButton label={item.url ? 'Copy link' : 'Copy'} side="top" onClick={copy}>
                 {copied ? <span key="y" style={{ display: 'grid', animation: 'swap 300ms var(--ease-out)' }}>{icon(Check, 16, c.success)}</span> : <span key="n" style={{ display: 'grid' }}>{icon(Copy, 16, c.textSecondary)}</span>}
               </IconButton>
             ) : null}
-            <IconButton label="Move to Trash" up onClick={() => actions.trash([item.id])}>{icon(Trash2, 16, c.textSecondary)}</IconButton>
+            <IconButton label="Move to Trash" side="top" onClick={() => actions.trash([item.id])}>{icon(Trash2, 16, c.textSecondary)}</IconButton>
           </span>
         </div>
       </div>

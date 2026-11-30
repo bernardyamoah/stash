@@ -14,6 +14,10 @@ const FONTS = {
   'SchibstedGrotesk-600': require('../../assets/fonts/SchibstedGrotesk-600.ttf'),
   'JetBrainsMono-400': require('../../assets/fonts/JetBrainsMono-400.ttf'),
 };
+// The same cuts as one family by weight, the page's font (styles.ts): web.css asks for weights (500 buttons,
+// 600 titles), which the one-weight families above could only fake.
+const FAMILY = [{ fontFamily: 'Schibsted Grotesk', fontDefinitions: ([400, 450, 550, 600] as const).map((w) => ({ path: FONTS[`SchibstedGrotesk-${w}`], weight: w })) }];
+const fonts = () => Promise.all([loadAsync(FONTS), loadAsync(FAMILY)]);
 
 // The menu-bar popover (D03), each floating frame and the frames' snap preview are more web views
 // on the same build. SQLite's web storage can be held by one window only, so they never open a
@@ -28,15 +32,15 @@ const isFrame = windowLabel.startsWith('frame-');
 const Root = lazy(async () => {
   if (windowLabel === 'snap') return { default: (await import('../desktop/Frame')).SnapPreview };
   if (isFrame) {
-    const [, { Frame }] = await Promise.all([loadAsync(FONTS), import('../desktop/Frame')]);
+    const [, { Frame }] = await Promise.all([fonts(), import('../desktop/Frame')]);
     return { default: Frame };
   }
   if (isTray) {
-    const [, { Tray }] = await Promise.all([loadAsync(FONTS), import('../desktop/Tray')]);
+    const [, { Tray }] = await Promise.all([fonts(), import('../desktop/Tray')]);
     return { default: Tray };
   }
   // One database at a time: wa-sqlite hands two opens in flight together the same connection.
-  await Promise.all([warm('stash.db', 4 << 20).then(() => warm('ExpoSQLiteStorage', 1 << 20)), loadAsync(FONTS)]);
+  await Promise.all([warm('stash.db', 4 << 20).then(() => warm('ExpoSQLiteStorage', 1 << 20)), fonts()]);
   const { DesktopApp } = await import('../desktop/App');
   return { default: DesktopApp };
 });

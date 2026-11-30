@@ -1,11 +1,12 @@
 // W04 "Get the apps" and W04b the extension's install dialog (stash.pen Website › Web app). Web build
 // only: the Mac and Windows apps don't show it. Files are GitHub Release assets under fixed names
 // (.github/workflows/release.yml); version and size come from the Releases API when there is one.
+import { Button } from '@ui-sdk/react/button';
 import { Code, Download, QrCode, Smartphone } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useColors } from '../theme';
 import { Mark, QR } from './Devices';
-import { Dialog } from './ui';
+import { Close, Dialog } from './ui';
 
 const REPO = 'https://github.com/bernardyamoah/stash';
 const ASSETS = { mac: 'Stash-mac-arm64.dmg', msi: 'Stash-windows-x64.msi', exe: 'Stash-windows-x64-setup.exe', apk: 'Stash-android.apk', zip: 'Stash-extension.zip' } as const;
@@ -81,8 +82,8 @@ export function GetApps({ onPair }: { onPair: () => void }) {
       </div>
       {dialog === 'extension' ? (
         <Dialog title="Install the extension" icon={<Chrome size={28} />} onClose={() => setDialog(null)} actions={<>
-          <button className="btn btn-quiet press" onClick={() => setDialog(null)}>Done</button>
-          <a className="btn btn-primary press" href={url('zip')}>Download .zip</a>
+          <Close>Done</Close>
+          <Button data-variant="solid" render={<a href={url('zip')} />}>Download .zip</Button>
         </>}>
           <ol className="install-steps">{STEPS.map((s, i) => <li key={s}><span className="num tnum">{i + 1}</span>{s}</li>)}</ol>
           <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Then pair it with the 8-character code from Devices.</span>
@@ -90,9 +91,9 @@ export function GetApps({ onPair }: { onPair: () => void }) {
       ) : dialog === 'android' ? (
         // W04c: the Add a device dialog's family; the QR is the one loud element.
         <Dialog title="Stash for Android" className="center add-device" onClose={() => setDialog(null)} actions={<>
-          <a className="btn btn-quiet press how" href={url('apk')}><Download size={16} color={c.textSecondary} strokeWidth={1.75} />Download .apk</a>
+          <Button render={<a href={url('apk')} />}><Download size={16} color="currentColor" strokeWidth={1.75} />Download .apk</Button>
           <span className="spacer" />
-          <button className="btn btn-primary press" onClick={() => setDialog(null)}>Done</button>
+          <Close data-variant="solid">Done</Close>
         </>}>
           <div className="pair-body">
             <div className="qr big"><QR text={url('apk')} /><span className="qr-mark"><Mark size={26} /></span></div>

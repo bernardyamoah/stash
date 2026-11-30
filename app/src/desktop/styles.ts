@@ -4,13 +4,20 @@ import type { Colors } from '../theme';
 
 const kebab = (k: string) => k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 
-/** theme.ts colours as --kebab-case variables, plus the kit toast's names (toast.css), plus the
- *  dark-only rules when the palette is dark (its bg is near black). */
-export const tokens = (c: Colors) =>
-  `:root{${Object.entries(c).map(([k, v]) => `--${kebab(k)}:${v}`).join(';')};` +
-  `--toast-bg:${c.ink};--toast-fg:${c.onInk};--toast-action:${c.accentOnInk};--live:${c.success};` +
-  `--toast-font:14px/19px 'SchibstedGrotesk-450',system-ui,sans-serif}` +
-  (parseInt(c.bg.slice(1, 3), 16) < 0x80 ? dark : '');
+/** theme.ts colours as --kebab-case variables, plus web.css's --ui-* tokens from the same palette (ui.tsx
+ *  imports web.css for the toast), plus the dark-only rules when the palette is dark (its bg is near black). */
+export const tokens = (c: Colors) => {
+  const isDark = parseInt(c.bg.slice(1, 3), 16) < 0x80;
+  return `:root{${Object.entries(c).map(([k, v]) => `--${kebab(k)}:${v}`).join(';')};color-scheme:${isDark ? 'dark' : 'light'};` +
+    `--ui-background:${c.surface};--ui-foreground:${c.textPrimary};--ui-muted:${c.sunken};--ui-muted-foreground:${c.textSecondary};--ui-border:${c.border};` +
+    // Control edges need 3:1 on the surface: tertiary alone is 2.8:1 in light.
+    `--ui-input:color-mix(in srgb,${c.textTertiary} 60%,${c.textSecondary});--ui-primary:${c.ink};--ui-primary-foreground:${c.onInk};--ui-destructive:${c.danger};` +
+    `--ui-ring:color-mix(in srgb,${c.accent} 70%,${c.surface});--ui-ring-border:${c.accent};--ui-overlay:rgb(0 0 0/${isDark ? 0.5 : 0.2});--ui-radius:10px;` +
+    // web.css's own shadow, for the app's theme: its light-dark() follows the system's.
+    `--ui-shadow:0 1px 2px rgb(0 0 0/${isDark ? 0.4 : 0.06}),0 8px 24px -8px rgb(0 0 0/${isDark ? 0.6 : 0.16});` +
+    `--ui-font-sans:'Schibsted Grotesk',system-ui,sans-serif;--ui-font-mono:'JetBrainsMono-400',ui-monospace,monospace}` +
+    (isDark ? dark : '');
+};
 
 // Dark mode (copy/DESIGN.md: Navigation > Desktop sidebar, and "Dark mode controls"; stash.pen
 // "Flow · Dark mode fix"). On the Mac the sidebar material draws a warm, wallpaper-tinted grey in
@@ -19,8 +26,8 @@ export const tokens = (c: Colors) =>
 // so each carries :root to win.
 const dark = String.raw`
 :root .app,:root .app[data-shell=true]{background:#08080B}
-:root .seg button[aria-checked=true],:root .seg .on span{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}
-:root .toggle:not([aria-checked=true]){background:color-mix(in srgb,var(--text-tertiary) 80%,var(--surface))}
+:root .seg button[aria-checked=true],:root .seg .on span,:root [data-slot=segmented-control-indicator]{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}
+:root .toggle:not([aria-checked=true]),:root [data-slot=switch]:not([data-checked]){background:color-mix(in srgb,var(--text-tertiary) 80%,var(--surface))}
 :root .srow .btn-quiet,:root .srow .btn-danger,:root .keys kbd{background:var(--border)}
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
@@ -44,7 +51,9 @@ export const css = String.raw`
 html,body,#root{height:100%}
 body{margin:0;background:var(--bg);color:var(--text-primary);font:14px/20px var(--w400),system-ui,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow:hidden;cursor:default}
 *{box-sizing:border-box}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:default;text-align:inherit}
+/* web.css draws only the toast (ui.tsx); everything else is Stash's own look, unlayered so it wins. */
+button:not([data-slot^=toast]){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:default;text-align:inherit}
+:where(a){color:inherit;text-decoration:none}
 input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 ::selection{background:var(--accent-soft);color:var(--accent-ink)}
 :focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
@@ -172,14 +181,6 @@ body:has(.app[data-shell=true]){background:transparent}
 .head .row-line{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .row-end{display:flex;align-items:center;gap:8px;flex:none}
 .lcs{display:flex;align-items:center;gap:8px;flex:none}
-.lc{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;gap:4px;font:13px/16px var(--w450);color:var(--text-primary);flex:none;transition:background-color 150ms ease}
-.lc-sort{padding:0 8px 0 12px}
-.lc-icon{width:28px;padding:0}
-.lc-done{background:var(--ink);border-color:var(--ink);color:var(--on-ink);gap:6px}
-.lc .lc-narrow{display:none}
-.lc .lc-label{display:inline-flex}
-@media (hover:hover) and (pointer:fine){.lc:not(.lc-done):hover{background:var(--sunken)}}
-@media (max-width:560px){.lc .lc-label{display:none}.lc .lc-narrow{display:inline-flex}.lc,.lc-sort{width:28px;padding:0}.lc-done{width:auto;padding:0 10px}}
 /* Masonry (Grid.tsx): one flat list, each card placed in its column by left/top. */
 .cols{position:relative}
 .cols>.dcard{position:absolute;left:0;top:0}
@@ -341,7 +342,7 @@ img{-webkit-user-drag:none}
 .srow .btn-quiet{color:var(--text-primary)}
 @media (hover:hover) and (pointer:fine){.srow .btn-quiet:hover,.srow .btn-danger:hover{background:var(--border)}}
 .keys{display:inline-flex;gap:4px;flex:none}
-.keys kbd{min-width:24px;height:24px;padding:0 7px;border-radius:6px;background:var(--sunken);display:grid;place-items:center;font:12px/16px var(--w450);color:var(--text-secondary)}
+.keys kbd{min-width:24px;height:24px;padding:0 7px;border:0;border-radius:6px;background:var(--sunken);display:grid;place-items:center;font:12px/16px var(--w450);color:var(--text-secondary)}
 .linkrow{width:100%;transition:background-color 150ms ease}
 @media (hover:hover) and (pointer:fine){.linkrow:hover{background:var(--sunken)}}
 .backlink{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;height:28px;font:14px/18px var(--w450);color:var(--text-secondary);transition:color 150ms ease}
@@ -518,4 +519,64 @@ a.btn.btn-primary{color:var(--on-ink)}
   .dropzone>div{transform:none}
   .lift{transform:none}
 }
+:root{--ease-dialog:cubic-bezier(0,0,.2,1)}
+/* ── ui-sdk parts in Stash's look. ui-sdk does the behaviour; web.css (layered, so these win) draws only the toast. ── */
+/* Dialogs and confirms: content sits above its backdrop; a blur fade in over 400ms, out over 300ms on an ease-out.
+   The backdrop animates its dim and blur, never its opacity: WebKit drops a backdrop blur when opacity changes. */
+:is([data-slot=dialog-content],[data-slot=alert-dialog-content]).dialog{z-index:56;height:fit-content;transition:opacity 400ms var(--ease-dialog),transform 400ms var(--ease-dialog),filter 400ms var(--ease-dialog)}
+:is([data-slot=dialog-content],[data-slot=alert-dialog-content]).dialog:not(.cmd)[data-starting-style]{opacity:0;transform:translateY(20px) scale(.95);filter:blur(10px)}
+:is([data-slot=dialog-content],[data-slot=alert-dialog-content]).dialog:not(.cmd)[data-ending-style]{opacity:0;transform:translateY(8px) scale(.96);filter:blur(6px);transition-duration:300ms;transition-timing-function:cubic-bezier(.25,.46,.45,.94)}
+:is([data-slot=dialog-backdrop],[data-slot=alert-dialog-backdrop]).scrim:not(.cmd-scrim){transition:background-color 400ms var(--ease-dialog),-webkit-backdrop-filter 400ms var(--ease-dialog),backdrop-filter 400ms var(--ease-dialog)}
+:is([data-slot=dialog-backdrop],[data-slot=alert-dialog-backdrop]).scrim:not(.cmd-scrim):is([data-starting-style],[data-ending-style]){background-color:transparent;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}
+:is([data-slot=dialog-backdrop],[data-slot=alert-dialog-backdrop]).scrim[data-ending-style]{transition-duration:300ms;transition-timing-function:cubic-bezier(.25,.46,.45,.94)}
+:is([data-slot=dialog-title],[data-slot=alert-dialog-title]){margin:0;font:18px/24px var(--w550);letter-spacing:-.01em;color:var(--text-primary)}
+[data-slot=alert-dialog-description]{margin:0;color:var(--text-secondary)}
+/* Buttons: a plain one is quiet, solid is ink, destructive is red on sunken (the old .btn family). */
+:is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close]):not(.ibtn){height:32px;padding:0 12px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:13px/18px var(--w450);flex:none;white-space:nowrap;color:var(--text-secondary);transition:background-color 150ms ease,scale 150ms var(--ease-out)}
+:is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close]):not(.ibtn):active{scale:.97}
+:is([data-slot=button],[data-slot=alert-dialog-close])[data-variant=solid]{background:var(--ink);color:var(--on-ink)}
+:is([data-slot=button],[data-slot=alert-dialog-close])[data-variant=destructive]{background:var(--sunken);color:var(--danger)}
+:is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close])[data-disabled]{opacity:.4;pointer-events:none}
+@media (hover:hover) and (pointer:fine){:is([data-slot=button],[data-slot=dialog-close],[data-slot=alert-dialog-close]):not(.ibtn,[data-variant]):hover{background:var(--sunken)}}
+/* Head controls 2: sort is a word with a chevron. */
+.lcs{display:flex;align-items:center;gap:6px;flex:none}
+[data-slot=button].lc-sort{width:auto;min-width:0;aspect-ratio:auto;height:30px;padding:0 8px;gap:4px}
+/* Icon buttons keep .ibtn; ui-sdk's Toggle marks the pressed place. */
+.rail .ibtn[data-pressed]{background:var(--border)}
+/* Tooltips: the ink label, 125ms grow, instant within a group. */
+[data-slot=tooltip-content]{z-index:70;padding:5px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font:12px/16px var(--w450);white-space:nowrap;pointer-events:none;transform-origin:var(--transform-origin);transition:opacity 125ms var(--ease-out),scale 125ms var(--ease-out)}
+[data-slot=tooltip-content][data-starting-style]{opacity:0;scale:.97}
+:is([data-slot=tooltip-content][data-instant],[data-slot=tooltip-content][data-ending-style]){transition:none}
+[data-slot=tooltip-shortcut]{margin-left:8px;color:var(--on-ink-muted);font:inherit}
+[data-slot=tooltip-shortcut] kbd{all:unset}
+/* Menus: the old pop and rows; grow from the trigger in 150ms, close at once. */
+[data-slot=menu-content]{z-index:50;padding:5px;min-width:200px;max-height:70vh;overflow-y:auto;background:var(--surface-raised);border-radius:14px;box-shadow:var(--float);border:1px solid var(--border);outline:none;transform-origin:var(--transform-origin);transition:opacity 150ms var(--ease-out),scale 150ms var(--ease-out)}
+[data-slot=menu-content][data-starting-style]{opacity:0;scale:.96}
+[data-slot=menu-content][data-ending-style]{transition:none}
+[data-slot=menu-item]{height:28px;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:6px;font:13px/18px var(--w400);color:var(--text-primary);outline:none;cursor:default}
+[data-slot=menu-item][data-highlighted]{background:var(--sunken)}
+[data-slot=menu-item]:is([data-destructive],[data-variant=destructive]){color:var(--danger)}
+[data-slot=menu-item-icon]{display:inline-flex;color:var(--text-secondary)}
+[data-slot=menu-item]:is([data-destructive],[data-variant=destructive]) [data-slot=menu-item-icon]{color:var(--danger)}
+[data-slot=menu-shortcut]{margin-left:auto;font:12px/16px var(--w450);color:var(--text-tertiary);flex:none}
+[data-slot=menu-group-label]{padding:6px 10px 4px;font:12px/16px var(--w450);color:var(--text-secondary)}
+[data-slot=menu-separator]{height:1px;background:var(--border);margin:6px 4px;border:0}
+/* The switch: the old toggle. */
+[data-slot=switch]{width:36px;height:20px;padding:0;border:0;border-radius:10px;background:var(--border);position:relative;flex:none;display:inline-block;transition:background-color 150ms ease}
+[data-slot=switch][data-checked]{background:var(--accent)}
+[data-slot=switch-thumb]{position:absolute;top:2px;left:2px;width:16px;height:16px;margin:0;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(13,13,18,.2);transition:transform 160ms var(--ease-out)}
+[data-slot=switch-thumb][data-checked]{background:#fff;transform:translateX(16px)}
+/* Segmented controls: the old .seg (sunken track, a raised square for the one that's on). */
+[data-slot=segmented-control]{position:relative;display:inline-flex;height:28px;box-sizing:border-box;border:0;border-radius:8px;background:var(--sunken);padding:3px;gap:0}
+[data-slot=segmented-control-item]{position:relative;z-index:1;min-width:28px;height:22px;padding:0 8px;border:0;border-radius:5px;display:inline-grid;place-items:center;background:none;font:13px/16px var(--w450);color:var(--text-secondary);outline-offset:1px}
+[data-slot=segmented-control-item][data-checked]{color:var(--text-primary)}
+.lc-view [data-slot=segmented-control-item]{width:28px;padding:0}
+[data-slot=segmented-control-indicator]{position:absolute;z-index:0;border:0;outline:0;border-radius:5px;background:var(--surface);box-shadow:0 1px 2px rgba(13,13,18,.08);transition:left 200ms var(--ease-out),width 200ms var(--ease-out)}
+/* Toasts (web.css's card) rise in and fade out. */
+[data-slot=toast]{transition:opacity 200ms var(--ease-out),translate 200ms var(--ease-out)}
+[data-slot=toast]:is([data-starting-style],[data-ending-style]){opacity:0;translate:0 8px}
+@media (prefers-reduced-motion:reduce){
+  [data-slot]:is([data-starting-style],[data-ending-style]){transform:none;translate:none;scale:none;filter:none}
+}
+
 `;

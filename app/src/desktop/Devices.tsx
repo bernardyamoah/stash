@@ -4,6 +4,7 @@
 // The recovery code (stash.pen "Recovery variants · phone", A chosen) is a dialog here, and D21b links
 // to sixteen boxes for typing one.
 // Built on src/sync's exports only. The library address is built in; "Use your own server" holds it.
+import { Button } from '@ui-sdk/react/button';
 import {
   ArrowLeft, Check, ChevronRight, CirclePlay, CircleX, CloudAlert, CloudCheck, CloudDownload, CloudOff, CloudSync, Copy, KeyRound, Laptop, Link, Plus,
   Puzzle, Smartphone, Timer, TimerOff, WifiOff, X,
@@ -19,7 +20,7 @@ import { useColors } from '../theme';
 import { pref, shown, useLive } from './data';
 import { tauri } from './tauri';
 import { toast } from './toast';
-import { Dialog } from './ui';
+import { Close, Dialog } from './ui';
 
 /** The library the Mac and web builds use unless "Use your own server" says otherwise. */
 // Read at use time, not import: storage isn't ready until the web layout has warmed the database.
@@ -151,7 +152,7 @@ export function AddDevice({ onClose, onHow }: { onClose: () => void; onHow: () =
 
   if (joined) {
     return (
-      <Dialog title="Connected" showTitle={false} className="center" onClose={onClose} actions={<button className="btn btn-primary press wide" onClick={onClose}>Done</button>}>
+      <Dialog title="Connected" showTitle={false} className="center" onClose={onClose} actions={<Close data-variant="solid" className="wide">Done</Close>}>
         <Tick />
         <div className="title">Connected</div>
         <span className="dev-chip"><KindIcon kind={joined.kind} color={c.textSecondary} />{joined.name}</span>
@@ -160,9 +161,9 @@ export function AddDevice({ onClose, onHow }: { onClose: () => void; onHow: () =
   }
   return (
     <Dialog title="Add a device" className="center add-device" onClose={onClose} actions={<>
-      <button className="btn btn-quiet press how" onClick={onHow}><CirclePlay size={16} color={c.textSecondary} strokeWidth={1.75} />How do I connect?</button>
+      <Button onClick={onHow}><CirclePlay size={16} color="currentColor" strokeWidth={1.75} />How do I connect?</Button>
       <span className="spacer" />
-      <button className="btn btn-primary press" onClick={onClose}>Done</button>
+      <Close data-variant="solid">Done</Close>
     </>}>
       {error ? <div className="pair-error"><NoAnswerIcon size={16} color={c.textPrimary} strokeWidth={1.75} />{error}<button className="btn btn-line press" onClick={fresh}>Try again</button></div> : (
         <div className="pair-body">
@@ -187,12 +188,12 @@ export function RecoveryDialog({ code, onClose }: { code: string; onClose: () =>
   const p = code.replace(/-/g, '');
   const copy = () => navigator.clipboard.writeText(code).then(() => toast('Copied'), () => toast("Couldn't copy", { error: true }));
   return (
-    <Dialog title="Recovery code" showTitle={false} className="center recovery" onClose={onClose} actions={<button className="btn btn-primary press wide" onClick={onClose}>Done</button>}>
+    <Dialog title="Recovery code" showTitle={false} className="center recovery" onClose={onClose} actions={<Close data-variant="solid" className="wide">Done</Close>}>
       <span className="key-tile" aria-hidden><KeyRound size={26} color={c.textPrimary} strokeWidth={1.75} /></span>
       <div className="title">Recovery code</div>
       <div className="rec-card">
         <div className="pair-code mono" aria-label={`Recovery code ${p.split('').join(' ')}`}>{`${spaced(p.slice(0, 8))}\n${spaced(p.slice(8))}`}</div>
-        <button className="btn btn-quiet press" onClick={copy}><Copy size={16} color={c.textSecondary} strokeWidth={1.75} />Copy</button>
+        <Button onClick={copy}><Copy size={16} color="currentColor" strokeWidth={1.75} />Copy</Button>
       </div>
     </Dialog>
   );
@@ -227,7 +228,7 @@ function Demo() {
 
 export function HowDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog title="How do I connect?" showTitle={false} className="center how-dialog" onClose={onClose} actions={<button className="btn btn-primary press" onClick={onClose}>Got it</button>}>
+    <Dialog title="How do I connect?" showTitle={false} className="center how-dialog" onClose={onClose} actions={<Close data-variant="solid">Got it</Close>}>
       <Demo />
       <p className="rule">The device you already use shows a code. The new device scans it (or types it).</p>
     </Dialog>

@@ -5,8 +5,10 @@ import {
   DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragMoveEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core';
+import { Button } from '@ui-sdk/react/button';
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import {
-  ArrowDownWideNarrow, ArrowUpRight, Check, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
+  ArrowUpRight, Check, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
   ListChecks, PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -40,7 +42,7 @@ import { backfillThumbs } from '../thumb';
 import { checkForUpdate, useUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
-import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
+import { Close, Confirm, Dialog, IconButton, Menu, type MenuEntry } from './ui';
 
 type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
@@ -311,7 +313,7 @@ export function DesktopApp() {
     const copyText = item.url ?? item.text;
     setMenu({ at, items: [
       ...(one ? [{ label: 'Open', icon: PanelRightOpen, onSelect: () => openItem(item) }] : []),
-      ...(one && tauri && item.status === 'ready' ? [{ label: 'Float', icon: PictureInPicture2, hint: 'F', onSelect: () => floatItem(item, mediaRect(item.id)) }] : []),
+      ...(one && tauri && item.status === 'ready' ? [{ label: 'Float', icon: PictureInPicture2, hint: 'f', onSelect: () => floatItem(item, mediaRect(item.id)) }] : []),
       ...(one && item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(one && copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: () => { navigator.clipboard.writeText(copyText).catch(() => {}); } }] : []),
       { label: 'Add to board…', icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
@@ -336,7 +338,8 @@ export function DesktopApp() {
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
         return;
       }
-      if (e.key === 'Escape') {
+      // A dialog or menu that took Esc marks it handled; it mustn't also close what's behind.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         if (reading) return setReading(null);
         if (panelOpen) return closePanel(true);
         if (selected.size || picking) return clearSelection();
@@ -577,7 +580,7 @@ export function DesktopApp() {
 
   // Top bar variant C: sort, view and select sit at the end of the title row as chip-style pills; the top
   // bar keeps only search and Add. Below 560px they go icon-only (styles: .lc).
-  const sortMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const sortMenu = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const pick = (s: Sort) => () => { setSort(s); pref.set('sort', s); };
     setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 180, items: [
@@ -586,27 +589,25 @@ export function DesktopApp() {
       { label: 'Title', icon: sort === 'title' ? Check : undefined, onSelect: pick('title') },
     ] });
   };
-  const flipView = () => { const m = mode === 'grid' ? 'list' : 'grid'; setMode(m); pref.set('view', m); };
+  const pickView = (m: 'grid' | 'list') => { setMode(m); pref.set('view', m); };
   const sortLabel = sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title';
+  // Head controls 2 (segmented view): sort is a word, the view a two-part control, Select an icon.
   const controls = items.length ? (
     <span className="lcs">
-      <button className="lc lc-sort press" aria-label={`Sort: ${sortLabel}`} onClick={sortMenu}>
-        <span className="lc-narrow"><ArrowDownWideNarrow size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
-        <span className="lc-label">{sortLabel}</span>
-        <span className="lc-label"><ChevronDown size={14} color={c.textSecondary} strokeWidth={1.75} /></span>
-      </button>
-      <button className="lc lc-icon press" aria-label={mode === 'grid' ? 'Grid view, switch to list' : 'List view, switch to grid'} onClick={flipView}>
-        {mode === 'grid' ? <LayoutGrid size={16} color={c.textPrimary} strokeWidth={1.75} /> : <List size={16} color={c.textPrimary} strokeWidth={1.75} />}
-      </button>
+      <Button className="lc-sort" title="Sort" onClick={sortMenu}>
+        {sortLabel}<ChevronDown size={14} color={c.textSecondary} strokeWidth={1.75} />
+      </Button>
+      <SegmentedControl className="lc-view" aria-label="View" value={mode} onValueChange={(v) => v && pickView(v as 'grid' | 'list')}>
+        <SegmentedControlIndicator />
+        <SegmentedControlItem value="grid" aria-label="Grid"><LayoutGrid size={14} color={c.textPrimary} strokeWidth={1.75} /></SegmentedControlItem>
+        <SegmentedControlItem value="list" aria-label="List"><List size={14} color={c.textPrimary} strokeWidth={1.75} /></SegmentedControlItem>
+      </SegmentedControl>
       {selecting ? (
-        <button className="lc lc-done press" aria-label="Done selecting" onClick={clearSelection}>
-          <Check size={16} color={c.onInk} strokeWidth={2} /><span className="lc-label">Done</span>
-        </button>
+        <Button data-variant="solid" aria-label="Done selecting" onClick={clearSelection}>
+          <Check size={16} color="currentColor" strokeWidth={2} />Done
+        </Button>
       ) : (
-        <button className="lc press" aria-label="Select" onClick={() => setPicking(true)}>
-          <span className="lc-narrow"><ListChecks size={16} color={c.textPrimary} strokeWidth={1.75} /></span>
-          <span className="lc-label">Select</span>
-        </button>
+        <IconButton label="Select" onClick={() => setPicking(true)}><ListChecks size={16} color="currentColor" strokeWidth={1.75} /></IconButton>
       )}
     </span>
   ) : null;
@@ -619,7 +620,7 @@ export function DesktopApp() {
       <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-fit={side.fit ? 'narrow' : 'wide'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
-        if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
+        if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.lightbox,.selbar,[data-slot^=menu-],[data-slot^=dialog-],[data-slot^=alert-dialog-],[data-slot^=toast]')) closePanel();
         // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
         if (side.open && narrow() && !t.closest('.side,.band .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
       }}>
@@ -713,7 +714,7 @@ export function DesktopApp() {
                   <button className="btn press" onClick={() => trash([...selected])}><Trash2 size={15} color={c.onInkMuted} strokeWidth={1.75} />Move to Trash</button>
                 </>
               )}
-              <IconButton label="Clear selection" up onClick={clearSelection}><X size={16} color={c.onInkMuted} strokeWidth={1.75} /></IconButton>
+              <IconButton label="Clear selection" side="top" onClick={clearSelection}><X size={16} color="currentColor" strokeWidth={1.75} /></IconButton>
             </div>
           ) : null}
         </main>
@@ -734,19 +735,14 @@ export function DesktopApp() {
         if (newBoard.thenAdd.length) addTo(id, newBoard.thenAdd);
         else if (!newBoard.rename) go({ kind: 'board', id });
       }} /> : null}
-      {confirm ? (
-        <Dialog title={confirm.title} onClose={() => setConfirm(null)} actions={<>
-          <button className="btn btn-quiet press" onClick={() => setConfirm(null)}>Cancel</button>
-          <button className="btn btn-danger press" style={{ background: c.sunken }} onClick={() => { confirm.run(); setConfirm(null); }}>{confirm.action}</button>
-        </>}><span style={{ color: c.textSecondary, fontSize: 14, lineHeight: '20px' }}>{confirm.body}</span></Dialog>
-      ) : null}
+      {confirm ? <Confirm title={confirm.title} body={confirm.body} action={confirm.action} onConfirm={confirm.run} onClose={() => setConfirm(null)} /> : null}
       {joinLink ? <Join url={joinLink.url || undefined} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
       {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
       {connecting ? <Connect closable={connecting === 'connect'} onClose={() => setConnecting(null)} onHow={() => setHow(true)} /> : null}
       {how ? <HowDialog onClose={() => setHow(false)} /> : null}
       {demo ? <FramesDemo onClose={() => setDemo(false)} /> : null}
       <div className="dropzone" data-on={dropOn} aria-hidden={!dropOn}><div><span className="title">Drop to save</span></div></div>
-      <Toaster position="bottom-right" />
+      <Toaster />
     </DndContext>
   );
 }
@@ -772,28 +768,28 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
     <>
       <nav className="rail" aria-label="Places">
         {/* Toolbar B: Search and Add head the rail, in the same place whether the panel is open or hidden. */}
-        <IconButton label="Search" hint="⌘K" onClick={(e) => onFind(e.currentTarget.getBoundingClientRect())}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-        <IconButton label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Search" side="right" hint="mod+k" onClick={(e) => onFind(e.currentTarget.getBoundingClientRect())}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <IconButton side="right" label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
         <span className="rail-gap" aria-hidden />
         {/* Line icons, as the Codex rail draws its places. */}
-        <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}>
+        <IconButton side="right" label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}>
           <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
         </IconButton>
-        <IconButton label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
+        <IconButton side="right" label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
           <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
           {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
         </IconButton>
-        <IconButton label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={20} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
+        <IconButton side="right" label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={20} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
         <span className="spacer" />
         {tauri ? null : (
-          <IconButton label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
+          <IconButton side="right" label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
         )}
         <span data-devices-trigger style={{ display: 'contents' }}>
-          <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
+          <IconButton side="right" label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
             <SyncIcon kind={sync.kind} />
           </IconButton>
         </span>
-        <IconButton label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} />
+        <IconButton side="right" label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} />
           {/* A newer release waits in Settings (stash.pen A1). */}
           {update && !at('settings') ? <span className="dot rail-dot" style={{ background: c.accent }} /> : null}
         </IconButton>
@@ -962,11 +958,12 @@ function Ghost({ item, width, from, to, done }: { item: Item; width: number; fro
 function AddDialog({ onClose, landed }: { onClose: () => void; landed: (ids: string[]) => void }) {
   const c = useColors();
   const [text, setText] = useState('');
+  const [open, setOpen] = useState(true);
   const file = useRef<HTMLInputElement>(null);
   const link = /^https?:\/\/\S+$/i.test(text.trim());
   const save = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || !open) return;
     let id: string | null = null;
     if (link) {
       id = saveText(t)?.id ?? null;
@@ -978,13 +975,13 @@ function AddDialog({ onClose, landed }: { onClose: () => void; landed: (ids: str
       id = note.id;
     }
     if (id) landed([id]);
-    onClose();
+    setOpen(false);
   };
   return (
-    <Dialog title="Add to Stash" onClose={onClose} actions={<>
-      <button className="btn btn-quiet press" style={{ padding: '0 8px' }} onClick={() => file.current?.click()}>Choose images…</button>
+    <Dialog title="Add to Stash" open={open} onClose={onClose} actions={<>
+      <Button onClick={() => file.current?.click()}>Choose images…</Button>
       <span className="spacer" />
-      <button className="btn btn-primary press" disabled={!text.trim()} onClick={save}>{link ? 'Save link' : 'Save note'}</button>
+      <Button data-variant="solid" disabled={!text.trim()} onClick={save}>{link ? 'Save link' : 'Save note'}</Button>
     </>}>
       <textarea autoFocus className="field" rows={link || !text ? 1 : 4} placeholder="Paste a link or write a note" value={text}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (link || e.metaKey)) { e.preventDefault(); save(); } }} />
@@ -993,7 +990,7 @@ function AddDialog({ onClose, landed }: { onClose: () => void; landed: (ids: str
         const ids = await saveFiles(picked);
         if (picked.some((f) => f.size > MAX_FILE_BYTES)) toast(TOO_BIG, { error: !ids.length });
         landed(ids);
-        onClose();
+        setOpen(false);
       }} />
       <span className="label" style={{ color: c.textTertiary }}>Or drop files, links and text anywhere in the window.</span>
     </Dialog>
@@ -1004,18 +1001,19 @@ function AddDialog({ onClose, landed }: { onClose: () => void; landed: (ids: str
 function BoardDialog({ rename, onClose, onDone }: { rename?: Board; onClose: () => void; onDone: (id: string) => void }) {
   const [name, setName] = useState(rename?.name ?? '');
   const [description, setDescription] = useState(rename?.description ?? '');
+  const [open, setOpen] = useState(true);
   const ok = name.trim().length > 0;
   const submit = () => {
-    if (!ok) return;
+    if (!ok || !open) return;
     if (rename) updateBoard(rename.id, { name, description: description.trim() || null });
     const id = rename?.id ?? createBoard(name, description.trim() || null);
-    onClose();
+    setOpen(false);
     onDone(id);
   };
   return (
-    <Dialog title={rename ? 'Rename board' : 'New board'} onClose={onClose} actions={<>
-      <button className="btn btn-quiet press" onClick={onClose}>Cancel</button>
-      <button className="btn btn-primary press" disabled={!ok} onClick={submit}>{rename ? 'Save' : 'Create'}</button>
+    <Dialog title={rename ? 'Rename board' : 'New board'} open={open} onClose={onClose} actions={<>
+      <Close>Cancel</Close>
+      <Button data-variant="solid" disabled={!ok} onClick={submit}>{rename ? 'Save' : 'Create'}</Button>
     </>}>
       <input autoFocus className="field" placeholder="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
       <textarea className="field" rows={2} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
