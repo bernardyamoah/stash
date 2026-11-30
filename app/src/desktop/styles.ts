@@ -25,6 +25,7 @@ const dark = String.raw`
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
+:root .cmd-preview .board-chip{background:var(--border)}
 :root .filed-row+.filed-row{border-top-color:color-mix(in srgb,var(--text-tertiary) 30%,var(--sunken))}
 :root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
 :root .cmd-row[aria-selected=true],:root .qchip{background:var(--border)}
@@ -59,8 +60,8 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .press:active{transform:scale(.97);transition-duration:120ms}
 
 .app{display:flex;height:100vh;position:relative;background:var(--sunken);overflow:hidden}
-/* In the app the ground is the window's own sidebar vibrancy (lib.rs); the web keeps the sunken tint. */
-.app[data-shell=true]{background:transparent}
+/* Light paints over the macOS sidebar material too, with the same ground as the web: the material picks up the
+   wallpaper and came out blotchy and warm (30 Nov 2026). Dark paints ink over it (the dark block above). */
 body:has(.app[data-shell=true]){background:transparent}
 
 /* Sidebar D, "Rail and panel" (picked 30 Nov 2026), measured from the Codex app: a 52 rail that always shows and
@@ -388,13 +389,24 @@ a.btn.btn-primary{color:var(--on-ink)}
 .add-device .dialog-actions{align-items:center}
 .add-device .how{padding:0 8px;gap:8px}
 .dialog-actions .spacer{flex:1}
-/* The command dialog (Command.tsx): high on the screen, a field over one list. */
+/* The command dialog (Command.tsx): high on the screen; a field, type filters, then a list beside a preview. */
 .scrim:has(.cmd){place-items:start center;padding-top:14vh}
-.dialog.cmd{width:560px;padding:0;gap:0;border-radius:16px;overflow:hidden}
-.cmd .dialog-actions{display:none}
+.dialog.cmd{width:820px;padding:0;gap:0;border-radius:16px;overflow:hidden}
+/* Its own scrim: it opens and closes by Command.tsx's rules, not the shared dialog's blur fade. */
+.cmd-scrim,.cmd-scrim .dialog,.cmd-scrim .dialog>*{transition:none}
+.cmd-types{display:flex;gap:6px;padding:10px 12px 4px;flex:none}
+.cmd-body{display:flex;min-height:0}
+.cmd-preview{flex:1;min-width:0;align-self:flex-start;margin:6px 6px 6px 0;border-radius:12px;background:var(--sunken);padding:16px;display:flex;flex-direction:column;gap:12px}
+.cmd-shot{height:250px;border-radius:10px;overflow:hidden;background:var(--surface);position:relative;display:grid;place-items:center}
+.cmd-shot img{width:100%;height:100%;object-fit:contain;display:block}
+.cmd-shot span{align-self:start;padding:16px;font:15px/22px var(--w400);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:9;-webkit-box-orient:vertical;overflow:hidden}
+.cmd-shot::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.cmd-preview .board-chip{height:28px;border:0;background:var(--surface)}
+.cmd-preview .board-chip .thumb{width:20px;height:20px}
+@media (max-width:860px){.cmd-preview{display:none}.cmd .cmd-list{width:auto;flex:1}}
 .cmd-field{display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;border-bottom:1px solid var(--border);flex:none}
 .cmd-field input{flex:1;min-width:0;background:none;border:0;outline:none;font:16px/22px var(--w400);color:var(--text-primary);caret-color:var(--accent)}
-.cmd-list{max-height:min(380px,50vh);overflow-y:auto;padding:6px;display:flex;flex-direction:column}
+.cmd-list{width:380px;flex:none;max-height:min(420px,56vh);overflow-y:auto;padding:6px;display:flex;flex-direction:column}
 .cmd-row{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:9px;width:100%;font:14px/19px var(--w400);color:var(--text-primary);text-align:left}
 .cmd-row[aria-selected=true]{background:var(--sunken)}
 .cmd-row .grow,.search .grow{flex:1;min-width:0}

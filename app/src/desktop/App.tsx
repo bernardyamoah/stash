@@ -79,6 +79,8 @@ export function DesktopApp() {
   const [query, setQuery] = useState('');
   // Search is a command dialog (⌘K, the panel's Search, the top bar's field).
   const [commanding, setCommanding] = useState(false);
+  // The rail's Search button, when that's what opened the command dialog: it grows out of there. ⌘K leaves it null.
+  const [commandFrom, setCommandFrom] = useState<DOMRect | null>(null);
   const [filters, setFilters] = useState<AllFilters>({});
   const [sort, setSort] = useState<Sort>(() => pref.get('sort', 'newest') as Sort);
   const [mode, setMode] = useState<'grid' | 'list'>(() => pref.get('view', 'grid') as 'grid' | 'list');
@@ -323,7 +325,7 @@ export function DesktopApp() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommanding(true); return; }
+      if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommandFrom(null); setCommanding(true); return; }
       if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings' && view.kind !== 'apps') {
         e.preventDefault();
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
@@ -620,7 +622,7 @@ export function DesktopApp() {
             starts under it, so its top edge never moves and never runs under the lights. */}
         <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
         <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
-          onFind={() => setCommanding(true)} onSave={() => setAdding(true)}
+          onFind={(from) => { setCommandFrom(from); setCommanding(true); }} onSave={() => setAdding(true)}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
           {view.kind === 'settings' || view.kind === 'apps' ? (
@@ -720,8 +722,8 @@ export function DesktopApp() {
       {menu ? <Menu at={menu.at} items={menu.items} width={menu.width} onClose={() => setMenu(null)} /> : null}
       {adding ? <AddDialog onClose={() => setAdding(false)} landed={landed} /> : null}
       {commanding ? (
-        <CommandDialog initial={query} boards={boards} onClose={() => setCommanding(false)}
-          onSearch={(q) => { setQuery(q); addRecent(q); if (view.kind !== 'all' && view.kind !== 'board') go({ kind: 'all' }); }}
+        <CommandDialog initial={query} from={commandFrom} boards={boards} onClose={() => setCommanding(false)}
+          onSearch={(q, type) => { setQuery(q); addRecent(q); if (type) setFilters({ type }); if (view.kind !== 'all' && view.kind !== 'board') go({ kind: 'all' }); }}
           onOpen={showItem} onPlace={(kind) => go({ kind })} onBoard={(id) => go({ kind: 'board', id })}
           onAdd={() => setAdding(true)} onNewBoard={() => setNewBoard({ thenAdd: [] })} />
       ) : null}
@@ -751,7 +753,7 @@ export function DesktopApp() {
  *  away: "Stash" with Search and Add, New board, then the boards. */
 function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
   view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
-  pairing: ReturnType<typeof usePairing>; open: boolean; onFind: () => void; onSave: () => void;
+  pairing: ReturnType<typeof usePairing>; open: boolean; onFind: (from: DOMRect) => void; onSave: () => void;
   onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
 }) {
   const c = useColors();
@@ -767,7 +769,7 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
     <>
       <nav className="rail" aria-label="Places">
         {/* Toolbar B: Search and Add head the rail, in the same place whether the panel is open or hidden. */}
-        <IconButton label="Search" hint="⌘K" onClick={onFind}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Search" hint="⌘K" onClick={(e) => onFind(e.currentTarget.getBoundingClientRect())}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
         <IconButton label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
         <span className="rail-gap" aria-hidden />
         {/* Line icons, as the Codex rail draws its places. */}
