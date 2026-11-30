@@ -44,7 +44,7 @@ export default function Join() {
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 16 }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <View style={styles.top}><IconButton icon={X} label="Not now" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></View>
       <View style={styles.body}>
         <View style={styles.fan}>
@@ -73,7 +73,8 @@ export default function Join() {
           <Field value={name} onChangeText={setName} maxLength={60} autoFocus={!name} returnKeyType="join" onSubmitEditing={go} accessibilityLabel="Your name" />
         </View>
       </View>
-      <View style={{ paddingHorizontal: 24 }}>
+      {/* Padding lives here: KeyboardAvoidingView's padding behaviour overrides its own paddingBottom. */}
+      <View style={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 16 }}>
         <Button full label="Join" onPress={go} disabled={!p || !name.trim() || busy} />
       </View>
     </KeyboardAvoidingView>

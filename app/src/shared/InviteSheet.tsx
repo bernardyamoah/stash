@@ -14,14 +14,15 @@ import { Face } from './Faces';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-export function InviteSheet({ board, visible, onClose }: { board: SharedBoard; visible: boolean; onClose: () => void }) {
+/** `qr` opens it on the QR code (People's QR button). */
+export function InviteSheet({ board, visible, onClose, qr: startQr = false }: { board: SharedBoard; visible: boolean; onClose: () => void; qr?: boolean }) {
   const c = useColors();
   const [qr, setQr] = useState(false);
   const [known, setKnown] = useState<{ id: string; name: string }[]>([]);
   const [sent, setSent] = useState<string[]>([]);
   useEffect(() => {
     if (!visible) return;
-    setQr(false);
+    setQr(startQr);
     // A lapsed or turned-off link: anyone in the board can make a new one.
     if (!board.invite || board.invite.expiresAt < Date.now()) newInviteLink(board.id).catch(() => {});
     people().then((p) => setKnown(p.filter((x) => !board.members.some((m) => m.name === x.name)))).catch(() => {});
