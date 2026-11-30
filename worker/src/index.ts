@@ -26,15 +26,15 @@ export type Item = {
 };
 type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
 /** The calling device and its library. legacy: the library from before libraries (bare R2 keys, no per-library caps). */
-type Me = { id: string; key_hash: string; last_seen: number; library: string; legacy: number };
+export type Me = { id: string; key_hash: string; last_seen: number; library: string; legacy: number };
 
 const KINDS = ['phone', 'desktop', 'extension'];
 const TYPES: ItemType[] = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', 'quote', 'note', 'code', 'colour'];
 const TEXT_TYPES: ItemType[] = ['quote', 'note', 'code', 'colour'];
-const PAGE = 500;
+export const PAGE = 500;
 const CODE_TTL = 10 * 60_000;
 const MAX_BAD_CLAIMS = 10; // per IP per hour
-const MAX_MEDIA = 100 * 1024 * 1024; // Cloudflare's own request limit on Free and Pro
+export const MAX_MEDIA = 100 * 1024 * 1024; // Cloudflare's own request limit on Free and Pro
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 // Limits that keep a free, open Worker's cost bounded. The legacy library skips the per-library ones.
 const MAX_LIBRARIES_PER_IP = 3; // per day
@@ -47,12 +47,12 @@ const DAY = 86_400_000;
 
 // ── HTTP ─────────────────────────────────────────────────────────────────
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
-const fail = (status: number, code: string, message: string): never => { throw new HttpError(status, code, message); };
-const bad = (message: string): never => fail(400, 'bad_request', message);
-const json = (body: unknown, status = 200) => Response.json(body, { status });
+export const fail = (status: number, code: string, message: string): never => { throw new HttpError(status, code, message); };
+export const bad = (message: string): never => fail(400, 'bad_request', message);
+export const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   const extra = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -135,27 +135,27 @@ async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Re
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
-async function body(req: Request): Promise<Obj> {
+export async function body(req: Request): Promise<Obj> {
   if (Number(req.headers.get('content-length') ?? 0) > 5_000_000) fail(413, 'too_large', 'Send at most 5 MB of JSON');
   const v = await req.json().catch(() => null);
   return isObj(v) ? v : bad('Send a JSON object');
 }
 
-function str(v: unknown, name: string, max: number): string | null {
+export function str(v: unknown, name: string, max: number): string | null {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'string' || v.length > max) bad(`${name} must be a string of at most ${max} characters`);
   return v as string;
 }
-function need<T>(v: T | null, name: string): T {
+export function need<T>(v: T | null, name: string): T {
   if (v === null || v === '') bad(`${name} is required`);
   return v as T;
 }
-function int(v: unknown, name: string): number | null {
+export function int(v: unknown, name: string): number | null {
   if (v === undefined || v === null) return null;
   if (!Number.isSafeInteger(v) || (v as number) < 0) bad(`${name} must be a whole number of 0 or more`);
   return v as number;
 }
-function time(v: unknown, name: string): number {
+export function time(v: unknown, name: string): number {
   const t = need(int(v, name), name);
   // A device clock far ahead would win last-write-wins forever.
   if (t > Date.now() + 86_400_000) bad(`${name} is more than a day in the future`);
@@ -174,7 +174,7 @@ function oneOf<T extends string>(v: unknown, list: readonly T[], name: string): 
   if (!list.includes(v as T)) bad(`${name} must be one of ${list.join(', ')}`);
   return v as T;
 }
-function id(v: unknown, name: string): string {
+export function id(v: unknown, name: string): string {
   if (typeof v !== 'string' || !ID.test(v)) bad(`${name} must be 1-64 letters, digits, - or _`);
   return v as string;
 }
@@ -193,7 +193,7 @@ function strings(v: unknown, name: string, maxCount: number, check: (s: unknown,
 }
 const tag = (s: unknown, n: string) => need(str(s, n, 50), n).trim().toLowerCase();
 
-function cleanItem(x: unknown, at: string): Item {
+export function cleanItem(x: unknown, at: string): Item {
   if (!isObj(x)) bad(`${at} must be an object`);
   const o = x as Obj;
   return {
@@ -240,10 +240,10 @@ function cleanBoard(x: unknown, at: string): Board {
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+export const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function authenticate(req: Request, env: Env): Promise<Me> {
+export async function authenticate(req: Request, env: Env): Promise<Me> {
   const key = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (!key) return fail(401, 'unauthorized', 'Send Authorization: Bearer <deviceKey>');
   const hash = await sha256(key);
@@ -291,7 +291,7 @@ async function createLibrary(req: Request, env: Env) {
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const crockford = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CROCKFORD[b & 31]).join('');
+export const crockford = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CROCKFORD[b & 31]).join('');
 const grouped = (code: string) => code.match(/.{4}/g)!.join('-');
 /** 16 characters (80 bits): a pairing code's alphabet, twice the length, and it doesn't expire. */
 const recoveryCode = () => crockford(16);
