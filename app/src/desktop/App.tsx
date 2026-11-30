@@ -602,14 +602,6 @@ export function DesktopApp() {
     </span>
   ) : null;
 
-  // Hidden-panel top bar: looks like a field, opens the command dialog.
-  const searchField = (
-    <button className="search press" aria-label="Search" aria-keyshortcuts="Meta+K" onClick={() => setCommanding(true)}>
-      <Search size={16} color={c.textSecondary} strokeWidth={1.75} />
-      <span className="ellipsis grow" style={{ textAlign: 'left', color: query ? c.textPrimary : c.textTertiary }}>{query || 'Search everything'}</span>
-      <span className="kbd">⌘K</span>
-    </button>
-  );
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
@@ -620,7 +612,7 @@ export function DesktopApp() {
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
         // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
-        if (side.open && narrow() && !t.closest('.side,.topbar .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
+        if (side.open && narrow() && !t.closest('.side,.band .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
       }}>
         {/* The title band: the traffic lights, then the toggle, in the same place open or hidden. The content
             starts under it, so its top edge never moves and never runs under the lights. */}
@@ -637,22 +629,16 @@ export function DesktopApp() {
             </>
           ) : (
             <>
-              {/* Open, search and Add live in the panel's header (Sidebar D); hidden, they fade in up here. The bar
-                  itself always stays, at one height, so the content never jumps when the panel slides. */}
-              <div className="topbar" data-tauri-drag-region inert={side.open}>
-                {searchField}
-                <span className="spacer" data-tauri-drag-region />
-                <button className="btn btn-primary press" onClick={() => setAdding(true)}>
-                  <Plus size={16} color={c.onInk} strokeWidth={2} />Add
-                </button>
-              </div>
               <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
                 {searching ? <FilterColumn filters={filters} setFilters={setFilters} /> : null}
                 <div className="scroll" style={{ flex: 1 }}>
                   {title && !searching ? (
                     <div className="head">
                       <div className="row-line">
-                        <span className="display ellipsis">{title}</span>
+                        <span className="title-line">
+                          <span className="display ellipsis">{title}</span>
+                          {items.length && view.kind !== 'trash' ? <span className="label tnum">{plural(items.length, 'item')}</span> : null}
+                        </span>
                         <span className="row-end">
                         {controls}
                         {view.kind === 'trash' && items.length ? (
@@ -676,11 +662,10 @@ export function DesktopApp() {
                         </span>
                       </div>
                       {board?.description ? <span style={{ color: c.textSecondary }}>{board.description}</span> : null}
-                      {/* An empty view's empty state already says so: no "0 items" over it. */}
-                      {items.length ? (
-                        <span className="label tnum">
-                          {view.kind === 'trash' ? `${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore` : plural(items.length, 'item')}
-                        </span>
+                      {/* The count sits on the title's line (toolbar B); Trash keeps its line under it. An empty view's
+                          empty state already says so: no "0 items". */}
+                      {items.length && view.kind === 'trash' ? (
+                        <span className="label tnum">{`${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore`}</span>
                       ) : null}
                     </div>
                   ) : searching ? (
@@ -779,6 +764,10 @@ function Sidebar({ view, go, boards, clipsWaiting, over, pairing, open, onFind, 
   return (
     <>
       <nav className="rail" aria-label="Places">
+        {/* Toolbar B: Search and Add head the rail, in the same place whether the panel is open or hidden. */}
+        <IconButton label="Search" hint="⌘K" onClick={onFind}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <span className="rail-gap" aria-hidden />
         {/* Line icons, as the Codex rail draws its places. */}
         <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}><LayoutGrid size={20} color={icon(at('all'))} strokeWidth={1.75} /></IconButton>
         <IconButton label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
@@ -804,10 +793,6 @@ function Sidebar({ view, go, boards, clipsWaiting, over, pairing, open, onFind, 
         <aside className="side" aria-label="Boards" inert={!open}>
           <div className="brand" data-tauri-drag-region>
             <span className="wordmark">Stash</span>
-            <span className="brand-acts">
-              <IconButton label="Search" hint="⌘K" onClick={onFind}><Search size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-              <IconButton label="Add" onClick={onSave}><Plus size={16} color={c.textSecondary} strokeWidth={2} /></IconButton>
-            </span>
           </div>
           <nav className="rows" aria-label="Boards">
             <button className="row press" onClick={onNewBoard}><FolderPlus size={16} color={c.textSecondary} strokeWidth={1.75} />New board</button>

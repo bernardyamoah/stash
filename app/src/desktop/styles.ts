@@ -70,6 +70,7 @@ body:has(.app[data-shell=true]){background:transparent}
 .rail .ibtn{width:36px;height:36px;border-radius:10px}
 .rail .ibtn[aria-pressed=true]{background:var(--border)}
 .rail .spacer{flex:1}
+.rail-gap{height:8px;flex:none}
 .rail .tip{top:50%;left:calc(100% + 8px);translate:0 -50%;transform-origin:left center}
 .rail-dot{position:absolute;top:5px;right:5px;width:7px;height:7px}
 /* The title band across the window: the traffic lights, then the toggle centred at x 104, y 22. The content
@@ -83,10 +84,7 @@ body:has(.app[data-shell=true]){background:transparent}
 .side::before{content:'';position:absolute;left:0;top:55px;bottom:0;width:1px;background:var(--border)}
 .app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:var(--lag),var(--lag),0s}
 .brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 0 16px}
-.brand-acts{display:flex;gap:9px}
-.brand .search{min-width:0;max-width:none;height:30px;margin-left:-8px}
 .brand .wordmark{font:19px/24px var(--w600);letter-spacing:-.4px}
-.brand .kbd{display:none}
 .side-label{padding:16px 8px 8px;font:14px/19px var(--w400);color:var(--text-secondary)}
 .row .thumb.add{background:none;border:1px dashed var(--text-tertiary)}
 .row .thumb.add::after{display:none}
@@ -136,12 +134,8 @@ body:has(.app[data-shell=true]){background:transparent}
   .app[data-side=open] .side-clip{z-index:40;overflow:visible}
   .app[data-side=open] .side{background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
 }
-/* Over Settings, the top bar's height with nothing in it. */
-.topgap{height:52px;flex:none}
-/* Panel open: search and Add are in its header, so the top bar's own fade out with the slide (Sidebar D). */
-.topbar>*{transition:opacity 150ms ease}
-.app[data-side=open] .topbar>*{opacity:0}
-.topbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:10px 32px;position:relative}
+/* Over Settings and Get the apps: the page head's top space (toolbar B has no top bar). */
+.topgap{height:20px;flex:none}
 .search{flex:1;min-width:180px;max-width:480px;height:32px;border-radius:9px;background:var(--sunken);display:flex;align-items:center;gap:8px;padding:0 10px;position:relative}
 .search input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;font:13px/18px var(--w400);caret-color:var(--accent)}
 .search input::placeholder{color:var(--text-tertiary)}
@@ -165,7 +159,9 @@ body:has(.app[data-shell=true]){background:transparent}
 
 /* Content area */
 .scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:48px}
-.head{padding:8px 32px 20px;display:flex;flex-direction:column;gap:6px}
+.head{padding:28px 32px 20px;display:flex;flex-direction:column;gap:6px}
+.head .title-line{display:flex;align-items:baseline;gap:10px;min-width:0}
+.head .title-line .label{flex:none}
 .head .row-line{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .row-end{display:flex;align-items:center;gap:8px;flex:none}
 .lcs{display:flex;align-items:center;gap:8px;flex:none}
