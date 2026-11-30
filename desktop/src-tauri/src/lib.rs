@@ -441,6 +441,8 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        // Shared boards: new saves, new people and invites (desktop/notify.ts).
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts([HOTKEY])
@@ -476,8 +478,6 @@ pub fn run() {
             // Hidden title bar with the traffic lights inset over the sidebar (brief B, window chrome).
             let main = WebviewWindowBuilder::new(app, "main", page_url())
                 .title("Stash")
-        // Shared boards: new saves, new people and invites (desktop/notify.ts).
-        .plugin(tauri_plugin_notification::init())
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .center();
