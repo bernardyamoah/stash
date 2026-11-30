@@ -409,6 +409,12 @@ async function syncInvites(): Promise<Activity[]> {
   return news;
 }
 
+/** A notification's text: "Ama added 3 saves" over the board's name, or one line for people and invites. */
+export const notifyText = (a: Activity): { title: string; body?: string } =>
+  a.kind === 'invite' ? { title: `${a.who} invited you to ${a.boardName}` }
+    : a.kind === 'joined' ? { title: `${a.who} joined ${a.boardName}` }
+      : { title: `${a.who} added ${a.count === 1 ? 'a save' : `${a.count} saves`}`, body: a.boardName ?? undefined };
+
 const activityListeners = new Set<(a: Activity[]) => void>();
 /** New Activity from a sync round, for system notifications. */
 export function onActivity(l: (a: Activity[]) => void) {

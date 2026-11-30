@@ -9,6 +9,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Field } from '../organise/BoardSheets';
 import { Faces } from '../shared/Faces';
+import { askToNotify } from '../notify';
 import { SyncError, normalizeUrl } from '../sync/engine';
 import { libraryUrl } from '../sync';
 import { type Preview, join, myName, preview, sharedMedia } from '../sync/shared';
@@ -34,6 +35,7 @@ export default function Join() {
     setBusy(true);
     try {
       const id = await join(base, code, name);
+      void askToNotify();
       router.replace(`/shared/${id}`);
     } catch (e) {
       setError(e instanceof SyncError ? e.message : "Can't reach the board");

@@ -41,7 +41,15 @@
       "expo-router",
       "expo-video",
       "expo-audio",
-      "./plugins/release-signing.js"
+      "./plugins/release-signing.js",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#2B3FFF"
+        }
+      ],
+      "expo-background-task"
     ],
     "scheme": "stash",
     "extra": {

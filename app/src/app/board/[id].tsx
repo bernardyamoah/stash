@@ -26,6 +26,7 @@ import { IconButton } from '../../ui/m3/IconButton';
 import { snack } from '../../ui/Snackbar';
 import { isPaired } from '../../sync';
 import { myName, shareBoard } from '../../sync/shared';
+import { askToNotify } from '../../notify';
 
 const ago = (ms: number) => {
   const s = timeAgo(ms);
@@ -156,6 +157,7 @@ export default function BoardScreen() {
         onClose={() => setSharing(false)}
         onSubmit={(name) => {
           setSharing(false);
+          void askToNotify();
           shareBoard(b.id, name).then((id) => router.replace(`/shared/${id}`)).catch(() => snack({ text: "Couldn't share the board" }));
         }}
       />

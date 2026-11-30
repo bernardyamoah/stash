@@ -21,6 +21,7 @@ import { Press } from './ui/Press';
 import { useDockInset } from './ui/BottomNav';
 import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
 import { IconButton } from './ui/m3/IconButton';
+import { InviteCard } from './shared/InviteCard';
 import { cssEase, ease, radius, spring, t, type as ty, useColors } from './theme';
 
 function useItems() {
@@ -130,6 +131,7 @@ export function Home() {
             <ClipboardRow />
           </Animated.View>
         </>
+            <InviteCard />
       )}
       <AppBar
         variant="large"

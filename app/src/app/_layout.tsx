@@ -12,6 +12,7 @@ import { SnackHost, snack } from '../ui/Snackbar';
 import { refreshXArticles } from '../save';
 import { checkForUpdate } from '../update/store';
 import { APK } from '../update/UpdateRow';
+import { startNotifications } from '../notify';
 
 export default function RootLayout() {
   const c = useColors();
@@ -19,6 +20,7 @@ export default function RootLayout() {
   useEffect(() => void SystemUI.setBackgroundColorAsync(c.bg), [c.bg]);
   // Also unpaired: shared boards joined by link sync on their own keys.
   useEffect(() => startSync(), [paired]);
+  useEffect(() => startNotifications(), []);
   useEffect(() => onFiled((f) => snack({
     text: f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`,
     undo: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])),
