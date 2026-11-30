@@ -84,12 +84,20 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
       { label: 'Move to Trash', icon: Trash2, danger: true, onSelect: () => actions.trash([item.id]) },
     ],
   });
+  // Length and size, for what has them; the source, unless it only repeats the type (a local file's does).
+  const secs = item.duration ? Math.round(item.duration / 1000) : 0;
+  const facts = [secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : null, item.w && item.h ? `${item.w} × ${item.h}` : null].filter((f): f is string => !!f);
+  const mark = <><SourceMark s={s} icon={v.icon} c={c} /><span className="ellipsis">{s.label}</span></>;
+  const source = s.label === TYPE_LABEL[item.type] ? null
+    : item.url ? <button className="src press" onClick={() => openUrl(item.url)}>{mark}{icon(ArrowUpRight, 14, c.textSecondary)}</button>
+      : <span className="src">{mark}</span>;
   const removeTag = (tag: string) => updateItem(item.id, { tags: item.tags.filter((x) => x !== tag) });
 
   return (
     <>
       <div className="panel-bar">
-        <span className="label strong">{TYPE_LABEL[item.type]}</span>
+        {/* The type is said once, in the block below. */}
+        <span />
         <span style={{ display: 'flex', gap: 2 }}>
           {actions.float && item.status === 'ready' ? (
             <IconButton label="Float" hint="F" onClick={(e) => actions.float!(item, e.currentTarget.closest('.panel')?.querySelector('.hero')?.getBoundingClientRect())}>{icon(PictureInPicture2)}</IconButton>
@@ -102,80 +110,73 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
       <div className={fade ? 'panel-body swap' : 'panel-body'}>
         <Hero item={item} v={v} />
 
-        {(!textual && item.title) || subtitle ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, userSelect: 'text' }}>
+        {(!textual && item.title) || subtitle || facts.length || source ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, userSelect: 'text' }}>
             {!textual && item.title ? <div className="title">{item.title}</div> : null}
             {subtitle ? <div className="label" style={{ fontSize: 14, lineHeight: '19px' }}>{subtitle}</div> : null}
+            {/* Where it's from and its measure, said once: a local file's source is its type, so it's left out. */}
+            {facts.length || source ? (
+              <div className="facts">
+                {source}
+                {facts.map((f) => <span key={f} className="tnum">{f}</span>)}
+              </div>
+            ) : null}
           </div>
         ) : null}
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          {/* The one place the source sits in a pill (DESIGN.md: next to "Open original"). */}
-          <span className="pill"><SourceMark s={s} icon={v.icon} c={c} /><span className="ellipsis">{s.label}</span></span>
-          {item.url ? (
-            <button className="btn btn-quiet press" style={{ height: 28, padding: '0 4px', color: c.textPrimary }} onClick={() => openUrl(item.url)}>
-              Open original {icon(ArrowUpRight, 16)}
-            </button>
-          ) : null}
-        </div>
         {item.type === 'article' && item.url ? <button className="btn btn-primary press" onClick={() => actions.read(item)}>Read</button> : null}
 
-        <Section label="Type and tags">
-          <div>
-            <button className="pill press" style={{ height: 26, fontSize: 13 }} onClick={typeMenu}>
-              {(() => { const I = TYPE_ICON[item.type]; return <I size={14} color={c.textPrimary} strokeWidth={1.75} />; })()}
-              {TYPE_LABEL[item.type]}
-              {icon(ChevronDown, 14, c.textSecondary)}
-            </button>
-          </div>
-          <div className="wrap">
-            {item.tags.map((tag) => (
-              <button key={tag} className="tag press" aria-label={`Remove tag ${tag}`} onClick={() => removeTag(tag)}>
-                <span className="ellipsis">#{tag}</span>{icon(X, 14, c.textSecondary)}
-              </button>
-            ))}
-            {adding ? <TagInput item={item} done={() => setAdding(false)} /> : (
-              <button className="square press" aria-label="Add a tag" onClick={() => setAdding(true)}>{icon(Plus, 14, c.textSecondary)}</button>
-            )}
-          </div>
-        </Section>
+        {/* The note is the body (stash.pen has no frame for this yet; "Detail info · 3 · Note first", picked 30 Nov 2026). */}
+        <NoteField item={item} />
 
-        <Section label="Boards">
-          <div className="wrap" style={{ gap: 8 }}>
-            {boards.map((b) => (
-              <button key={b.id} className="board-chip press" onClick={() => actions.goBoard(b.id)}>
-                <span className="thumb">{b.covers[0] ? <img src={img(b.covers[0]) ?? undefined} alt="" /> : null}</span>
-                <span className="ellipsis">{b.name}</span>
-              </button>
-            ))}
-            <button className="square press" style={{ width: 32, height: 32, borderRadius: 8 }} aria-label="Add to board" onClick={(e) => actions.addToBoard([item.id], below(e))}>
-              {icon(Plus, 16, c.textSecondary)}
-            </button>
+        {/* Where it's filed, in one tonal block: each row ends in what changes it. */}
+        <div className="filed">
+          <button className="filed-row press" onClick={typeMenu}>
+            <span className="k">Type</span>
+            <span className="v">{TYPE_LABEL[item.type]}</span>
+            <span className="end">{icon(ChevronDown, 14, c.textSecondary)}</span>
+          </button>
+          <div className="filed-row">
+            <span className="k">Boards</span>
+            <span className="v">
+              {boards.map((b) => (
+                <button key={b.id} className="board-chip press" onClick={() => actions.goBoard(b.id)}>
+                  <span className="thumb">{b.covers[0] ? <img src={img(b.covers[0]) ?? undefined} alt="" /> : null}</span>
+                  <span className="ellipsis">{b.name}</span>
+                </button>
+              ))}
+              {boards.length ? null : <span className="none">None</span>}
+            </span>
+            <button className="end press" aria-label="Add to board" onClick={(e) => actions.addToBoard([item.id], below(e, true))}>{icon(Plus, 16, c.textSecondary)}</button>
           </div>
-        </Section>
+          <div className="filed-row">
+            <span className="k">Tags</span>
+            <span className="v">
+              {item.tags.map((tag) => (
+                <button key={tag} className="tag press" aria-label={`Remove tag ${tag}`} onClick={() => removeTag(tag)}>
+                  <span className="ellipsis">#{tag}</span>{icon(X, 14, c.textSecondary)}
+                </button>
+              ))}
+              {adding ? <TagInput item={item} done={() => setAdding(false)} /> : item.tags.length ? null : <span className="none">None</span>}
+            </span>
+            <button className="end press" aria-label="Add a tag" onClick={() => setAdding(true)}>{icon(Plus, 16, c.textSecondary)}</button>
+          </div>
+        </div>
 
-        <Section label="Note"><NoteField item={item} /></Section>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="label">Saved {fullDate(item.created)}</span>
-          <span className="actions">
+        <div className="panel-foot">
+          <span className="label tnum">{fullDate(item.created)}</span>
+          <span style={{ display: 'flex', gap: 2 }}>
             {copyText ? (
-              <button className="btn btn-quiet press" style={{ height: 28, padding: '0 8px' }} onClick={copy}>
+              <IconButton label={item.url ? 'Copy link' : 'Copy'} up onClick={copy}>
                 {copied ? <span key="y" style={{ display: 'grid', animation: 'swap 300ms var(--ease-out)' }}>{icon(Check, 16, c.success)}</span> : <span key="n" style={{ display: 'grid' }}>{icon(Copy, 16, c.textSecondary)}</span>}
-                {item.url ? 'Copy link' : 'Copy'}
-              </button>
+              </IconButton>
             ) : null}
-            <button className="btn btn-danger press" style={{ height: 28, padding: '0 8px' }} onClick={() => actions.trash([item.id])}>Move to Trash</button>
+            <IconButton label="Move to Trash" up onClick={() => actions.trash([item.id])}>{icon(Trash2, 16, c.textSecondary)}</IconButton>
           </span>
         </div>
       </div>
       {menu ? <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} /> : null}
     </>
   );
-}
-
-function Section({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="section"><span className="label">{label}</span>{children}</div>;
 }
 
 function Hero({ item, v }: { item: Item; v: Item }) {

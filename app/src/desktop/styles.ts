@@ -25,6 +25,8 @@ const dark = String.raw`
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
+:root .filed-row+.filed-row{border-top-color:color-mix(in srgb,var(--text-tertiary) 30%,var(--sunken))}
+:root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
 :root .cmd-row[aria-selected=true],:root .qchip{background:var(--border)}
 :root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
 `;
@@ -257,6 +259,21 @@ img{-webkit-user-drag:none}
 .note{background:none;padding:0;min-height:22px}
 .note:focus{box-shadow:none}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
+/* The info block, "Note first" (30 Nov 2026): the note as body, then where it's filed in one tonal block. */
+.panel .note{font:15px/22px var(--w400)}
+.facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font:13px/18px var(--w400);color:var(--text-secondary)}
+.facts .src{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;color:inherit}
+.filed{border-radius:14px;background:var(--sunken);padding:6px 14px;display:flex;flex-direction:column;font:13px/18px var(--w400)}
+.filed-row{min-height:44px;display:flex;align-items:center;gap:12px;width:100%}
+.filed-row+.filed-row{border-top:1px solid var(--border)}
+.filed-row>.k{width:48px;flex:none;color:var(--text-secondary)}
+.filed-row>.v{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 0;font-family:var(--w450)}
+.filed-row>.end{width:32px;height:32px;margin-right:-8px;border-radius:8px;display:grid;place-items:center;flex:none}
+.filed .none{font-family:var(--w400);color:var(--text-secondary)}
+.filed .tag,.filed .board-chip,.filed .field{border:0;background:var(--surface)}
+.filed .board-chip{height:28px}
+.filed .board-chip .thumb{width:20px;height:20px}
+.panel-foot{display:flex;align-items:center;justify-content:space-between}
 
 /* Lightbox for images (3.2): centred, 0.95 to 1 in 220ms, out 180ms */
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(13,13,18,.86);display:grid;place-items:center;animation:fade 220ms var(--ease-out)}
