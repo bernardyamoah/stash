@@ -18,6 +18,8 @@ import {
 import { type Colors, radius, type as ty, useColors } from '../../theme';
 import { Dialog } from '../../ui/Dialog';
 import { Press } from '../../ui/Press';
+import { Sheet } from '../../ui/Sheet';
+import { IlloBoard } from '../../ui/Illo';
 import { snack } from '../../ui/Snackbar';
 import { AppBar } from '../../ui/m3/AppBar';
 
@@ -67,13 +69,16 @@ export default function People() {
       {/* The small bar sits in the flow, so it goes first (as on Devices). No title: the board's name leads below. */}
       <AppBar back />
       <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.cover}>
-          <View style={{ flex: 1 }}><Pic uri={board.covers[0]} c={c} /></View>
-          <View style={styles.side}>
-            <Pic uri={board.covers[1]} c={c} />
-            <Pic uri={board.covers[2]} c={c} />
+        {/* A board with no pictures yet shows the board illustration, as Join does. */}
+        {board.covers.length ? (
+          <View style={styles.cover}>
+            <View style={{ flex: 1 }}><Pic uri={board.covers[0]} c={c} /></View>
+            <View style={styles.side}>
+              <Pic uri={board.covers[1]} c={c} />
+              <Pic uri={board.covers[2]} c={c} />
+            </View>
           </View>
-        </View>
+        ) : <View style={styles.illo}><IlloBoard /></View>}
 
         <View style={{ gap: 4 }}>
           <Text style={[ty.display, { color: c.textPrimary }]}>{board.name}</Text>
@@ -101,17 +106,18 @@ export default function People() {
           })}
         </ScrollView>
 
-        <View style={{ gap: 10 }}>
-          <View style={styles.invite}>
-            <Press onPress={share} outerStyle={{ flex: 1 }} style={[styles.share, { backgroundColor: c.ink }]}>
+        {/* The expiry sits centred under the Share button it belongs to, not under the whole row. */}
+        <View style={styles.invite}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <Press onPress={share} style={[styles.share, { backgroundColor: c.ink }]}>
               <Share2 size={20} color={c.onInk} strokeWidth={1.75} />
               <Text style={[ty.button, { color: c.onInk, fontSize: 16 }]}>Share invite link</Text>
             </Press>
-            <Press onPress={() => setQr(true)} accessibilityLabel="QR code" style={[styles.qr, { backgroundColor: c.sunken }]}>
-              <QrCode size={22} color={c.textPrimary} strokeWidth={1.75} />
-            </Press>
+            {board.invite ? <Text style={[ty.label, { color: c.textSecondary, textAlign: 'center' }]}>{`Link expires ${day(board.invite.expiresAt)}`}</Text> : null}
           </View>
-          {board.invite ? <Text style={[ty.label, { color: c.textSecondary }]}>{`Link expires ${day(board.invite.expiresAt)}`}</Text> : null}
+          <Press onPress={() => setQr(true)} accessibilityLabel="QR code" style={[styles.qr, { backgroundColor: c.sunken }]}>
+            <QrCode size={22} color={c.textPrimary} strokeWidth={1.75} />
+          </Press>
         </View>
       </ScrollView>
 
@@ -125,16 +131,34 @@ export default function People() {
       </View>
 
       <InviteSheet board={board} visible={qr} qr onClose={() => setQr(false)} />
-      <Dialog
-        visible={!!menu}
-        title={menu ? `Remove ${menu.name}?` : ''}
-        onClose={() => setMenu(null)}
-        actions={[
-          { label: 'Cancel', tone: 'quiet', onPress: () => setMenu(null) },
-          { label: menu ? `With their ${plural(savesOf(menu.id), 'save')}` : '', tone: 'danger', onPress: () => { const m = menu!; setMenu(null); void removeMember(id, m.id, true).catch(fail); } },
-          { label: 'Remove', tone: 'danger', onPress: () => { const m = menu!; setMenu(null); void removeMember(id, m.id, false).catch(fail); } },
-        ]}
-      />
+      {/* Remove person (stash.pen "Remove person variants · phone", 1 · Person sheet): who they are, what they
+          added, and the two ways to remove them. Their saves stay unless the solid button takes them. */}
+      <Sheet visible={!!menu} onClose={() => setMenu(null)}>
+        {menu ? (
+          <View style={styles.sheet}>
+            <Face name={menu.name} size={72} />
+            <View style={{ alignItems: 'center', gap: 2 }}>
+              <Text style={[ty.title, { color: c.textPrimary }]}>{menu.name}</Text>
+              <Text style={[ty.supporting, { color: c.textSecondary }]}>{`${joined(menu.joined)} · ${plural(savesOf(menu.id), 'save')}`}</Text>
+            </View>
+            {items.some((i) => i.by === menu.id && i.media) ? (
+              <View style={styles.thumbs}>
+                {items.filter((i) => i.by === menu.id && i.media).slice(0, 4).map((i) => <View key={i.id} style={styles.thumb}><Pic uri={i.media!} c={c} /></View>)}
+              </View>
+            ) : null}
+            <View style={styles.sheetButtons}>
+              <Press onPress={() => { const m = menu; setMenu(null); void removeMember(id, m.id, false).catch(fail); }} style={[styles.pillBig, { borderColor: c.border, borderWidth: 1.5 }]}>
+                <Text style={[ty.button, { color: c.danger }]}>{`Remove ${menu.name}`}</Text>
+              </Press>
+              {savesOf(menu.id) ? (
+                <Press onPress={() => { const m = menu; setMenu(null); void removeMember(id, m.id, true).catch(fail); }} style={[styles.pillBig, { backgroundColor: c.danger }]}>
+                  <Text style={[ty.button, { color: '#FFFFFF' }]}>{`Remove ${menu.name} and ${plural(savesOf(menu.id), 'save')}`}</Text>
+                </Press>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+      </Sheet>
       <Dialog
         visible={confirm === 'leave'}
         title={`Leave ${board.name}?`}
@@ -163,12 +187,18 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
   cover: { height: 180, flexDirection: 'row', gap: 4, borderRadius: 20, overflow: 'hidden' },
   side: { width: 130, gap: 4 },
+  illo: { alignItems: 'center', paddingVertical: 8 },
   pic: { flex: 1, overflow: 'hidden' },
   faces: { gap: 8 },
   person: { width: 88, alignItems: 'center', gap: 6 },
-  invite: { flexDirection: 'row', gap: 8 },
+  invite: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   share: { height: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   qr: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   foot: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  sheet: { alignItems: 'center', gap: 16, paddingTop: 4 },
+  thumbs: { flexDirection: 'row', gap: 6 },
+  thumb: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden' },
+  sheetButtons: { alignSelf: 'stretch', gap: 8, paddingTop: 8 },
+  pillBig: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   pill: { height: 48, borderRadius: 24, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
