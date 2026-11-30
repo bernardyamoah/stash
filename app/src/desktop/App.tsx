@@ -68,10 +68,9 @@ const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
-// Sidebar D, measured from the Codex app: a 52 rail and a 238 panel. Open, the content runs full height beside
-// them; hidden, it moves to the rail's edge and drops below the 44pt title band.
+// Sidebar D, measured from the Codex app: a 52 rail and a 238 panel. The content always sits under the 44pt title
+// band, so hiding the panel only moves it sideways, to the rail's edge.
 const SIDE_SHIFT = 238; // the panel's width
-const BAND = 44; // the title band the content sits under while the panel is hidden
 
 export function DesktopApp() {
   const c = useColors();
@@ -127,7 +126,7 @@ export function DesktopApp() {
   const lay = (next: typeof side, held?: number) => {
     const el = mainRef.current!;
     el.style.transition = 'none';
-    if (held) el.style.transform = `translate(${held}px,${-BAND}px)`;
+    if (held) el.style.transform = `translateX(${held}px)`;
     flushSync(() => setSide(next));
     el.getBoundingClientRect();
     el.style.transition = '';

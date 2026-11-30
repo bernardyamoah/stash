@@ -70,11 +70,10 @@ body:has(.app[data-shell=true]){background:transparent}
 .rail .spacer{flex:1}
 .rail .tip{top:50%;left:calc(100% + 8px);translate:0 -50%;transform-origin:left center}
 .rail-dot{position:absolute;top:5px;right:5px;width:7px;height:7px}
-/* The title band: the traffic lights, then the toggle centred at x 104, y 22. Full width while the panel is
-   hidden (the content sits under it); open, it ends past the toggle so the content's own top stays clickable. */
-.band{position:absolute;left:0;top:0;height:44px;width:140px;display:flex;align-items:center;padding-left:12px;z-index:3}
+/* The title band across the window: the traffic lights, then the toggle centred at x 104, y 22. The content
+   always starts under it. */
+.band{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;padding-left:12px;z-index:3}
 .app[data-shell=true] .band{padding-left:90px}
-.app[data-laid=closed] .band{width:auto;right:0}
 .side-clip{position:absolute;left:52px;top:0;bottom:0;width:238px;overflow:hidden}
 .side{position:absolute;inset:0;display:flex;flex-direction:column;padding:49px 0 12px;min-height:0;  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
 .app[data-side=closed] .side{transform:translateX(-238px);opacity:.4;visibility:hidden}
@@ -117,14 +116,12 @@ body:has(.app[data-shell=true]){background:transparent}
 .tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:0 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 10px;
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:44px 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 10px;
   transition:transform 220ms var(--ease-drawer) var(--lag)}
-/* Hidden: at the rail's edge, under the band. Still the window's height (it runs 44 past the bottom), so the slide
-   is a transform alone; the scroll gets those 44 back at its end. */
-.app[data-laid=closed] .main{margin:44px 0 -44px 52px}
-.app[data-laid=closed] .main .scroll{padding-bottom:92px}
+/* Hidden: at the rail's edge, under the band as when open, so the slide is sideways only. */
+.app[data-laid=closed] .main{margin-left:52px}
 .app[data-side=open] .main{transition-duration:280ms}
-.app[data-laid=closed][data-side=open] .main{transform:translate(238px,-44px)}
+.app[data-laid=closed][data-side=open] .main{transform:translateX(238px)}
 /* Opening: the panel slides right at its wide size, but its content already has the narrow width
    (App.tsx sets data-fit a frame before the slide), so nothing re-flows when it lands. */
 .app[data-laid=closed][data-fit=narrow] .main{padding-right:238px}
@@ -419,9 +416,10 @@ a.btn.btn-primary{color:var(--on-ink)}
 .pdemo-qr{width:64px;height:64px;padding:6px;border-radius:8px;border:1px solid var(--border);background:#fff}
 .pdemo-qr svg{width:100%;height:100%;display:block}
 .onboard{position:fixed;inset:0;z-index:52;background:var(--bg);display:flex;flex-direction:column;align-items:center;overflow-y:auto;animation:fade 200ms var(--ease-out)}
-.onboard-top{align-self:stretch;height:64px;flex:none;display:flex;align-items:flex-end;padding:0 20px}
+/* Close and Back sit in the title band, level with the traffic lights (centre 23pt), past them in the app. */
+.onboard-top{align-self:stretch;height:46px;flex:none;display:flex;align-items:center;padding:2px 16px 0}
 /* Mac shell: the traffic lights sit at (21,34), so Back/Close starts past them, centred on their row. */
-.app[data-shell=true]~.onboard .onboard-top{padding:20px 20px 0 92px;align-items:flex-start}
+.app[data-shell=true] .onboard .onboard-top,.app[data-shell=true]~.onboard .onboard-top{padding-left:84px}
 .onboard .back{height:28px;padding:0 10px;gap:6px;font-size:13px}
 .onboard-col{width:420px;max-width:calc(100vw - 32px);margin:auto 0;padding:24px 0 48px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 .onboard-col>*{animation:rise 300ms var(--ease-out) both}
