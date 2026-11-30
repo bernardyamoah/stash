@@ -1,6 +1,6 @@
 // What's new (stash.pen "What's new variants · Mac and web", picked 30 Nov 2026).
-// Mac: C · Rail button, opening B · One at a time. A gift button with a cobalt dot waits in the rail after an
-// update until it's opened; the dialog steps through the release's notes, one picture each.
+// Mac: C · Rail button, opening B · One at a time. The gift button always sits in the rail; a cobalt dot marks it
+// after an update until it's opened; the dialog steps through the release's notes, one picture each.
 // Web: B · Its own page. It replaces the library once after an update; About › What's new opens it again.
 import { Image } from 'expo-image';
 import { ChevronLeft, Gift } from 'lucide-react-native';
@@ -9,7 +9,7 @@ import { useColors } from '../theme';
 import { useUpdate } from '../update/store';
 import { compareVersions } from '../update/release';
 import { RELEASES, type Release } from '../whatsnew/notes';
-import { markSeen, useUnseen } from '../whatsnew/seen';
+import { markSeen, releaseFor, useUnseen } from '../whatsnew/seen';
 import { tauri } from './tauri';
 import { Dialog, IconButton } from './ui';
 
@@ -21,15 +21,16 @@ export function useInstalled() {
   return tauri ? shell : installed;
 }
 
-/** Mac rail: shown while this build's notes are unseen. */
+/** Mac rail: always there for this build's notes; the dot shows while they're unseen. */
 export function WhatsNewButton({ installed, onOpen }: { installed: string; onOpen: (r: Release) => void }) {
   const c = useColors();
   const unseen = useUnseen(installed);
-  if (!unseen) return null;
+  const release = unseen ?? releaseFor(installed);
+  if (!release) return null;
   return (
-    <IconButton side="right" label="What's new" onClick={() => { markSeen(unseen.version); onOpen(unseen); }}>
+    <IconButton side="right" label="What's new" onClick={() => { if (unseen) markSeen(unseen.version); onOpen(release); }}>
       <Gift size={20} color={c.textSecondary} strokeWidth={1.75} />
-      <span className="dot rail-dot" style={{ background: c.accent }} />
+      {unseen ? <span className="dot rail-dot" style={{ background: c.accent }} /> : null}
     </IconButton>
   );
 }
