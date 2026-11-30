@@ -637,9 +637,12 @@ export function DesktopApp() {
                         </span>
                       </div>
                       {board?.description ? <span style={{ color: c.textSecondary }}>{board.description}</span> : null}
-                      <span className="label tnum">
-                        {view.kind === 'trash' && items.length ? `${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore` : plural(items.length, 'item')}
-                      </span>
+                      {/* An empty view's empty state already says so: no "0 items" over it. */}
+                      {items.length ? (
+                        <span className="label tnum">
+                          {view.kind === 'trash' ? `${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore` : plural(items.length, 'item')}
+                        </span>
+                      ) : null}
                     </div>
                   ) : searching ? <div className="head"><div className="row-line"><span className="label tnum">{plural(items.length, 'result')}</span>{controls}</div></div> : <div style={{ height: 8 }} />}
                   {items.length === 0 ? empty
