@@ -35,7 +35,7 @@ import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveCl
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
-import { MAX_FILE_BYTES, TOO_BIG } from '../save';
+import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
 import { backfillThumbs } from '../thumb';
 import { checkForUpdate, useUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
@@ -195,7 +195,7 @@ export function DesktopApp() {
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
-  useEffect(() => { purgeExpired(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
+  useEffect(() => { purgeExpired(); void refreshXArticles(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
   useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`, {
     action: { label: 'Undo', onClick: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])) },
   })), []);
