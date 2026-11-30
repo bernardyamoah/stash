@@ -22,6 +22,7 @@ import { describeSource, timeAgo } from '../sources';
 import { startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
 import { IlloBoard, IlloClipboard, IlloHome, IlloSearch, IlloTrash } from '../ui/Illo';
+import { CommandDialog } from './Command';
 import { FramesDemo } from './Demo';
 import { type Anchor, DetailPanel } from './Detail';
 import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome, syncState } from './Devices';
@@ -39,7 +40,7 @@ import { backfillThumbs } from '../thumb';
 import { checkForUpdate, useUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
-import { Dialog, IconButton, Mark, Menu, type MenuEntry } from './ui';
+import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
 
 type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
@@ -67,13 +68,18 @@ const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
-const SIDE_SHIFT = 232; // sidebar width (240) less the panel's 8px inset on the window ground
+// Sidebar D, measured from the Codex app: a 52 rail and a 238 panel. Open, the content runs full height beside
+// them; hidden, it moves to the rail's edge and drops below the 44pt title band.
+const SIDE_SHIFT = 238; // the panel's width
+const BAND = 44; // the title band the content sits under while the panel is hidden
 
 export function DesktopApp() {
   const c = useColors();
   const pairing = usePairing();
   const [view, setView] = useState<View>({ kind: 'all' });
   const [query, setQuery] = useState('');
+  // Search is a command dialog (⌘K, the panel's Search, the top bar's field).
+  const [commanding, setCommanding] = useState(false);
   const [filters, setFilters] = useState<AllFilters>({});
   const [sort, setSort] = useState<Sort>(() => pref.get('sort', 'newest') as Sort);
   const [mode, setMode] = useState<'grid' | 'list'>(() => pref.get('view', 'grid') as 'grid' | 'list');
@@ -89,7 +95,7 @@ export function DesktopApp() {
   const [instant, setInstant] = useState(false);
   const [reading, setReading] = useState<Item | null>(null);
   const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number } | null>(null);
-  const [adding, setAdding] = useState<Anchor | null>(null);
+  const [adding, setAdding] = useState(false);
   const [newBoard, setNewBoard] = useState<{ thenAdd: string[]; rename?: Board } | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void } | null>(null);
   const [joinLink, setJoinLink] = useState<{ url?: string; code?: string } | null>(null);
@@ -99,7 +105,6 @@ export function DesktopApp() {
   const [connecting, setConnecting] = useState<'welcome' | 'connect' | null>(null);
   const [entering, setEntering] = useState<Map<string, number>>(new Map());
   const [dropOn, setDropOn] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
   const filtered = !!(filters.type || filters.source || filters.tag || (filters.date && filters.date !== 'any'));
   const searching = !!query.trim() || filtered;
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -122,7 +127,7 @@ export function DesktopApp() {
   const lay = (next: typeof side, held?: number) => {
     const el = mainRef.current!;
     el.style.transition = 'none';
-    if (held) el.style.transform = `translateX(${held}px)`;
+    if (held) el.style.transform = `translate(${held}px,${-BAND}px)`;
     flushSync(() => setSide(next));
     el.getBoundingClientRect();
     el.style.transition = '';
@@ -184,7 +189,6 @@ export function DesktopApp() {
     return library.some((i) => ids.has(i.id) && i.created > clipsSeen);
   }, [library, clipsSeen]);
   const board = view.kind === 'board' ? boards.find((b) => b.id === view.id) ?? null : null;
-  const covers = useMemo(() => library.filter((i) => i.media && i.status === 'ready').slice(0, 4).map((i) => shown(i).media!), [library]);
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
@@ -318,7 +322,7 @@ export function DesktopApp() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
+      if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommanding(true); return; }
       if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings' && view.kind !== 'apps') {
         e.preventDefault();
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
@@ -328,7 +332,7 @@ export function DesktopApp() {
         if (reading) return setReading(null);
         if (panelOpen) return closePanel(true);
         if (selected.size || picking) return clearSelection();
-        if (e.target === searchRef.current) { setQuery(''); searchRef.current?.blur(); }
+        if (query && !typing) setQuery('');
       }
       if ((e.key === 'Backspace' || e.key === 'Delete') && e.metaKey && !typing && view.kind !== 'trash') {
         const ids = selected.size ? [...selected] : panelOpen && openId ? [openId] : [];
@@ -599,6 +603,15 @@ export function DesktopApp() {
     </span>
   ) : null;
 
+  // Hidden-panel top bar: looks like a field, opens the command dialog.
+  const searchField = (
+    <button className="search press" aria-label="Search" aria-keyshortcuts="Meta+K" onClick={() => setCommanding(true)}>
+      <Search size={16} color={c.textSecondary} strokeWidth={1.75} />
+      <span className="ellipsis grow" style={{ textAlign: 'left', color: query ? c.textPrimary : c.textTertiary }}>{query || 'Search everything'}</span>
+      <span className="kbd">⌘K</span>
+    </button>
+  );
+
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); endCarry(false); setActive(null); setOver(null); }}>
@@ -610,27 +623,27 @@ export function DesktopApp() {
         // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
         if (side.open && narrow() && !t.closest('.side,.topbar .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
       }}>
-        <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
-          onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
+        {/* The title band: the traffic lights, then the toggle, in the same place open or hidden. The content
+            starts under it, so its top edge never moves and never runs under the lights. */}
+        <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
+        <Sidebar view={view} go={go} boards={boards} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+          onFind={() => setCommanding(true)} onSave={() => setAdding(true)}
+          onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
           {view.kind === 'settings' || view.kind === 'apps' ? (
             <>
-              <div className="topbar" data-tauri-drag-region>{tauri && side.open ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}</div>
+              <div className="topgap" data-tauri-drag-region />
               {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
                 : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
             </>
           ) : (
             <>
-              <div className="topbar" data-tauri-drag-region>
-                {tauri && side.open ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}
-                <label className="search">
-                  <Search size={16} color={c.textSecondary} strokeWidth={1.75} />
-                  <input ref={searchRef} value={query} placeholder="Search everything" aria-label="Search"
-                    onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addRecent(query); }} />
-                  {query ? <button aria-label="Clear search" onClick={() => setQuery('')}><X size={16} color={c.textSecondary} strokeWidth={1.75} /></button> : <span className="kbd">⌘K</span>}
-                </label>
+              {/* Open, search and Add live in the panel's header (Sidebar D); hidden, they fade in up here. The bar
+                  itself always stays, at one height, so the content never jumps when the panel slides. */}
+              <div className="topbar" data-tauri-drag-region inert={side.open}>
+                {searchField}
                 <span className="spacer" data-tauri-drag-region />
-                <button className="btn btn-primary press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAdding({ x: r.right, y: r.bottom + 8, alignRight: true }); }}>
+                <button className="btn btn-primary press" onClick={() => setAdding(true)}>
                   <Plus size={16} color={c.onInk} strokeWidth={2} />Add
                 </button>
               </div>
@@ -671,7 +684,14 @@ export function DesktopApp() {
                         </span>
                       ) : null}
                     </div>
-                  ) : searching ? <div className="head"><div className="row-line"><span className="label tnum">{plural(items.length, 'result')}</span>{controls}</div></div> : <div style={{ height: 8 }} />}
+                  ) : searching ? (
+                    <div className="head"><div className="row-line">
+                      {query ? (
+                        <span className="qchip">“{query}”<button aria-label="Clear search" onClick={() => setQuery('')}><X size={14} color={c.textSecondary} strokeWidth={2} /></button></span>
+                      ) : null}
+                      <span className="label tnum">{plural(items.length, 'result')}</span>{controls}
+                    </div></div>
+                  ) : <div style={{ height: 8 }} />}
                   {items.length === 0 ? empty
                     : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
                     : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
@@ -712,7 +732,13 @@ export function DesktopApp() {
       {ghost ? <Ghost {...ghost} done={() => setGhost(null)} /> : null}
 
       {menu ? <Menu at={menu.at} items={menu.items} width={menu.width} onClose={() => setMenu(null)} /> : null}
-      {adding ? <AddPopover at={adding} onClose={() => setAdding(null)} landed={landed} /> : null}
+      {adding ? <AddDialog onClose={() => setAdding(false)} landed={landed} /> : null}
+      {commanding ? (
+        <CommandDialog initial={query} boards={boards} onClose={() => setCommanding(false)}
+          onSearch={(q) => { setQuery(q); addRecent(q); if (view.kind !== 'all' && view.kind !== 'board') go({ kind: 'all' }); }}
+          onOpen={showItem} onPlace={(kind) => go({ kind })} onBoard={(id) => go({ kind: 'board', id })}
+          onAdd={() => setAdding(true)} onNewBoard={() => setNewBoard({ thenAdd: [] })} />
+      ) : null}
       {newBoard ? <BoardDialog rename={newBoard.rename} onClose={() => setNewBoard(null)} onDone={(id) => {
         if (newBoard.thenAdd.length) addTo(id, newBoard.thenAdd);
         else if (!newBoard.rename) go({ kind: 'board', id });
@@ -734,77 +760,73 @@ export function DesktopApp() {
   );
 }
 
-/** Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): on the window ground, beside the
- *  content panel. Two tiles, the boards, then sync, Trash and Settings as icons. */
-function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onNewBoard, onHide, onAdd, onConnect }: {
-  view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
-  pairing: ReturnType<typeof usePairing>; open: boolean; onNewBoard: () => void; onHide: () => void; onAdd: () => void; onConnect: () => void;
+/** Sidebar D, "Rail and panel" (picked 30 Nov 2026; the storyboard canvas, "Sidebar · D"): a 48px rail that always
+ *  shows (All items, Clipboard, Trash; sync and Settings at its foot) and a 192px board panel the toggle slides
+ *  away: "Stash" with Search and Add, New board, then the boards. */
+function Sidebar({ view, go, boards, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
+  view: View; go: (v: View) => void; boards: Board[]; clipsWaiting: boolean; over: string | null;
+  pairing: ReturnType<typeof usePairing>; open: boolean; onFind: () => void; onSave: () => void;
+  onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
 }) {
   const c = useColors();
+  const at = (k: View['kind']) => view.kind === k;
   const icon = (on: boolean) => (on ? c.textPrimary : c.textSecondary);
   const update = useUpdate().update;
-  // The cloud opens the devices popover (D20); the gear opens Settings.
+  // The sync ring opens the devices popover (D20); the gear opens Settings.
   const [devices, setDevices] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const sync = syncState(pairing, busy);
   const syncNowHere = () => { setBusy(true); syncNow().finally(() => setBusy(false)); };
   return (
-    <aside className="side" aria-label="Library" inert={!open}>
-      {/* The Mac app keeps the toggle by the traffic lights; on the web it sits by search in the top bar. */}
-      {tauri ? (
-        <div className="side-top" data-tauri-drag-region>
-          <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-        </div>
-      ) : null}
-      <div className="brand" data-tauri-drag-region>
-        <span className="wordmark"><Mark />Stash</span>
-        <IconButton label="New board" onClick={onNewBoard}><Plus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-      </div>
-      <nav className="tiles">
-        <button className="tile press" aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => go({ kind: 'all' })}>
-          <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
-          All items
-        </button>
-        <button className="tile press" aria-current={view.kind === 'clipboard' ? 'page' : undefined} onClick={() => go({ kind: 'clipboard' })}>
-          <span className="tile-top">
-            <span className="clip-icon" aria-hidden><i /><i /><i /></span>
-            {clipsWaiting && view.kind !== 'clipboard' ? <span className="dot" style={{ width: 7, height: 7, background: c.accent }} aria-label="New clips" /> : null}
-          </span>
-          Clipboard
-        </button>
-      </nav>
-      <nav className="rows" aria-label="Boards">
-        {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
-      </nav>
-      {/* One row, as drawn: sync on the left, then (web only) Get the apps, Trash and Settings. */}
-      <div className="side-foot">
+    <>
+      <nav className="rail" aria-label="Places">
+        {/* Line icons, as the Codex rail draws its places. */}
+        <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}><LayoutGrid size={20} color={icon(at('all'))} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
+          <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
+          {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
+        </IconButton>
+        <IconButton label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={20} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
+        <span className="spacer" />
+        {tauri ? null : (
+          <IconButton label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
+        )}
         <span data-devices-trigger style={{ display: 'contents' }}>
-          <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} up pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
+          <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
             <SyncIcon kind={sync.kind} />
           </IconButton>
         </span>
-        <span className="spacer" />
-        {tauri ? null : (
-          <IconButton label="Get the apps" up pressed={view.kind === 'apps'} onClick={() => go({ kind: 'apps' })}><Download size={16} color={icon(view.kind === 'apps')} strokeWidth={1.75} /></IconButton>
-        )}
-        <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={16} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
-        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={16} color={icon(view.kind === 'settings')} strokeWidth={1.75} />
+        <IconButton label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} />
           {/* A newer release waits in Settings (stash.pen A1). */}
-          {update && view.kind !== 'settings' ? <span className="dot" style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, background: c.accent }} /> : null}
+          {update && !at('settings') ? <span className="dot rail-dot" style={{ background: c.accent }} /> : null}
         </IconButton>
+      </nav>
+      <div className="side-clip">
+        <aside className="side" aria-label="Boards" inert={!open}>
+          <div className="brand" data-tauri-drag-region>
+            <span className="wordmark">Stash</span>
+            <span className="brand-acts">
+              <IconButton label="Search" hint="⌘K" onClick={onFind}><Search size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+              <IconButton label="Add" onClick={onSave}><Plus size={16} color={c.textSecondary} strokeWidth={2} /></IconButton>
+            </span>
+          </div>
+          <nav className="rows" aria-label="Boards">
+            <button className="row press" onClick={onNewBoard}><FolderPlus size={16} color={c.textSecondary} strokeWidth={1.75} />New board</button>
+            {boards.length ? <span className="side-label">Boards</span> : null}
+            {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
+          </nav>
+        </aside>
       </div>
       {devices ? (
         <DevicesPopover anchor={devices} pairing={pairing} busy={busy} onClose={() => setDevices(null)} onSync={syncNowHere}
           onAdd={() => { setDevices(null); onAdd(); }} onConnect={() => { setDevices(null); onConnect(); }} />
       ) : null}
-    </aside>
+    </>
   );
 }
 
 
-/** With the sidebar hidden, its toggle moves to the start of the top bar (past the traffic lights in the app). */
-/** The sidebar toggle in the top bar, just before search: always on the web, and on the Mac while the
- *  sidebar is hidden (open, the Mac keeps it by the traffic lights). */
+/** The panel's toggle, in the title band just past the traffic lights (Sidebar D); the rail always stays. */
 function SidebarToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const c = useColors();
   return <IconButton label={open ? 'Hide sidebar' : 'Show sidebar'} onClick={onClick}><PanelLeft size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
@@ -943,18 +965,11 @@ function Ghost({ item, width, from, to, done }: { item: Item; width: number; fro
 }
 
 /** D12 Add: paste a link or write a note, or pick images. Grows from the Add button. */
-function AddPopover({ at, onClose, landed }: { at: Anchor; onClose: () => void; landed: (ids: string[]) => void }) {
+/** Add to Stash (D10), a dialog: paste a link or write a note, or pick images. */
+function AddDialog({ onClose, landed }: { onClose: () => void; landed: (ids: string[]) => void }) {
   const c = useColors();
   const [text, setText] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    addEventListener('pointerdown', down, true);
-    addEventListener('keydown', key, true);
-    return () => { removeEventListener('pointerdown', down, true); removeEventListener('keydown', key, true); };
-  }, [onClose]);
   const link = /^https?:\/\/\S+$/i.test(text.trim());
   const save = () => {
     const t = text.trim();
@@ -973,15 +988,13 @@ function AddPopover({ at, onClose, landed }: { at: Anchor; onClose: () => void; 
     onClose();
   };
   return (
-    <div ref={ref} className="pop" role="dialog" aria-label="Add to Stash" style={{ right: innerWidth - at.x, top: at.y, width: 380, padding: 16, transformOrigin: 'top right', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <span className="title" style={{ fontSize: 17, lineHeight: '22px' }}>Add to Stash</span>
+    <Dialog title="Add to Stash" onClose={onClose} actions={<>
+      <button className="btn btn-quiet press" style={{ padding: '0 8px' }} onClick={() => file.current?.click()}>Choose images…</button>
+      <span className="spacer" />
+      <button className="btn btn-primary press" disabled={!text.trim()} onClick={save}>{link ? 'Save link' : 'Save note'}</button>
+    </>}>
       <textarea autoFocus className="field" rows={link || !text ? 1 : 4} placeholder="Paste a link or write a note" value={text}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (link || e.metaKey)) { e.preventDefault(); save(); } }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button className="btn btn-quiet press" style={{ padding: '0 8px' }} onClick={() => file.current?.click()}>Choose images…</button>
-        <span className="spacer" />
-        <button className="btn btn-primary press" disabled={!text.trim()} onClick={save}>{link ? 'Save link' : 'Save note'}</button>
-      </div>
       <input ref={file} type="file" accept="image/*,video/*" multiple hidden onChange={async (e) => {
         const picked = [...(e.target.files ?? [])];
         const ids = await saveFiles(picked);
@@ -990,7 +1003,7 @@ function AddPopover({ at, onClose, landed }: { at: Anchor; onClose: () => void; 
         onClose();
       }} />
       <span className="label" style={{ color: c.textTertiary }}>Or drop files, links and text anywhere in the window.</span>
-    </div>
+    </Dialog>
   );
 }
 

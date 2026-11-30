@@ -25,6 +25,7 @@ const dark = String.raw`
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
+:root .cmd-row[aria-selected=true],:root .qchip{background:var(--border)}
 :root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
 `;
 
@@ -60,43 +61,48 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .app[data-shell=true]{background:transparent}
 body:has(.app[data-shell=true]){background:transparent}
 
-/* Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): the window ground, 240 wide (Codex-sized, 30 Nov 2026).
-   Edge-attached, so it slides on the drawer curve: in 280ms, out 220ms (motion-spec 3.7). */
-.side{position:absolute;left:0;top:0;bottom:0;width:240px;display:flex;flex-direction:column;padding:8px 12px 12px;min-height:0;
-  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
-.app[data-side=closed] .side{transform:translateX(-240px);opacity:.4;visibility:hidden}
+/* Sidebar D, "Rail and panel" (picked 30 Nov 2026), measured from the Codex app: a 52 rail that always shows and
+   a 238 board panel the toggle slides under the rail's edge. Edge-attached, so the panel slides on the drawer
+   curve: in 280ms, out 220ms (motion-spec 3.7). The first rail tile and the panel's title share a centre, 69 down. */
+.rail{position:absolute;left:0;top:0;bottom:0;width:52px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:51px 0 8px;z-index:2}
+.rail .ibtn{width:36px;height:36px;border-radius:10px}
+.rail .ibtn[aria-pressed=true]{background:var(--border)}
+.rail .spacer{flex:1}
+.rail .tip{top:50%;left:calc(100% + 8px);translate:0 -50%;transform-origin:left center}
+.rail-dot{position:absolute;top:5px;right:5px;width:7px;height:7px}
+/* The title band: the traffic lights, then the toggle centred at x 104, y 22. Full width while the panel is
+   hidden (the content sits under it); open, it ends past the toggle so the content's own top stays clickable. */
+.band{position:absolute;left:0;top:0;height:44px;width:140px;display:flex;align-items:center;padding-left:12px;z-index:3}
+.app[data-shell=true] .band{padding-left:90px}
+.app[data-laid=closed] .band{width:auto;right:0}
+.side-clip{position:absolute;left:52px;top:0;bottom:0;width:238px;overflow:hidden}
+.side{position:absolute;inset:0;display:flex;flex-direction:column;padding:49px 0 12px;min-height:0;  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
+.app[data-side=closed] .side{transform:translateX(-238px);opacity:.4;visibility:hidden}
+/* The hairline between rail and panel starts under the title band and leaves with the panel. */
+.side::before{content:'';position:absolute;left:0;top:55px;bottom:0;width:1px;background:var(--border)}
 .app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:var(--lag),var(--lag),0s}
-.side-top{height:52px;flex:none;display:flex;align-items:center;justify-content:flex-end}
-/* Web: no toggle row, so the wordmark lines up with the search bar in the inset main panel (centre 34px down). */
-.app:not([data-shell=true]) .side{padding-top:14px}
-.brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-left:8px}
+.brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 0 16px}
+.brand-acts{display:flex;gap:9px}
+.brand .search{min-width:0;max-width:none;height:30px;margin-left:-8px}
+.brand .wordmark{font:19px/24px var(--w600);letter-spacing:-.4px}
+.brand .kbd{display:none}
+.side-label{padding:16px 8px 8px;font:14px/19px var(--w400);color:var(--text-secondary)}
+.row .thumb.add{background:none;border:1px dashed var(--text-tertiary)}
+.row .thumb.add::after{display:none}
 .wordmark{display:flex;align-items:center;gap:10px;font:18px/22px var(--w600);letter-spacing:-.4px;color:var(--text-primary)}
-.tiles{display:flex;gap:8px;padding-top:12px;flex:none}
-.tile{flex:1;min-width:0;height:64px;border-radius:12px;background:var(--surface);padding:10px;display:flex;flex-direction:column;justify-content:space-between;font:14px/17px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease}
-.tile[aria-current=page]{color:var(--text-primary);font-family:var(--w450);transition:none}
-.tile-top{display:flex;justify-content:space-between;align-items:flex-start}
-.mosaic{display:grid;grid-template-columns:11px 11px;grid-auto-rows:11px;gap:2px}
-.mosaic span,.row .thumb{background:var(--sunken);overflow:hidden;position:relative;flex:none}
-.mosaic span{border-radius:4px}
-.mosaic span::after,.row .thumb::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
-.mosaic img,.row .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.clip-icon{width:24px;height:24px;border-radius:6px;background:var(--sunken);display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 5px}
-.clip-icon i{height:1.5px;border-radius:1px;background:var(--text-tertiary)}
-.clip-icon i:nth-child(1){width:13px}
-.clip-icon i:nth-child(2){width:10px}
-.clip-icon i:nth-child(3){width:6px}
-.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1px;padding:14px 4px 4px;margin:0 -4px}
-.row{height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;font:14px/19px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
+.row .thumb{background:var(--sunken);overflow:hidden;position:relative;flex:none}
+.row .thumb::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.row .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1px;padding:3px 8px 4px}
+.row{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:8px;font:15px/20px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
 .row[aria-current=page]{background:var(--border);color:var(--text-primary);font-family:var(--w450);transition:none}
-.row[data-over=true],.tile[data-over=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
-.row .thumb{width:20px;height:20px;border-radius:6px}
+.row[data-over=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
+.row .thumb{width:16px;height:16px;border-radius:4px}
 .thumb img.fresh{animation:fade 200ms var(--ease-out) 240ms both}
 .dot{width:6px;height:6px;border-radius:3px;flex:none}
-.side-foot{height:36px;flex:none;display:flex;align-items:center;gap:2px}
-.side-foot>.ibtn:first-child .tip{left:0;translate:none;transform-origin:bottom left}
 .ibtn{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex:none;position:relative}
 @media (hover:hover) and (pointer:fine){
-  .row:hover,.tile:hover{color:var(--text-primary)}
+  .row:hover{color:var(--text-primary)}
   .ibtn:hover{background:var(--sunken)}
   .chip:hover{background:var(--sunken)}
   .menu-row:hover,.menu-row[data-active=true]{background:var(--sunken)}
@@ -111,23 +117,31 @@ body:has(.app[data-shell=true]){background:transparent}
 .tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:8px 8px 8px 240px;border:1px solid var(--border);border-radius:14px;
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:0 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 10px;
   transition:transform 220ms var(--ease-drawer) var(--lag)}
-.app[data-laid=closed] .main{margin-left:8px}
+/* Hidden: at the rail's edge, under the band. Still the window's height (it runs 44 past the bottom), so the slide
+   is a transform alone; the scroll gets those 44 back at its end. */
+.app[data-laid=closed] .main{margin:44px 0 -44px 52px}
+.app[data-laid=closed] .main .scroll{padding-bottom:92px}
 .app[data-side=open] .main{transition-duration:280ms}
-.app[data-laid=closed][data-side=open] .main{transform:translateX(232px)}
+.app[data-laid=closed][data-side=open] .main{transform:translate(238px,-44px)}
 /* Opening: the panel slides right at its wide size, but its content already has the narrow width
    (App.tsx sets data-fit a frame before the slide), so nothing re-flows when it lands. */
-.app[data-laid=closed][data-fit=narrow] .main{padding-right:232px}
+.app[data-laid=closed][data-fit=narrow] .main{padding-right:238px}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
 /* The frame before an open: the sidebar paints while still off screen, not in the slide's first frame. */
 .app[data-moving=true] .side{visibility:visible;transition-delay:var(--lag),var(--lag),0s}
-.app[data-side=closed][data-shell=true] .topbar{padding-left:84px}
 /* Phone-width browser: the panel keeps the whole width and the open sidebar floats over it. */
 @media (max-width:760px){
-  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin-left:8px;transform:none;padding-right:0}
-  .app[data-side=open] .side{z-index:40;background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
+  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin:44px 0 0 52px;transform:none;padding-right:0}
+  .app[data-side=open] .side-clip{z-index:40;overflow:visible}
+  .app[data-side=open] .side{background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
 }
+/* Over Settings, the top bar's height with nothing in it. */
+.topgap{height:52px;flex:none}
+/* Panel open: search and Add are in its header, so the top bar's own fade out with the slide (Sidebar D). */
+.topbar>*{transition:opacity 150ms ease}
+.app[data-side=open] .topbar>*{opacity:0}
 .topbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:10px 32px;position:relative}
 .search{flex:1;min-width:180px;max-width:480px;height:32px;border-radius:9px;background:var(--sunken);display:flex;align-items:center;gap:8px;padding:0 10px;position:relative}
 .search input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;font:13px/18px var(--w400);caret-color:var(--accent)}
@@ -271,7 +285,8 @@ img{-webkit-user-drag:none}
 
 /* Dialogs: blur-fade in over 400ms (children follow 50ms apart after 100ms) and out over 250ms on
    an ease-out (ui.tsx Dialog); the black 20% backdrop fades with them. */
-.scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.2);display:grid;place-items:center;--ease-dialog:cubic-bezier(0,0,.2,1);transition:opacity 400ms var(--ease-dialog)}
+/* Every dialog dims and blurs what's behind it. */
+.scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center;--ease-dialog:cubic-bezier(0,0,.2,1);transition:opacity 400ms var(--ease-dialog)}
 .dialog{width:420px;max-width:calc(100vw - 32px);background:var(--surface);border-radius:24px;box-shadow:var(--modal);padding:24px;display:flex;flex-direction:column;gap:16px;
   transition:opacity 400ms var(--ease-dialog),transform 400ms var(--ease-dialog),filter 400ms var(--ease-dialog)}
 .dialog>*{transition:opacity 400ms var(--ease-dialog),transform 400ms var(--ease-dialog)}
@@ -358,6 +373,20 @@ a.btn.btn-primary{color:var(--on-ink)}
 .add-device .dialog-actions{align-items:center}
 .add-device .how{padding:0 8px;gap:8px}
 .dialog-actions .spacer{flex:1}
+/* The command dialog (Command.tsx): high on the screen, a field over one list. */
+.scrim:has(.cmd){place-items:start center;padding-top:14vh}
+.dialog.cmd{width:560px;padding:0;gap:0;border-radius:16px;overflow:hidden}
+.cmd .dialog-actions{display:none}
+.cmd-field{display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;border-bottom:1px solid var(--border);flex:none}
+.cmd-field input{flex:1;min-width:0;background:none;border:0;outline:none;font:16px/22px var(--w400);color:var(--text-primary);caret-color:var(--accent)}
+.cmd-list{max-height:min(380px,50vh);overflow-y:auto;padding:6px;display:flex;flex-direction:column}
+.cmd-row{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:9px;width:100%;font:14px/19px var(--w400);color:var(--text-primary);text-align:left}
+.cmd-row[aria-selected=true]{background:var(--sunken)}
+.cmd-row .grow,.search .grow{flex:1;min-width:0}
+.cmd-row .lthumb{width:28px;height:28px;border-radius:6px;flex:none}
+.cmd-icon{width:28px;height:28px;display:grid;place-items:center;flex:none}
+.qchip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:14px;background:var(--sunken);font:14px/19px var(--w450);color:var(--text-primary);flex:none}
+.qchip button{width:20px;height:20px;border-radius:10px;display:grid;place-items:center}
 .pair-body{display:flex;flex-direction:column;align-items:center;gap:14px}
 .qr.big{position:relative;width:200px;height:200px;padding:12px;border:1px solid var(--border)}
 .qr[data-swap]{animation:swap 300ms var(--ease-out)}
