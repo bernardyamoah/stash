@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { allItems, type Item } from '../db';
 import { ago } from '../settings/Pairing';
 import { libraryCounts } from '../settings/prefs';
-import { claimCode, createLibrary, listDevices, makePairCode, syncNow, type Pairing, libraryUrl } from '../sync';
+import { claimCode, connectFirstDevice, createLibrary, listDevices, makePairCode, syncNow, type Pairing, libraryUrl } from '../sync';
 import { SyncError, normalizeCode } from '../sync/engine';
 import { useColors } from '../theme';
 import { pref, shown, useLive } from './data';
@@ -289,6 +289,16 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
       if (f?.icon === 'wrong') setShake((n) => n + 1);
     }).finally(() => setBusy(false));
   };
+  // "No, start fresh": a new library with this device as its first, as on the phone (sync CONTRACT.md, pairing v2).
+  // Only when the library can't be reached does it start unsynced; anything it refused shows under the choices.
+  const startFresh = () => {
+    setBusy(true);
+    setFail(null);
+    connectFirstDevice(DEVICE_NAME).then((r) => { syncNow(); if (r) { setRecovery(r); setStep('saved'); } else done(); }).catch((e) => {
+      if (e instanceof SyncError && e.status === 0) done();
+      else setFail(failOf(e));
+    }).finally(() => setBusy(false));
+  };
   // Own server: the first device starts the library there; any later one joins it with a code.
   const useServer = () => {
     setBusy(true);
@@ -311,8 +321,9 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
           <div className="onboard-q">Do you already use Stash on another device?</div>
           <div className="choices">
             <button className="choice press" onClick={() => setStep('code')}><Link size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Yes, connect it</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
-            <button className="choice press" onClick={done}><Plus size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">No, start fresh</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
+            <button className="choice press" disabled={busy} onClick={startFresh}><Plus size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">No, start fresh</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
           </div>
+          {fail ? <FailLine fail={fail} /> : null}
           <button className="btn btn-quiet press small" onClick={() => setStep('server')}>Use your own server</button>
         </div>
       ) : step === 'server' ? (
