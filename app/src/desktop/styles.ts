@@ -52,7 +52,7 @@ html,body,#root{height:100%}
 body{margin:0;background:var(--bg);color:var(--text-primary);font:14px/20px var(--w400),system-ui,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow:hidden;cursor:default}
 *{box-sizing:border-box}
 /* web.css draws only the toast (ui.tsx); everything else is Stash's own look, unlayered so it wins. */
-button:not([data-slot^=toast]){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:default;text-align:inherit}
+:where(button:not([data-slot^=toast])){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:default;text-align:inherit}
 :where(a){color:inherit;text-decoration:none}
 input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 ::selection{background:var(--accent-soft);color:var(--accent-ink)}
