@@ -47,7 +47,7 @@ const CHIPS = ['All', 'Images', 'Videos', 'Posts', 'Articles', 'Links', 'Text', 
 
 const NewCard = () => <VideoCard img={IMG.notebook} ratio="4 / 5" title="Spacing rules I keep coming back to" src={SRC.tiktok('now')} length="0:32" />
 
-function Sidebar() {
+export function Sidebar() {
   return (
     <div className="mac-side">
       <div className="mac-side-toggle"><PanelLeft size={18} strokeWidth={1.75} /></div>
@@ -68,7 +68,7 @@ function Sidebar() {
   )
 }
 
-function MacGrid({ landed }: { landed: boolean }) {
+export function MacGrid({ landed }: { landed: boolean }) {
   return (
     <div className="mac-main">
       <div className="mac-top">
@@ -94,7 +94,7 @@ function MacGrid({ landed }: { landed: boolean }) {
 }
 
 /** The phone screen: the TikTok being shared, dimmed under the sheet. */
-function Share({ step }: { step: number }) {
+export function Share({ step }: { step: number }) {
   return (
     <div className="tiktok" data-dim={(step >= 1 && step < 5) || undefined}>
       <img src="/img/notebook.webp" alt="" />

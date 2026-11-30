@@ -1,0 +1,66 @@
+html, body { width: 960px; height: 540px; overflow: hidden; background: var(--bg); }
+.vframe { position: relative; width: 960px; height: 540px; overflow: hidden; background: var(--bg); font-family: var(--font); color: var(--text-primary); }
+.vscene { position: absolute; inset: 0; }
+.vh { font-weight: 600; letter-spacing: -0.045em; line-height: 1.02; }
+.vh1 { font-size: 64px; }
+.vh2 { font-size: 40px; letter-spacing: -0.04em; line-height: 1.08; }
+.vsub { font-size: 18px; line-height: 1.4; color: var(--text-secondary); letter-spacing: -0.01em; margin-top: 14px; }
+.vword { display: inline-block; white-space: pre; }
+.vabs { position: absolute; }
+.vbox { position: absolute; }
+.vbox > .slot-box { width: 100%; height: 100%; }
+.vcenter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.vcards { position: absolute; left: 56px; right: 56px; top: 128px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+.vcards-col { display: flex; flex-direction: column; gap: 16px; }
+.voutro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.voutro-links { display: flex; gap: 22px; margin-top: 30px; font-size: 15px; color: var(--text-secondary); }
+.voutro-links span { display: inline-flex; align-items: center; gap: 7px; }
+.voutro-url { margin-top: 18px; font-size: 15px; color: var(--text-tertiary, #9B999E); letter-spacing: -0.005em; }
+/* Receipt sheet (app/src/ShareSheet.tsx metrics) */
+.vphone { position: absolute; left: 0; top: 0; width: 386px; height: 528px; border-radius: 30px 30px 0 0; overflow: hidden; box-shadow: 0 0 0 1px var(--border), 0 24px 48px -12px rgba(13,13,18,.22); background: #000; }
+.vscrim { position: absolute; inset: 0; background: #0D0D1266; opacity: 0; transition: opacity 300ms ease; }
+.vscrim[data-on] { opacity: 1; }
+.rsheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 28px 28px 0 0; padding: 0 16px 24px; display: flex; flex-direction: column; gap: 16px; transform: translateY(102%); transition: transform 380ms var(--ease-drawer, cubic-bezier(.32,.72,0,1)); font-family: var(--font); color: var(--text-primary); }
+.rsheet[data-up] { transform: none; }
+.rhandle { height: 24px; display: grid; place-items: center; }
+.rhandle i { width: 32px; height: 4px; border-radius: 2px; background: var(--border); }
+.rhead { display: flex; align-items: center; gap: 14px; min-height: 56px; }
+.rstack { position: relative; width: 64px; height: 104px; flex: none; }
+.rstack i, .rthumb { position: absolute; left: 0; bottom: 0; width: 54px; height: 96px; border-radius: 10px; }
+.rstack i { background: var(--text-tertiary); border: 1px solid var(--media-outline, #0000001A); opacity: 0; transition: transform 420ms cubic-bezier(.34,1.4,.64,1), opacity 300ms ease; }
+.rstack[data-on] .far { opacity: .18; transform: translate(10px, -8px) rotate(6deg); }
+.rstack[data-on] .near { opacity: .35; transform: translate(5px, -4px) rotate(3deg); }
+.rthumb { overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px #0000001A; }
+.rthumb img { width: 100%; height: 100%; object-fit: cover; }
+.rstatus { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rlabel { font-weight: 550; font-size: 20px; line-height: 25px; letter-spacing: -0.3px; }
+.rfrom { display: flex; align-items: center; gap: 5px; font-size: 14px; line-height: 18px; color: var(--text-secondary); white-space: nowrap; }
+.rdone { font-weight: 450; font-size: 14px; padding: 8px 12px; }
+.rparts { display: flex; gap: 8px; }
+.rparts span { flex: 1; height: 44px; border-radius: 10px; background: var(--sunken); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 450; font-size: 14px; }
+.rbody { display: flex; flex-direction: column; gap: 16px; }
+.rchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.rchips span { height: 30px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-weight: 450; font-size: 13px; }
+.rtype { background: var(--sunken); padding: 0 12px 0 10px; gap: 6px !important; }
+.rtag { border: 1px solid var(--border); padding: 0 10px 0 12px; }
+.rtag svg { color: var(--text-secondary); }
+.radd { padding: 0 12px 0 10px !important; color: var(--text-primary); }
+.rboards-head { height: 48px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.rboards-head b { font-weight: 550; color: var(--text-secondary); }
+.rboards-head span { font-weight: 450; }
+.rrow { height: 56px; display: flex; align-items: center; gap: 14px; }
+.rcover { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px #0000001A; flex: none; }
+.rcover img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.rrow > div { flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.rrow b { font-weight: 400; font-size: 15px; line-height: 22px; }
+.rrow > div span { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.rcircle { width: 24px; height: 24px; border-radius: 12px; border: 1.5px solid var(--border); position: relative; }
+.rcircle i { position: absolute; inset: -1.5px; border-radius: 12px; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: 0; transform: scale(.9); filter: blur(4px); transition: opacity 220ms ease, transform 300ms cubic-bezier(.34,1.4,.64,1), filter 220ms ease; }
+.rcircle[data-on] i { opacity: 1; transform: none; filter: none; }
+.rnote { min-height: 56px; border-radius: 12px; background: var(--sunken); padding: 0 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--text-secondary); }
+.demo-hero .sat { top: 80px; }
+/* Feature videos: a caption over the filmed app in its window */
+.vcap { position: absolute; left: 80px; top: 30px; }
+.vwin { position: absolute; left: 80px; top: 92px; width: 800px; height: 450px; border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 24px 60px -18px rgba(13, 13, 18, 0.22); }
+.vtake { display: block; width: 800px; height: 450px; }
+.nocap .vh2 { visibility: hidden; }

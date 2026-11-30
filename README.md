@@ -10,16 +10,22 @@ There are no accounts. Your devices pair once, by QR code or an 8-character code
 
 ## Demos
 
+[![Stash in 23 seconds: share from any app, every save becomes a card, on phone, Mac and web](docs/films/intro.jpg)](https://stash.bernardyamoah.com/films/intro.mp4)
+
 <table>
   <tr>
-    <td align="center"><img src="docs/phone-save.gif" width="240" alt="Sharing a link to Stash on Android: the quick-save sheet slides up and shows Saved"><br>Save from any app</td>
-    <td align="center"><img src="docs/phone-organise.gif" width="240" alt="Switching tabs on the floating dock, then long-pressing cards to select them"><br>Browse and select</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/share.mp4"><img src="docs/films/share.jpg" width="260" alt="Sharing a TikTok to Stash on Android"></a><br>Share sheet, 0:15</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/boards.mp4"><img src="docs/films/boards.jpg" width="260" alt="Selecting saves and putting them on a new board"></a><br>Boards, 0:15</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/shared.mp4"><img src="docs/films/shared.jpg" width="260" alt="Sharing a board: a link, joining with a name, names on every card"></a><br>Shared boards, 0:18</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/activity.mp4"><img src="docs/films/activity.jpg" width="260" alt="A friend adds to a board and Activity shows it"></a><br>Activity, 0:12</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/macapp.mp4"><img src="docs/films/macapp.jpg" width="260" alt="The Mac app: rail and panel, search, floating frames"></a><br>Mac app, 0:21</td>
+    <td></td>
   </tr>
 </table>
 
-<img src="docs/web-select.gif" width="480" alt="The web app: hovering shows a circle on each card, Select picks three, Move to Trash, then Undo">
-
-The web and Mac app: select cards, move them to Trash, undo.
+Each picture opens its video.
 
 ## What's here
 

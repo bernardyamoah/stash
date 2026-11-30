@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode
 import { ArticleCard, CodeCard, IMG, ImageCard, LinkCard, NoteCard, PostCard, QuoteCard, SRC, VideoCard } from './cards'
 import { ClipboardTileStill, MenuBarStill, PairStill, TextSelectStill } from './demos/Stills'
 import { useReveal } from './reveal'
+import { Watch } from './Watch'
 import { Footer, Nav } from './layout'
 import { Android, Apple, Chrome, Dribbble, GitHub, Instagram, Medium, TikTok, Windows, X, YouTube } from './marks'
 import { PLATFORMS, PlatformTable } from './platforms'
@@ -264,6 +265,7 @@ export default function Landing() {
       <main>
         <Hero />
         <Traits />
+        <Watch />
         <Problem />
         <Kinds />
         <Capture />
