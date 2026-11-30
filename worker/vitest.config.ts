@@ -7,7 +7,7 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.toml' },
-      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') } },
+      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations'), AI_OFF: '1' } },
     }),
   ],
   test: { setupFiles: ['./test/setup.ts'] },

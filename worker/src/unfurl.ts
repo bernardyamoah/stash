@@ -58,7 +58,7 @@ export function assertPublic(raw: string, env: Env) {
 }
 
 /** fetch with a timeout that re-checks every redirect hop against assertPublic. */
-async function get(env: Env, url: string, ms: number): Promise<{ res: Response; url: string }> {
+export async function get(env: Env, url: string, ms: number): Promise<{ res: Response; url: string }> {
   for (let hop = 0; hop < 5; hop++) {
     assertPublic(url, env);
     const res = await fetch(url, {

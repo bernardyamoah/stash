@@ -5,6 +5,7 @@ import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Classification, type Verdict, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
 import { sharedRoute } from './shared';
+import { aiBackfill, aiSynced, search } from './ai';
 
 export interface Env {
   DB: D1Database;
@@ -12,6 +13,10 @@ export interface Env {
   TYPESAFE_API_KEY?: string;
   ALLOW_PRIVATE_FETCH?: string;
   ALLOWED_ORIGINS?: string;
+  /** Workers AI and the stash-search index (src/ai.ts). AI_OFF=1 turns search by meaning off. */
+  AI?: Ai;
+  VECTORS?: VectorizeIndex;
+  AI_OFF?: string;
 }
 
 /** The phone's Item (app/src/db.ts) plus updated. */
@@ -24,6 +29,8 @@ export type Item = {
   /** The board Jev is sure this belongs on (at least 0.8). Only the Worker sets it; the device that pulls it first
    *  files the item there, unless its "File new saves into boards" switch is off, and offers Undo. */
   filedTo?: string | null;
+  /** What the AI saw in the picture and the words it read there (src/ai.ts). Pull adds them; clients never send them. */
+  seen?: string | null; seenText?: string | null;
 };
 type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
 /** The calling device and its library. legacy: the library from before libraries (bare R2 keys, no per-library caps). */
@@ -93,6 +100,10 @@ export default {
     for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
     return out;
   },
+  // Every 10 minutes: describe and index the saves the pushes didn't get to (src/ai.ts).
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(aiBackfill(env));
+  },
 };
 
 async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -133,6 +144,7 @@ async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Re
   }
   if (m === 'POST' && path === '/v1/save') return save(req, env, me);
   if (m === 'POST' && path === '/v1/unfurl') return unfurlRoute(req, env);
+  if (m === 'POST' && path === '/v1/search') return search(req, env, me);
   return fail(404, 'not_found', 'No such route');
 }
 
@@ -431,9 +443,18 @@ async function room(env: Env, me: Me, table: Table, rows: (Item | Board)[]) {
 async function pull(env: Env, me: Me, table: Table, since: string | null) {
   if (since !== null && !/^\d{1,15}$/.test(since)) bad('since must be a cursor from an earlier response');
   const after = Number(since ?? 0);
-  const { results } = await env.DB.prepare(`SELECT seq, data FROM ${table} WHERE library = ? AND seq > ? ORDER BY seq LIMIT ${PAGE}`)
-    .bind(me.library, after).all<{ seq: number; data: string }>();
-  return json({ [table]: results.map((r) => JSON.parse(r.data)), cursor: String(results.at(-1)?.seq ?? after) });
+  // Items carry the AI's notes (ai_notes), kept apart so a client's push can't erase them.
+  const sql = table === 'items'
+    ? `SELECT t.seq, t.data, a.seen, a.seen_text FROM items t LEFT JOIN ai_notes a ON a.library = t.library AND a.id = t.id
+       WHERE t.library = ? AND t.seq > ? ORDER BY t.seq LIMIT ${PAGE}`
+    : `SELECT seq, data FROM boards WHERE library = ? AND seq > ? ORDER BY seq LIMIT ${PAGE}`;
+  const { results } = await env.DB.prepare(sql).bind(me.library, after).all<{ seq: number; data: string; seen?: string | null; seen_text?: string | null }>();
+  const rows = results.map((r) => {
+    const row = JSON.parse(r.data);
+    if (r.seen || r.seen_text) Object.assign(row, { seen: r.seen ?? null, seenText: r.seen_text ?? null });
+    return row;
+  });
+  return json({ [table]: rows, cursor: String(results.at(-1)?.seq ?? after) });
 }
 
 async function push(req: Request, env: Env, me: Me, table: Table, ctx?: ExecutionContext) {
@@ -442,8 +463,8 @@ async function push(req: Request, env: Env, me: Me, table: Table, ctx?: Executio
   const rows = (list as unknown[]).map((x, i) => (table === 'items' ? cleanItem : cleanBoard)(x, `${table}[${i}]`));
   await room(env, me, table, rows);
   const cursor = await writeRows(env, me.library, table, rows);
-  if (table === 'items' && env.TYPESAFE_API_KEY) {
-    const work = classifySynced(env, me, rows as Item[]);
+  if (table === 'items') {
+    const work = Promise.all([env.TYPESAFE_API_KEY ? classifySynced(env, me, rows as Item[]) : null, aiSynced(env, me, rows as Item[]).catch((e) => console.warn("ai: push failed", e instanceof Error ? e.message : "error"))]);
     if (ctx) ctx.waitUntil(work);
     else await work; // no execution context (the tests): run it before answering
   }

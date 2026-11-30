@@ -89,6 +89,16 @@ The link is `https://<site>/j/<code>` (the app also reads `stash://join?u=<baseU
 
 Codes: `404 bad_code` for an unknown code and `410 code_expired` for a lapsed one; both count towards the 10 wrong codes per IP per hour that pairing uses (`429`). There is no push: apps learn of new saves, people and invites when they sync, and notify from that.
 
+## Search by meaning (migration 0006, `src/ai.ts`)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/v1/search` | `{ q }`, 1 to 200 characters | `{ results: [{ id, score }] }`, at most 20, best first |
+
+- In the background, Workers AI describes each saved picture (`image`, `design`, `post` with `media`) and every save becomes a vector in the `stash-search` Vectorize index, one namespace per library. A push handles its newest 5 items; a cron every 10 minutes catches the rest.
+- Pulled items may carry `seen` (what the picture shows, one sentence) and `seenText` (words read in it). The Worker keeps them in `ai_notes`, so a client push never erases them. Clients don't send them.
+- Budget: about 8,000 Neurons a day across all libraries and 1,500 per library, under the free 10,000. Past it, and when `AI_OFF=1`, `/v1/search` answers 503 `ai_off`: use word search. Saving never depends on any of this.
+
 ## Errors
 
 The body is `{ error: "<code>", message }` with HTTP status 400, 401, 404, 409, 410, 413, 429 or 502.

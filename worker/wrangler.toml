@@ -27,6 +27,20 @@ migrations_dir = "migrations"
 binding = "MEDIA"
 bucket_name = "stash-media"
 
+# Search by meaning (src/ai.ts): Workers AI reads pictures and makes vectors; Vectorize holds them,
+# one namespace per library. Made once with:
+#   npx wrangler vectorize create stash-search --dimensions=384 --metric=cosine
+[ai]
+binding = "AI"
+
+[[vectorize]]
+binding = "VECTORS"
+index_name = "stash-search"
+
+# Describes and indexes the saves a push didn't get to, a few at a time.
+[triggers]
+crons = ["*/10 * * * *"]
+
 [vars]
 # Extra CORS origins, comma-separated: the site and web app.
 # chrome-extension://, tauri://localhost and http://localhost:* are always allowed.
@@ -34,5 +48,7 @@ ALLOWED_ORIGINS = "https://stash.bernardyamoah.com"
 
 # Secrets (never in this file):
 #   npx wrangler secret put TYPESAFE_API_KEY   turns on Jev classification
+# Off switch for search by meaning, no deploy needed:
+#   AI_OFF=1 under [vars], or set it in the dashboard
 # Local only, in .dev.vars:
 #   ALLOW_PRIVATE_FETCH=1                      lets unfurl reach localhost and private IPs
