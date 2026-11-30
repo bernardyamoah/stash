@@ -36,7 +36,7 @@ function setShots(on: boolean) {
 
 const THEMES: { value: ThemeChoice; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }];
 
-export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () => void; onPair: () => void; onConnect: () => void; onDemo: () => void }) {
+export function Settings({ onTrash, onPair, onConnect, onDemo, onWhatsNew }: { onTrash: () => void; onPair: () => void; onConnect: () => void; onDemo: () => void; onWhatsNew: () => void }) {
   const c = useColors();
   const pairing = usePairing();
   const [capture, setCap] = useState(capturePrefs);
@@ -64,7 +64,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
   useEffect(() => { if (shots) setShots(true).then(setFolder); }, []);
   const shot = (on: boolean) => { setShotsOn(on); setFolder(null); setShots(on).then((f) => on && setFolder(f)); };
 
-  if (about) return <About onBack={() => setAbout(false)} />;
+  if (about) return <About onBack={() => setAbout(false)} onWhatsNew={onWhatsNew} />;
 
   return (
     <div className="scroll">
@@ -166,7 +166,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
 }
 
 /** D10 About (stash.pen "About · Mac", A · Centred stack), opened from the last Settings row. */
-function About({ onBack }: { onBack: () => void }) {
+function About({ onBack, onWhatsNew }: { onBack: () => void; onWhatsNew: () => void }) {
   const c = useColors();
   const pairing = usePairing();
   const counts = useLive(libraryCounts);
@@ -193,11 +193,11 @@ function About({ onBack }: { onBack: () => void }) {
           ) : null}
         </Group>
         <Group label="Links">
-          {ABOUT_LINKS.map(({ title, value: v, url }) => (
-            <button key={title} className="srow linkrow" onClick={() => openUrl(url)}>
+          {ABOUT_LINKS.map(({ title, value: v, url, inApp }) => (
+            <button key={title} className="srow linkrow" onClick={() => (inApp ? onWhatsNew() : openUrl(url))}>
               <span className="grow strong" style={{ fontSize: 14 }}>{title}</span>
               {v ? value(v) : null}
-              <ArrowUpRight size={16} color={c.textSecondary} strokeWidth={1.75} />
+              {inApp ? <ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /> : <ArrowUpRight size={16} color={c.textSecondary} strokeWidth={1.75} />}
             </button>
           ))}
         </Group>

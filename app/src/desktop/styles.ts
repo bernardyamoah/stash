@@ -317,6 +317,22 @@ img{-webkit-user-drag:none}
 .scrim[data-state=enter] .dialog>*{opacity:0;transform:translateY(6px)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 
+/* What's new (WhatsNew.tsx): the Mac's one-at-a-time dialog and the web's page. A step swaps picture and text
+   with a short fade and 4px rise; reduced motion keeps the fade only. */
+.wn-dialog{width:520px}
+.wn-picture{height:260px;border-radius:12px;background:var(--sunken);display:grid;place-items:center;overflow:hidden;animation:wn-in 200ms var(--ease-out) both}
+.wn-text{display:flex;flex-direction:column;gap:4px;animation:wn-in 200ms var(--ease-out) both}
+.wn-text .title{color:var(--text-primary)}
+.wn-text .title+span{font:14px/20px var(--w400);color:var(--text-secondary)}
+.wn-dots{display:flex;gap:6px;align-items:center;margin-right:auto}
+.wn-dots i{width:6px;height:6px;border-radius:3px;background:var(--border);transition:background-color 150ms ease}
+.wn-dots i[data-on=true]{background:var(--text-primary)}
+.wn-head{display:flex;align-items:center;gap:8px}
+.wn-chip{height:20px;padding:0 8px;border-radius:999px;background:var(--sunken);font:11px/20px var(--w450);letter-spacing:.02em;color:var(--text-secondary)}
+.wn-row{align-items:flex-start;padding-top:12px;padding-bottom:12px}
+@keyframes wn-in{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){@keyframes wn-in{from{opacity:0}}}
+
 /* Drop to save (D05) */
 .dropzone{position:fixed;inset:0;z-index:70;background:color-mix(in srgb,var(--bg) 86%,transparent);display:grid;place-items:center;padding:24px;pointer-events:none;
   opacity:0;transition:opacity 120ms var(--ease-out)}

@@ -33,6 +33,9 @@ import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag 
 import { Reader } from './Reader';
 import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { DMG, UpdateButton } from './Update';
+import { WhatsNewButton, WhatsNewDialog, WhatsNewPage, useInstalled, useShowPageOnce } from './WhatsNew';
+import { markSeen as markSeenNow, releaseFor } from '../whatsnew/seen';
+import type { Release } from '../whatsnew/notes';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
@@ -51,7 +54,7 @@ import { libraryUrl } from '../sync';
 import { Bell, UserPlus, Users } from 'lucide-react-native';
 
 type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' }
-  | { kind: 'shared'; id: string } | { kind: 'activity' };
+  | { kind: 'shared'; id: string } | { kind: 'activity' } | { kind: 'whatsnew' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
 type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
@@ -181,7 +184,7 @@ export function DesktopApp() {
   const boards = useLive(allBoards);
   const items = useLive((): Item[] => {
     if (view.kind === 'trash') return trashedItems();
-    if (view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity') return [];
+    if (view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity' || view.kind === 'whatsnew') return [];
     // A shared board's saves: who added each, pictures loaded with the member key (Shared.tsx).
     if (view.kind === 'shared') return sortItems(sharedItems(view.id).map((i) => ({ ...i, media: sharedMedia(i.media), file: sharedMedia(i.file) })), sort);
     if (searching) {
@@ -209,6 +212,12 @@ export function DesktopApp() {
   const [inviting, setInviting] = useState<SharedBoard | null>(null);
   const [peopleOf, setPeopleOf] = useState<SharedBoard | null>(null);
   const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
+  // What's new: the Mac's dialog (from the rail button or About), the web's page (once after an update, or from About).
+  const installed = useInstalled();
+  const [whatsNew, setWhatsNew] = useState<Release | null>(null);
+  const pageOnce = useShowPageOnce(installed);
+  useEffect(() => { if (pageOnce) { markSeenNow(pageOnce.version); setView({ kind: 'whatsnew' }); } }, [pageOnce]);
+  const openWhatsNew = () => { const r = installed && releaseFor(installed); if (!r) return; if (tauri) setWhatsNew(r); else go({ kind: 'whatsnew' }); };
   const [joining, setJoining] = useState<{ base: string; code: string } | null>(() => {
     // /app?join=<code> (the site's /j/<code> page sends people here), or ?u=<base>&join=<code>.
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -657,15 +666,17 @@ export function DesktopApp() {
             starts under it, so its top edge never moves and never runs under the lights. */}
         <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
         <Sidebar view={view} go={go} boards={boards} shared={shared} unread={unreadN} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+          installed={installed} onWhatsNew={setWhatsNew}
           onFind={(from) => { setCommandFrom(from); setCommanding(true); }} onSave={() => setAdding(true)}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
-          {view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity' ? (
+          {view.kind === 'whatsnew' && installed ? <><div className="topgap" data-tauri-drag-region /><WhatsNewPage installed={installed} onBack={() => go({ kind: 'all' })} /></>
+          : view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity' ? (
             <>
               <div className="topgap" data-tauri-drag-region />
               {view.kind === 'activity' ? <div className="scroll" style={{ flex: 1 }}><ActivityView openBoard={(id) => go({ kind: 'shared', id })} openJoin={(base, code) => setJoining({ base, code })} /></div>
                 : view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
-                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
+                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} onWhatsNew={openWhatsNew} />}
             </>
           ) : (
             <>
@@ -774,6 +785,7 @@ export function DesktopApp() {
       {inviting ? <InviteDialog board={shared.find((b) => b.id === inviting.id) ?? inviting} onClose={() => setInviting(null)} /> : null}
       {peopleOf ? <PeopleDialog board={shared.find((b) => b.id === peopleOf.id) ?? peopleOf} onClose={() => setPeopleOf(null)} onGone={() => { setPeopleOf(null); go({ kind: 'all' }); }} /> : null}
       {sharing ? <ShareDialog boardId={sharing.id} boardName={sharing.name} onClose={() => setSharing(null)} onShared={(id) => { setSharing(null); go({ kind: 'shared', id }); }} /> : null}
+      {whatsNew ? <WhatsNewDialog release={whatsNew} onClose={() => setWhatsNew(null)} /> : null}
       {joining ? <JoinDialog base={joining.base} code={joining.code} onClose={() => setJoining(null)} onJoined={(id) => { setJoining(null); go({ kind: 'shared', id }); }} /> : null}
       {joinLink ? <Join url={joinLink.url || undefined} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
       {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
@@ -789,10 +801,10 @@ export function DesktopApp() {
 /** Sidebar D, "Rail and panel" (picked 30 Nov 2026; the storyboard canvas, "Sidebar · D"): a 48px rail that always
  *  shows (All items, Clipboard, Trash; sync and Settings at its foot) and a 192px board panel the toggle slides
  *  away: "Stash" with Search and Add, New board, then the boards. */
-function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
+function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect, installed, onWhatsNew }: {
   view: View; go: (v: View) => void; boards: Board[]; shared: SharedBoard[]; unread: number; covers: string[]; clipsWaiting: boolean; over: string | null;
   pairing: ReturnType<typeof usePairing>; open: boolean; onFind: (from: DOMRect) => void; onSave: () => void;
-  onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
+  onNewBoard: () => void; onAdd: () => void; onConnect: () => void; installed: string | null; onWhatsNew: (r: Release) => void;
 }) {
   const c = useColors();
   const at = (k: View['kind']) => view.kind === k;
@@ -826,6 +838,7 @@ function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiti
         {tauri ? null : (
           <IconButton side="right" label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
         )}
+        {tauri && installed ? <WhatsNewButton installed={installed} onOpen={onWhatsNew} /> : null}
         <UpdateButton />
         <span data-devices-trigger style={{ display: 'contents' }}>
           <IconButton side="right" label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
