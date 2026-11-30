@@ -29,6 +29,9 @@ export type Item = {
   note: string | null;
   created: number;
   deleted: number | null; // when it went to Trash
+  /** What the library's AI saw in the picture, and the words it read there (worker/src/ai.ts). Pulled, never pushed. */
+  seen?: string | null;
+  seenText?: string | null;
 };
 
 export type Board = { id: string; name: string; description: string | null; created: number; count: number; covers: string[] };
@@ -83,6 +86,9 @@ const MIGRATIONS = [
      count INTEGER NOT NULL DEFAULT 1, thumbs TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL,
      read INTEGER NOT NULL DEFAULT 0, invite TEXT
    );`,
+  // Search by meaning: the AI's notes on an item arrive with pulls and feed word search and the detail rows.
+  `ALTER TABLE items ADD COLUMN seen TEXT;
+   ALTER TABLE items ADD COLUMN seenText TEXT;`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -183,6 +189,7 @@ export function searchItems(q: string): Item[] {
       `SELECT * FROM items WHERE deleted IS NULL AND (
          title LIKE ?1 ESCAPE '\\' OR text LIKE ?1 ESCAPE '\\' OR url LIKE ?1 ESCAPE '\\'
          OR author LIKE ?1 ESCAPE '\\' OR note LIKE ?1 ESCAPE '\\' OR tags LIKE ?1 ESCAPE '\\' OR source LIKE ?1 ESCAPE '\\'
+         OR seen LIKE ?1 ESCAPE '\\' OR seenText LIKE ?1 ESCAPE '\\'
        ) ORDER BY created DESC`,
       like,
     )

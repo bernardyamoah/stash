@@ -12,8 +12,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Item, allItems } from '../../db';
 import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } from '../../organise/selection';
 import {
-  type FilterKey, type Filters, type Option, addRecent, filterOptions, find, recentSearches, topTags, useLibraryVersion,
+  type FilterKey, type Filters, type Option, addRecent, filterOptions, find, recentSearches, topTags, useLibraryVersion, useMeaning,
 } from '../../find/query';
+import { Closest } from '../../find/Closest';
 import { ease, font, radius, t, type as ty, useColors } from '../../theme';
 import { Grid, openItem } from '../../ui/Grid';
 import { EmptyState } from '../../ui/Illo';
@@ -54,6 +55,7 @@ export default function SearchScreen() {
   const options = useMemo(() => filterOptions(library), [library]);
   const tags = useMemo(() => topTags(library), [library]);
   const results = useMemo(() => find(query, filters), [query, filters, live]);
+  const ranked = useMeaning(query, filters, results);
 
   const show = (focus: boolean) => { setAutoFocus(focus); setOpen(true); if (focus) input.current?.focus(); };
   const close = () => { Keyboard.dismiss(); setQ(''); setFilters({}); setOpen(false); bar.scrollY.set(0); };
@@ -157,7 +159,9 @@ export default function SearchScreen() {
                   entering={FadeIn.duration(180).delay(60).easing(ease.out).reduceMotion(ReduceMotion.Never)}
                   exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
                 >
-                  {results.length ? (
+                  {ranked ? (
+                    <Grid items={ranked.rest} bottom={dockInset} {...sel} header={<Closest items={ranked.closest} more={!!ranked.rest.length} onPress={openResult} />} />
+                  ) : results.length ? (
                     <Grid items={results} bottom={dockInset} {...sel} />
                   ) : (
                     <View style={styles.none}>

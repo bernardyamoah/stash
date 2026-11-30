@@ -595,6 +595,14 @@ a.btn.btn-primary{color:var(--on-ink)}
 @media (hover:hover) and (pointer:fine){[data-slot=button].hchip:not([data-variant]):hover{background:var(--border)}}
 /* Icon buttons keep .ibtn; ui-sdk's Toggle marks the pressed place. */
 .subhead{padding:20px 24px 12px;display:flex;flex-direction:column;gap:4px}
+.closest{padding:0 32px}
+.closest h3{margin:0;padding:4px 0 12px;font-size:14px;line-height:20px}
+.closest-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-bottom:24px}
+.closest-row button{display:flex;flex-direction:column;gap:10px;text-align:left;padding:0;background:none;border:0;cursor:pointer;min-width:0}
+.closest-row .pic{display:block;aspect-ratio:1.45;border-radius:14px;overflow:hidden;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--border)}
+.closest-row img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.closest-row .words{display:block;padding:14px;color:var(--text-primary);overflow:hidden;height:100%}
+.closest-row .why{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Tooltips: the ink label, 125ms grow, instant within a group. */
 [data-slot=tooltip-content]{z-index:70;padding:5px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font:12px/16px var(--w450);white-space:nowrap;pointer-events:none;transform-origin:var(--transform-origin);transition:opacity 125ms var(--ease-out),scale 125ms var(--ease-out)}
 [data-slot=tooltip-content][data-starting-style]{opacity:0;scale:.97}

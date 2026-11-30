@@ -18,7 +18,8 @@ import {
   type Board, type Item, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
   newId, purgeItems, removeFromBoard, restoreItems, trashItems, trashedItems, updateBoard,
 } from '../db';
-import { type Filters, addRecent, filterOptions, find, topTags } from '../find/query';
+import { type Filters, addRecent, filterOptions, find, topTags, useMeaning } from '../find/query';
+import { why } from '../find/Closest';
 import { plural, purgeExpired } from '../organise/data';
 import { describeSource, timeAgo } from '../sources';
 import { onFiled, startSync, syncNow, usePairing } from '../sync';
@@ -202,6 +203,8 @@ export function DesktopApp() {
     if (view.kind === 'clipboard') { const ids = new Set(clipItems()); return sortItems(allItems().filter((i) => ids.has(i.id)), sort); }
     return sortItems(allItems(), sort);
   }, [view, query, filters, sort, searching]);
+  // Search B (stash.pen "Mac · B on chrome E"): the three closest in meaning lead, the rest follow in the grid.
+  const ranked = useMeaning(searching ? query : '', filters, searching ? items : null);
   const library = useLive(allItems);
   // The accent dot: clips saved since Clipboard was last opened.
   // The rail's All items shows the four newest pictures, live.
@@ -756,9 +759,23 @@ export function DesktopApp() {
                       ) : null}
                     </div>
                   ) : <div className="topgap" />}
-                  {items.length === 0 ? empty
-                    : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
-                    : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
+                  {ranked ? (
+                    <section className="closest">
+                      <h3 className="label">Closest</h3>
+                      <div className="closest-row">
+                        {ranked.closest.map((i) => (
+                          <button key={i.id} className="press" onClick={() => handlers.open(i)}>
+                            <span className="pic">{shown(i).media ? <img src={shown(i).media!} alt="" /> : <span className="words">{i.title ?? i.text}</span>}</span>
+                            <span className="why">{why(i)}</span>
+                          </button>
+                        ))}
+                      </div>
+                      {ranked.rest.length ? <h3 className="label">Also matching</h3> : null}
+                    </section>
+                  ) : null}
+                  {(ranked ? ranked.rest : items).length === 0 ? (ranked ? null : empty)
+                    : mode === 'list' ? <ListView items={ranked ? ranked.rest : items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
+                    : <Masonry items={ranked ? ranked.rest : items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
                 </div>
               </div>
             </>

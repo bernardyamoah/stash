@@ -179,7 +179,7 @@ function Block({ children, caption, press }: { children: ReactNode; caption: Rea
 // With a ThumbHash the blurred preview paints at once and the picture fades in over it (300ms, opacity only).
 const blurUp = { duration: 300, effect: 'cross-dissolve' as const };
 
-function Media({ uri, thumb, c, style, r = radius.card }: { uri: string | null; thumb?: string | null; c: Colors; style?: StyleProp<ViewStyle>; r?: number }) {
+export function Media({ uri, thumb, c, style, r = radius.card }: { uri: string | null; thumb?: string | null; c: Colors; style?: StyleProp<ViewStyle>; r?: number }) {
   return (
     <View style={[{ borderRadius: r, overflow: 'hidden', backgroundColor: c.sunken }, style]}>
       {uri ? (

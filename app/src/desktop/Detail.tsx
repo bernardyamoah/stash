@@ -130,6 +130,13 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
 
         {/* Where it's filed, in one tonal block: each row ends in what changes it. */}
         <div className="filed">
+          {/* What the library's AI saw in the picture and read in it (worker/src/ai.ts). */}
+          {([['Seen', item.seen], ['Text', item.seenText]] as const).map(([k, v]) => (v ? (
+            <div key={k} className="filed-row">
+              <span className="k">{k}</span>
+              <span className="v" style={{ userSelect: 'text' }}>{v}</span>
+            </div>
+          ) : null))}
           <button className="filed-row press" onClick={typeMenu}>
             <span className="k">Type</span>
             <span className="v">{TYPE_LABEL[item.type]}</span>

@@ -44,7 +44,7 @@ const TYPES = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', '
 const STATUSES = ['processing', 'ready', 'failed'];
 // The phone's local columns (db.ts COLUMNS) plus the sync pair.
 const ITEM_COLS = ['id', 'type', 'status', 'url', 'title', 'text', 'author', 'handle', 'source', 'media', 'file',
-  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty'] as const;
+  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty', 'seen', 'seenText'] as const;
 
 export class SyncError extends Error {
   status: number; // 0 when the library can't be reached
@@ -246,7 +246,13 @@ function lookup(d: Deps) {
 }
 
 export function applyItem(d: Deps, it: ServerItem): boolean {
-  if (!wins(it, d.db.getFirstSync<{ updated: number }>('SELECT updated FROM items WHERE id = ?', it.id))) return false;
+  if (!wins(it, d.db.getFirstSync<{ updated: number }>('SELECT updated FROM items WHERE id = ?', it.id))) {
+    // The AI's notes arrive on an unchanged row (same updated); they land without touching dirty or updated.
+    if (!it.seen && !it.seenText) return false;
+    const r = d.db.runSync('UPDATE items SET seen = ?, seenText = ? WHERE id = ? AND (seen IS NOT ? OR seenText IS NOT ?)',
+      cut(it.seen ?? null, 200), cut(it.seenText ?? null, 300), it.id, cut(it.seen ?? null, 200), cut(it.seenText ?? null, 300));
+    return (r as { changes?: number } | undefined)?.changes !== 0;
+  }
   // Upsert, never REPLACE: REPLACE deletes first, and the delete would cascade to the item's board memberships.
   d.db.runSync(
     `INSERT INTO items (${ITEM_COLS.join(',')}) VALUES (${ITEM_COLS.map(() => '?').join(',')})

@@ -7,7 +7,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowUpRight, BookOpen, Check, Copy, EllipsisVertical, Folder, FolderPlus, Hash, Link, Pencil, Plus, Shapes, Share2, Trash2,
+  ArrowUpRight, BookOpen, Check, Copy, EllipsisVertical, Eye, Folder, FolderPlus, Hash, Link, Pencil, Plus, Shapes, Share2, Trash2, Type,
 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Linking, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -122,6 +122,16 @@ function Detail({ item }: { item: Item }) {
 
           <View>
             {item.type === 'article' && item.url ? <ListRow icon={BookOpen} title="Read" chevron onPress={() => router.push(`/reader/${item.id}`)} /> : null}
+            {/* What the library's AI saw in the picture and read in it (stash.pen "AI search variants", item detail). */}
+            {([[Eye, 'Seen', item.seen], [Type, 'Text', item.seenText]] as const).map(([I, k, v]) => (v ? (
+              <View key={k} style={styles.wrapRow}>
+                {lead(I, 40)}
+                <View style={styles.shrink}>
+                  <Text style={[ty.label, { color: c.textSecondary }]}>{k}</Text>
+                  <Text selectable style={[ty.body, { color: c.textPrimary }]}>{v}</Text>
+                </View>
+              </View>
+            ) : null))}
             <ListRow icon={TYPE_ICON[item.type]} title={TYPE_LABEL[item.type]} chevron onPress={() => setSheet('type')} accessibilityLabel={`Type: ${TYPE_LABEL[item.type]}`} />
             <View style={styles.wrapRow}>
               {lead(Hash, 30)}
