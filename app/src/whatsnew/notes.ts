@@ -1,12 +1,21 @@
 // What's new, newest first (stash.pen "What's new variants"). Every release adds its entry here, written with
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. See AGENTS.md, "Every release".
-import { Bell, BookOpen, KeyRound, type LucideIcon, MessageSquare, QrCode, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
+import { AppWindow, Bell, BookOpen, KeyRound, type LucideIcon, MessageSquare, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number } };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.4.18',
+    date: '30 Nov',
+    notes: [
+      { title: 'Search by meaning', line: 'Type what you remember. Stash finds the closest saves and says why.', icon: Search },
+      { title: 'A calmer Mac window', line: 'A slim top bar, with your library on one floating card.', icon: AppWindow },
+      { title: 'Details, tidied up', line: 'Step through saves with the arrows. Facts line up and the note folds away.', icon: PanelRight },
+    ],
+  },
   {
     version: '0.4.17',
     date: '30 Nov',
