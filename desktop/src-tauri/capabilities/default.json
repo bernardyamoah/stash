@@ -29,6 +29,7 @@
     "allow-snap-preview",
     "allow-install-update",
     "deep-link:default",
+    "notification:default",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

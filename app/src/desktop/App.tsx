@@ -45,7 +45,8 @@ import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Close, Confirm, Dialog, IconButton, Menu, type MenuEntry } from './ui';
 import { ActivityView, InviteDialog, JoinDialog, PeopleDialog, ShareDialog, SharedControls, onInviteHandoff } from './Shared';
-import { type SharedBoard, markSeen, sharedBoards, sharedItems, sharedMedia, unread } from '../sync/shared';
+import { type SharedBoard, markSeen, onActivity, sharedBoards, sharedItems, sharedMedia, unread } from '../sync/shared';
+import { askToNotify, notifyActivity } from './notify';
 import { libraryUrl } from '../sync';
 import { Bell, UserPlus, Users } from 'lucide-react-native';
 
@@ -217,6 +218,8 @@ export function DesktopApp() {
     return code ? { base: q!.get('u') ?? libraryUrl(), code } : null;
   });
   useEffect(() => onInviteHandoff(setInviting), []);
+  // System notifications; the Mac asks for permission once at launch, a browser from the bell (it needs a click).
+  useEffect(() => { if (tauri) void askToNotify(); return onActivity((a) => void notifyActivity(a)); }, []);
   // Saves that arrived since the last visit keep their dot while the board is open; leaving marks them seen.
   useEffect(() => { if (view.kind === 'shared') { const id = view.id; return () => markSeen(id); } }, [view]);
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
@@ -814,7 +817,7 @@ function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiti
           <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
           {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
         </IconButton>
-        <IconButton side="right" label={unreadN ? 'Activity, new' : 'Activity'} pressed={at('activity')} onClick={() => go({ kind: 'activity' })}>
+        <IconButton side="right" label={unreadN ? 'Activity, new' : 'Activity'} pressed={at('activity')} onClick={() => { void askToNotify(); go({ kind: 'activity' }); }}>
           <Bell size={20} color={icon(at('activity'))} strokeWidth={1.75} />
           {unreadN && !at('activity') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-hidden /> : null}
         </IconButton>
