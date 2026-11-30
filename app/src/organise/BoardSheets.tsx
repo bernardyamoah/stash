@@ -6,6 +6,7 @@ import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-na
 import { ScrollView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { type Board, allBoards } from '../db';
+import { sharedBoards, sharedMedia } from '../sync/shared';
 import { radius, t, type as ty, useColors } from '../theme';
 import { Press } from '../ui/Press';
 import { Sheet } from '../ui/Sheet';
@@ -96,7 +97,11 @@ type PickerProps = { visible: boolean; count: number; onClose: () => void; onNew
 export function BoardPicker({ visible, count, onClose, onNew, onDone }: PickerProps) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  const [boards] = useState(allBoards);
+  // Shared boards first: adding to one sends a copy to everyone in it.
+  const [boards] = useState(() => [
+    ...sharedBoards().map((b): Board => ({ id: b.id, name: b.name, description: b.description, created: 0, count: b.count, covers: b.covers.map((u) => sharedMedia(u) ?? '') })),
+    ...allBoards(),
+  ]);
 
   const q = query.trim().toLowerCase();
   const shown = q ? boards.filter((b) => b.name.toLowerCase().includes(q)) : boards;

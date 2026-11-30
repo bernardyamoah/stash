@@ -32,3 +32,13 @@ How it behaves:
   - `unpair()` revokes this device's key on the Worker first. It throws (and stays paired) when offline or when this is the library's only device (`409 last_device`), because a library with no device can never pair again. A `401` anywhere means the device was forgotten elsewhere; the key is dropped and `usePairing()` turns `unpaired`.
   - Media: pushed rows carry `/v1/media/<id>` for local files (uploaded first); the phone keeps its `file://` copy and downloads other devices' media into `Paths.document/media`. On web nothing is downloaded, so `item.media` / `item.file` can be a `/v1/media/<id>` path that needs `Authorization: Bearer <key>` to fetch.
   - Empty Trash and the 30-day purge are local only: the API has no purge, so the library keeps its trashed copy.
+
+## src/sync/shared.ts: shared boards (30 Nov 2026)
+
+Routes are worker/API.md, Shared boards. Each joined board syncs on its own member key, kept in kv-store as `shared.key.<board>`, so it works whether or not this device is paired. `syncNow()` runs `syncShared()` after its own round, and `startSync()` now runs unpaired too.
+- Local tables: `shared_boards`, `shared_items` (the Worker's row as JSON, with `by` and `arrived`), and `activity` (db.ts migration 5).
+- Making and joining: `shareBoard(localBoard, name)` turns one of our boards into a shared one: its saves go in as copies, and the private board is deleted while its saves stay in the library. `join(base, code, name)`, `leave`, `deleteShared`, `removeMember(board, member, withSaves)`, `newInviteLink`, `turnOffLink`, `people()`, `invitePerson`, `declineInvite`.
+- Reading: `sharedBoards()`, `sharedItems(id)` (each with `by`, `byName` and `fresh`), `activity()`, `unread()`. `markSeen(board)` and `markActivityRead()` are called on leaving the screen.
+- Writing: `addShared(board, items)` copies saves, dropping the note and tags; `removeShared`.
+- Media: board pictures are `/v1/shared/<b>/media/<id>`. `sharedMedia(uri)` loads them with the member key (a blob URL on web, a downloaded file on the phone) and returns null until they land.
+- Activity: a pull adds "saved" lines (one person's saves on one board fold together within an hour), "joined" lines and in-app "invite" lines. A board's first pull adds none. `onActivity(listener)` is the hook for system notifications.

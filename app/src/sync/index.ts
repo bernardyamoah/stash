@@ -81,7 +81,7 @@ export const isPaired = () => !!Storage.getItemSync(K.key) && !!Storage.getItemS
 export const unfurlViaLibrary = (url: string) => call<import('../unfurl').Unfurl>('/v1/unfurl', { method: 'POST', body: { url } });
 
 /** An authenticated call. A 401 means this device was forgotten elsewhere: drop the dead key. */
-async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const key = Storage.getItemSync(K.key);
   const base = Storage.getItemSync(K.url);
   if (!key || !base) throw new SyncError(401, 'unauthorized', 'This device is not paired');
@@ -272,6 +272,8 @@ export function syncNow(): Promise<void> {
   running = (async () => {
     try {
       do { again = false; await round(); } while (again);
+      // Shared boards sync with their own member keys, paired or not (shared.ts imports this file, hence the lazy import).
+      await (await import('./shared')).syncShared().catch(() => {});
     } finally {
       running = null;
     }

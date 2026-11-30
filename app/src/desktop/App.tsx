@@ -44,8 +44,13 @@ import { checkForUpdate } from '../update/store';
 import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Close, Confirm, Dialog, IconButton, Menu, type MenuEntry } from './ui';
+import { ActivityView, InviteDialog, JoinDialog, PeopleDialog, ShareDialog, SharedControls, onInviteHandoff } from './Shared';
+import { type SharedBoard, markSeen, sharedBoards, sharedItems, sharedMedia, unread } from '../sync/shared';
+import { libraryUrl } from '../sync';
+import { Bell, UserPlus, Users } from 'lucide-react-native';
 
-type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
+type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' }
+  | { kind: 'shared'; id: string } | { kind: 'activity' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
 type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
@@ -175,7 +180,9 @@ export function DesktopApp() {
   const boards = useLive(allBoards);
   const items = useLive((): Item[] => {
     if (view.kind === 'trash') return trashedItems();
-    if (view.kind === 'settings' || view.kind === 'apps') return [];
+    if (view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity') return [];
+    // A shared board's saves: who added each, pictures loaded with the member key (Shared.tsx).
+    if (view.kind === 'shared') return sortItems(sharedItems(view.id).map((i) => ({ ...i, media: sharedMedia(i.media), file: sharedMedia(i.file) })), sort);
     if (searching) {
       let found = find(query, filters) ?? allItems();
       if (filters.tag) found = found.filter((i) => i.tags.includes(filters.tag!));
@@ -195,6 +202,23 @@ export function DesktopApp() {
     return library.some((i) => ids.has(i.id) && i.created > clipsSeen);
   }, [library, clipsSeen]);
   const board = view.kind === 'board' ? boards.find((b) => b.id === view.id) ?? null : null;
+  const shared = useLive(sharedBoards);
+  const sharedB = view.kind === 'shared' ? shared.find((b) => b.id === view.id) ?? null : null;
+  const unreadN = useLive(unread);
+  const [inviting, setInviting] = useState<SharedBoard | null>(null);
+  const [peopleOf, setPeopleOf] = useState<SharedBoard | null>(null);
+  const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
+  const [joining, setJoining] = useState<{ base: string; code: string } | null>(() => {
+    // /app?join=<code> (the site's /j/<code> page sends people here), or ?u=<base>&join=<code>.
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const code = q?.get('join');
+    // Read once: a reload mustn't ask again.
+    if (code) history.replaceState(null, '', location.pathname);
+    return code ? { base: q!.get('u') ?? libraryUrl(), code } : null;
+  });
+  useEffect(() => onInviteHandoff(setInviting), []);
+  // Saves that arrived since the last visit keep their dot while the board is open; leaving marks them seen.
+  useEffect(() => { if (view.kind === 'shared') { const id = view.id; return () => markSeen(id); } }, [view]);
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
@@ -228,6 +252,7 @@ export function DesktopApp() {
   }, []);
   const showItem = useCallback((id: string) => { setOpenId(id); setInstant(false); setPanelOpen(true); }, []);
   const openItem = useCallback((item: Item) => {
+    if (view.kind === 'shared') { if (item.url) void openUrl(item.url); return; } // shortcut: no detail panel for board saves yet
     if (view.kind === 'trash') {
       beforeLayoutChange([item.id]);
       restoreItems([item.id]);
@@ -564,7 +589,7 @@ export function DesktopApp() {
   };
 
   // ── Layout ─────────────────────────────────────────────────────────────
-  const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : view.kind === 'all' ? 'All items' : board?.name ?? null;
+  const title = view.kind === 'clipboard' ? 'Clipboard' : view.kind === 'trash' ? 'Trash' : view.kind === 'all' ? 'All items' : board?.name ?? sharedB?.name ?? null;
   // Same order as the data above: Trash, then search, then the view.
   const empty = view.kind === 'trash' ? <Empty key="trash" id="trash" art={<IlloTrash />} line="Nothing in Trash" />
     : searching ? (
@@ -572,6 +597,8 @@ export function DesktopApp() {
         action={filtered ? { label: 'Clear filters', onClick: () => setFilters({}) } : undefined} />
     ) : board ? (
       <Empty key="board" id="board" art={<IlloBoard />} line={`Nothing in ${board.name} yet.`} action={{ label: 'Add from All items', onClick: () => go({ kind: 'all' }) }} />
+    ) : sharedB ? (
+      <Empty key="shared" id="board" art={<IlloBoard />} line={`Nothing in ${sharedB.name} yet.`} action={{ label: 'Add from All items', onClick: () => go({ kind: 'all' }) }} />
     ) : view.kind === 'clipboard' ? (
       <Empty key="clipboard" id="clipboard" art={<IlloClipboard />} line="Copy a link or image and it shows up here."
         action={capturePrefs().on ? undefined : { label: 'Turn on clipboard capture', onClick: () => { setCapture({ ...capturePrefs(), on: true }); sendTray(); rerender(); } }} />
@@ -626,14 +653,15 @@ export function DesktopApp() {
         {/* The title band: the traffic lights, then the toggle, in the same place open or hidden. The content
             starts under it, so its top edge never moves and never runs under the lights. */}
         <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
-        <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+        <Sidebar view={view} go={go} boards={boards} shared={shared} unread={unreadN} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
           onFind={(from) => { setCommandFrom(from); setCommanding(true); }} onSave={() => setAdding(true)}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
-          {view.kind === 'settings' || view.kind === 'apps' ? (
+          {view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity' ? (
             <>
               <div className="topgap" data-tauri-drag-region />
-              {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
+              {view.kind === 'activity' ? <div className="scroll" style={{ flex: 1 }}><ActivityView openBoard={(id) => go({ kind: 'shared', id })} openJoin={(base, code) => setJoining({ base, code })} /></div>
+                : view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
                 : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} />}
             </>
           ) : (
@@ -649,6 +677,10 @@ export function DesktopApp() {
                           {items.length && view.kind !== 'trash' ? <span className="label tnum">{plural(items.length, 'item')}</span> : null}
                         </span>
                         <span className="row-end">
+                        {sharedB ? <SharedControls board={sharedB} onPeople={() => setPeopleOf(sharedB)} onInvite={() => setInviting(sharedB)} /> : null}
+                        {board && pairing.state === 'paired' ? (
+                          <IconButton label="Invite" onClick={() => setSharing({ id: board.id, name: board.name })}><UserPlus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+                        ) : null}
                         {controls}
                         {view.kind === 'trash' && items.length ? (
                           <button className="btn btn-danger press" onClick={() => setConfirm({
@@ -735,6 +767,11 @@ export function DesktopApp() {
         else if (!newBoard.rename) go({ kind: 'board', id });
       }} /> : null}
       {confirm ? <Confirm title={confirm.title} body={confirm.body} action={confirm.action} onConfirm={confirm.run} onClose={() => setConfirm(null)} /> : null}
+      {/* The dialogs read the live board, so people and the link update while they're open. */}
+      {inviting ? <InviteDialog board={shared.find((b) => b.id === inviting.id) ?? inviting} onClose={() => setInviting(null)} /> : null}
+      {peopleOf ? <PeopleDialog board={shared.find((b) => b.id === peopleOf.id) ?? peopleOf} onClose={() => setPeopleOf(null)} onGone={() => { setPeopleOf(null); go({ kind: 'all' }); }} /> : null}
+      {sharing ? <ShareDialog boardId={sharing.id} boardName={sharing.name} onClose={() => setSharing(null)} onShared={(id) => { setSharing(null); go({ kind: 'shared', id }); }} /> : null}
+      {joining ? <JoinDialog base={joining.base} code={joining.code} onClose={() => setJoining(null)} onJoined={(id) => { setJoining(null); go({ kind: 'shared', id }); }} /> : null}
       {joinLink ? <Join url={joinLink.url || undefined} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
       {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
       {connecting ? <Connect closable={connecting === 'connect'} onClose={() => setConnecting(null)} onHow={() => setHow(true)} /> : null}
@@ -749,8 +786,8 @@ export function DesktopApp() {
 /** Sidebar D, "Rail and panel" (picked 30 Nov 2026; the storyboard canvas, "Sidebar · D"): a 48px rail that always
  *  shows (All items, Clipboard, Trash; sync and Settings at its foot) and a 192px board panel the toggle slides
  *  away: "Stash" with Search and Add, New board, then the boards. */
-function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
-  view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
+function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect }: {
+  view: View; go: (v: View) => void; boards: Board[]; shared: SharedBoard[]; unread: number; covers: string[]; clipsWaiting: boolean; over: string | null;
   pairing: ReturnType<typeof usePairing>; open: boolean; onFind: (from: DOMRect) => void; onSave: () => void;
   onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
 }) {
@@ -777,6 +814,10 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
           <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
           {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
         </IconButton>
+        <IconButton side="right" label={unreadN ? 'Activity, new' : 'Activity'} pressed={at('activity')} onClick={() => go({ kind: 'activity' })}>
+          <Bell size={20} color={icon(at('activity'))} strokeWidth={1.75} />
+          {unreadN && !at('activity') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-hidden /> : null}
+        </IconButton>
         <IconButton side="right" label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={20} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
         <span className="spacer" />
         {tauri ? null : (
@@ -797,7 +838,14 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
           </div>
           <nav className="rows" aria-label="Boards">
             <button className="row press" onClick={onNewBoard}><FolderPlus size={16} color={c.textSecondary} strokeWidth={1.75} />New board</button>
-            {boards.length ? <span className="side-label">Boards</span> : null}
+            {boards.length || shared.length ? <span className="side-label">Boards</span> : null}
+            {shared.map((b) => (
+              <button key={b.id} className="row press" aria-current={view.kind === 'shared' && view.id === b.id ? 'page' : undefined} onClick={() => go({ kind: 'shared', id: b.id })}>
+                <span className="thumb">{b.covers[0] && sharedMedia(b.covers[0]) ? <img src={sharedMedia(b.covers[0])!} alt="" /> : null}</span>
+                <span className="ellipsis sb-grow">{b.name}</span>
+                {b.fresh ? <span className="label tnum strong">{b.fresh}</span> : <Users14 />}
+              </button>
+            ))}
             {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
           </nav>
         </aside>
@@ -810,6 +858,12 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
   );
 }
 
+
+/** A shared board's panel row ends in the people icon until something new arrives (then the count). */
+function Users14() {
+  const c = useColors();
+  return <Users size={14} color={c.textTertiary} strokeWidth={1.75} />;
+}
 
 /** The panel's toggle, in the title band just past the traffic lights (Sidebar D); the rail always stays. */
 function SidebarToggle({ open, onClick }: { open: boolean; onClick: () => void }) {

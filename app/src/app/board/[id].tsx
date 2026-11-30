@@ -2,7 +2,7 @@
 // description, masonry. The more menu (A08b) renames, edits the description or deletes the board
 // (A08c); its items stay in the library.
 import { router, useLocalSearchParams } from 'expo-router';
-import { EllipsisVertical, FileText, ListChecks, PencilLine, Trash2, X } from 'lucide-react-native';
+import { EllipsisVertical, FileText, ListChecks, PencilLine, Trash2, UserPlus, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion, useReducedMotion, withTiming } from 'react-native-reanimated';
@@ -23,6 +23,9 @@ import { DOCK, DOCK_GAP } from '../../ui/BottomNav';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { IconButton } from '../../ui/m3/IconButton';
+import { snack } from '../../ui/Snackbar';
+import { isPaired } from '../../sync';
+import { myName, shareBoard } from '../../sync/shared';
 
 const ago = (ms: number) => {
   const s = timeAgo(ms);
@@ -39,6 +42,7 @@ export default function BoardScreen() {
   const [edit, setEdit] = useState<'name' | 'description' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const bar = useAppBarScroll();
   const top = useAppBarInset('large');
   const sel = useSelectableGrid(openItem);
@@ -78,7 +82,13 @@ export default function BoardScreen() {
         title={b.name}
         supporting={`${plural(b.count, 'item')}${updated ? ` · updated ${ago(updated)}` : ''}`}
         scrollY={bar.scrollY}
-        actions={<IconButton icon={EllipsisVertical} label="More" onPress={() => setMenu(true)} />}
+        actions={
+          <>
+            {/* Sharing needs a library: the board is made on this device's Worker. */}
+            {isPaired() ? <IconButton icon={UserPlus} label="Invite" onPress={() => setSharing(true)} /> : null}
+            <IconButton icon={EllipsisVertical} label="More" onPress={() => setMenu(true)} />
+          </>
+        }
         context={{
           visible: selecting,
           leading: <IconButton icon={X} label="Close" onPress={selection.end} />,
@@ -137,6 +147,18 @@ export default function BoardScreen() {
         ]}
       />
       <AddSheet visible={adding} onClose={() => setAdding(false)} boardId={b.id} />
+      <FieldSheet
+        visible={sharing}
+        title="Your name"
+        label="Your name"
+        action="Share board"
+        initial={myName()}
+        onClose={() => setSharing(false)}
+        onSubmit={(name) => {
+          setSharing(false);
+          shareBoard(b.id, name).then((id) => router.replace(`/shared/${id}`)).catch(() => snack({ text: "Couldn't share the board" }));
+        }}
+      />
     </View>
   );
 }

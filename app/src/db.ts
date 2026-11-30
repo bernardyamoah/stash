@@ -66,6 +66,23 @@ const MIGRATIONS = [
    CREATE TABLE sync_media (path TEXT PRIMARY KEY NOT NULL, uri TEXT NOT NULL);`,
   // ThumbHash of the card's picture (src/thumb.ts), the blur-up placeholder while the image loads.
   `ALTER TABLE items ADD COLUMN thumb TEXT;`,
+  // Shared boards (src/sync/shared.ts). Each joined board syncs on its own with a member key (kept in kv-store).
+  // shared_items keep the Worker's row as JSON; arrived is when this device first pulled it, and a board's seen
+  // is when it was last opened, so arrived > seen marks a save as new. activity feeds Activity and notifications.
+  `CREATE TABLE shared_boards (
+     id TEXT PRIMARY KEY NOT NULL, base TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
+     me TEXT NOT NULL, owner INTEGER NOT NULL DEFAULT 0, members TEXT NOT NULL DEFAULT '[]', invite TEXT,
+     cursor TEXT, joined INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE shared_items (
+     board TEXT NOT NULL, id TEXT NOT NULL, by TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL,
+     arrived INTEGER NOT NULL, deleted INTEGER, dirty INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (board, id)
+   );
+   CREATE TABLE activity (
+     id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, board TEXT, board_name TEXT, who TEXT,
+     count INTEGER NOT NULL DEFAULT 1, thumbs TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL,
+     read INTEGER NOT NULL DEFAULT 0, invite TEXT
+   );`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');

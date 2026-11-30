@@ -233,6 +233,18 @@ function Caption({ title, meta, c, article }: { title: string | null; meta: Reac
 
 function Meta({ item, c, time, bare }: { item: Item; c: Colors; time?: string; bare?: boolean }) {
   const s = describeSource(item.source, item.type);
+  // On a shared board the line names who added it; a save that arrived since the board was opened gets the dot.
+  const by = item as Item & { byName?: string; fresh?: boolean };
+  if (by.byName) {
+    return (
+      <View style={[styles.meta, bare ? null : CAPTION]}>
+        {by.fresh ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
+        <Text numberOfLines={1} style={[ty.labelStrong, { color: c.textPrimary, flexShrink: 1 }]}>{by.byName}</Text>
+        <Text style={[ty.label, { color: c.textTertiary }]}>·</Text>
+        <Text style={[ty.label, { color: c.textSecondary, flexShrink: 0 }]}>{time ?? timeAgo(item.created)}</Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.meta, bare ? null : CAPTION]}>
       <SourceMark s={s} icon={item.icon} c={c} />

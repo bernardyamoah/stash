@@ -17,7 +17,8 @@ export default function RootLayout() {
   const c = useColors();
   const paired = usePairing().state === 'paired';
   useEffect(() => void SystemUI.setBackgroundColorAsync(c.bg), [c.bg]);
-  useEffect(() => (paired ? startSync() : undefined), [paired]);
+  // Also unpaired: shared boards joined by link sync on their own keys.
+  useEffect(() => startSync(), [paired]);
   useEffect(() => onFiled((f) => snack({
     text: f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`,
     undo: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])),
