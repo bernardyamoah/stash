@@ -326,6 +326,8 @@ export function DesktopApp() {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommandFrom(null); setCommanding(true); return; }
+      // Keys pressed in the command dialog still reach here; Esc there mustn't also close the panel behind it.
+      if (commanding) return;
       if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings' && view.kind !== 'apps') {
         e.preventDefault();
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
@@ -350,7 +352,7 @@ export function DesktopApp() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection, floatItem]);
+  }, [commanding, reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection, floatItem]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
   const shell = useRef({ library, clipAt: 0 });
@@ -721,12 +723,10 @@ export function DesktopApp() {
 
       {menu ? <Menu at={menu.at} items={menu.items} width={menu.width} onClose={() => setMenu(null)} /> : null}
       {adding ? <AddDialog onClose={() => setAdding(false)} landed={landed} /> : null}
-      {commanding ? (
-        <CommandDialog initial={query} from={commandFrom} boards={boards} onClose={() => setCommanding(false)}
-          onSearch={(q, type) => { setQuery(q); addRecent(q); if (type) setFilters({ type }); if (view.kind !== 'all' && view.kind !== 'board') go({ kind: 'all' }); }}
-          onOpen={showItem} onPlace={(kind) => go({ kind })} onBoard={(id) => go({ kind: 'board', id })}
-          onAdd={() => setAdding(true)} onNewBoard={() => setNewBoard({ thenAdd: [] })} />
-      ) : null}
+      <CommandDialog open={commanding} onOpenChange={setCommanding} initial={query} from={commandFrom} boards={boards}
+        onSearch={(q, type) => { setQuery(q); addRecent(q); if (type) setFilters({ type }); if (view.kind !== 'all' && view.kind !== 'board') go({ kind: 'all' }); }}
+        onOpen={showItem} onPlace={(kind) => go({ kind })} onBoard={(id) => go({ kind: 'board', id })}
+        onAdd={() => setAdding(true)} onNewBoard={() => setNewBoard({ thenAdd: [] })} />
       {newBoard ? <BoardDialog rename={newBoard.rename} onClose={() => setNewBoard(null)} onDone={(id) => {
         if (newBoard.thenAdd.length) addTo(id, newBoard.thenAdd);
         else if (!newBoard.rename) go({ kind: 'board', id });

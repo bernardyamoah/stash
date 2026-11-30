@@ -1,10 +1,11 @@
 // Search as a command dialog (⌘K, the rail's Search): a field, type filters, then a plain list beside a
-// large preview of the selected save ("Search · 3 · List and preview", picked 30 Nov 2026). Enter on
-// "Search for" filters the grid; arrows move up and down; Esc or a click outside closes.
-// It has its own scrim, not ui.tsx's Dialog: ⌘K opens it at once and only the rail's button grows it, out of
-// itself. Every way out plays ui.tsx's exit on a copy, so nothing waits for it.
+// large preview of the highlighted save ("Search · 3 · List and preview", picked 30 Nov 2026).
+import { fuzzyScore } from '@ui-sdk/core/text-match';
+import { Command, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Clipboard, Clock, FolderPlus, LayoutGrid, type LucideIcon, Plus, Search, Settings as Cog, Trash2 } from 'lucide-react-native';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { type Board, type Item, allItems, itemBoards } from '../db';
 import { find, recentSearches, sourceLabel } from '../find/query';
 import { fullDate } from '../item/parts';
@@ -12,28 +13,44 @@ import { useColors } from '../theme';
 import { shown, useLive } from './data';
 import { titleOf } from './frames';
 import { img } from './tauri';
-import { exitCopy } from './ui';
 
 type Place = 'all' | 'clipboard' | 'trash' | 'settings';
 type Row = { id: string; label: string; sub?: string; icon?: LucideIcon; item?: Item; run: () => void };
-// classify.ts's FILTERS by label, so Search for "q" can hand the same filter to the grid.
-const TYPES = ['Images', 'Links', 'Videos', 'Text'];
-const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
-
-export function CommandDialog({ initial, from, boards, onClose, onSearch, onOpen, onPlace, onBoard, onAdd, onNewBoard }: {
-  initial: string;
-  /** The button that opened it: it grows out of there. Without one (⌘K) it appears at once. */
-  from?: DOMRect | null;
-  boards: Board[]; onClose: () => void; onSearch: (q: string, type?: string) => void; onOpen: (id: string) => void;
+type Actions = {
+  initial: string; boards: Board[]; onSearch: (q: string, type?: string) => void; onOpen: (id: string) => void;
   onPlace: (p: Place) => void; onBoard: (id: string) => void; onAdd: () => void; onNewBoard: () => void;
+};
+// classify.ts's FILTERS by label, so Search for "q" can hand the same filter to the grid.
+const TYPES = ['All', 'Images', 'Links', 'Videos', 'Text'];
+// Saves come from find(), which matched their words and source, so they always pass; Search for always leads.
+const filter = ({ value, label }: { value: string; label: string }, q: string) =>
+  value === 'search' ? 2 : value.startsWith('i:') ? 1 : fuzzyScore(label, q);
+
+export function CommandDialog({ open, onOpenChange, from, ...actions }: Actions & {
+  open: boolean; onOpenChange: (open: boolean) => void; from?: DOMRect | null;
 }) {
+  // offsetLeft and offsetTop ignore the starting transform, so the origin lands on the button's centre.
+  const grow = useCallback((el: HTMLDivElement | null) => {
+    if (el && from) el.style.transformOrigin = `${from.left + from.width / 2 - el.offsetLeft}px ${from.top + from.height / 2 - el.offsetTop}px`;
+  }, [from]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop className="scrim cmd-scrim" />
+      <DialogContent ref={grow} className="dialog cmd" data-from={from ? '' : undefined}>
+        <DialogTitle className="cmd-title">Search</DialogTitle>
+        <Palette {...actions} close={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Palette({ initial, boards, close, onSearch, onOpen, onPlace, onBoard, onAdd, onNewBoard }: Actions & { close: () => void }) {
   const c = useColors();
   const [q, setQ] = useState(initial);
-  const [type, setType] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
-  const scrim = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const [type, setType] = useState('All');
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const t = q.trim();
+  const kind = type === 'All' ? undefined : type;
   const rows = useMemo((): Row[] => {
     const commands: Row[] = [
       { id: 'add', label: 'Add to Stash', icon: Plus, run: onAdd },
@@ -45,85 +62,46 @@ export function CommandDialog({ initial, from, boards, onClose, onSearch, onOpen
     ];
     const saves = (list: Item[] | null) => (list ?? []).slice(0, 6).map((i): Row => ({ id: `i:${i.id}`, label: titleOf(i), sub: sourceLabel(i), item: i, run: () => onOpen(i.id) }));
     // Nothing typed: recent searches and commands; with a type picked, the latest saves of that type lead.
-    if (!t) return [...(type ? saves(find('', { type })) : []), ...recentSearches().slice(0, 4).map((r): Row => ({ id: `r:${r}`, label: r, icon: Clock, run: () => onSearch(r) })), ...commands];
-    const has = (s: string) => s.toLowerCase().includes(t.toLowerCase());
-    const inBoards = boards.filter((b) => has(b.name)).slice(0, 4).map((b): Row => ({ id: `b:${b.id}`, label: b.name, sub: 'Board', icon: LayoutGrid, run: () => onBoard(b.id) }));
-    return [{ id: 'search', label: `Search for “${t}”`, icon: Search, run: () => onSearch(t, type ?? undefined) }, ...saves(find(t, type ? { type } : {})), ...inBoards, ...commands.filter((r) => has(r.label))];
-  }, [t, type, boards]);
-  useEffect(() => setActive(0), [t, type]);
+    if (!t) return [...(kind ? saves(find('', { type: kind })) : []), ...recentSearches().slice(0, 4).map((r): Row => ({ id: `r:${r}`, label: r, icon: Clock, run: () => onSearch(r) })), ...commands];
+    const inBoards = boards.map((b): Row => ({ id: `b:${b.id}`, label: b.name, sub: 'Board', icon: LayoutGrid, run: () => onBoard(b.id) }));
+    return [{ id: 'search', label: `Search for “${t}”`, icon: Search, run: () => onSearch(t, kind) }, ...saves(find(t, kind ? { type: kind } : {})), ...inBoards, ...commands];
+  }, [t, kind, boards]);
 
-  // The preview: the selected save, else the last one saved.
   const last = useMemo(() => allItems()[0] ?? null, []);
-  const seen = rows[active]?.item ?? last;
-
-  /** Every way out (Esc, a click outside, running a row) plays the exit on a copy, so the row's action runs at once. */
-  const leave = () => { if (scrim.current) exitCopy(scrim.current, 300, false); onClose(); };
-  // Esc closes before anything under the dialog hears it.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } };
-    addEventListener('keydown', key, true);
-    return () => removeEventListener('keydown', key, true);
-  }, [onClose]);
-  // It always enters (Bernard: the instant ⌘K open read as a pop): the box rises in from a little smaller and lower,
-  // out of the rail's button when that opened it, while the backdrop's blur and dim fade in (fading the scrim's
-  // opacity alone, WebKit pops the blur in). Reduced motion keeps a short fade.
-  useLayoutEffect(() => {
-    if (!box.current || !scrim.current) return;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timing = { duration: reduced ? 150 : 220, easing: reduced ? 'ease' : EASE_OUT };
-    if (from) {
-      const r = box.current.getBoundingClientRect();
-      box.current.style.transformOrigin = `${from.left + from.width / 2 - r.left}px ${from.top + from.height / 2 - r.top}px`;
-    }
-    box.current.animate([{ opacity: 0, transform: reduced ? 'none' : from ? 'scale(0.96)' : 'translateY(8px) scale(0.96)' }, { opacity: 1, transform: 'none' }], timing);
-    const sc = getComputedStyle(scrim.current);
-    const blur = sc.backdropFilter || sc.getPropertyValue('-webkit-backdrop-filter') || 'none';
-    scrim.current.animate([
-      { backgroundColor: 'rgba(0, 0, 0, 0)', backdropFilter: 'blur(0px)', webkitBackdropFilter: 'blur(0px)' } as Keyframe,
-      { backgroundColor: sc.backgroundColor, backdropFilter: blur, webkitBackdropFilter: blur } as Keyframe,
-    ], timing);
-  }, []);
+  const seen = rows.find((r) => r.id === highlighted)?.item ?? last;
   // The row's action waits a frame, so the exit's first frames paint before the view it opens renders.
-  const run = (i: number) => { const r = rows[i]; if (!r) return; leave(); requestAnimationFrame(() => r.run()); };
-  const move = (by: number) => setActive((a) => (a + by + rows.length) % rows.length);
-  useEffect(() => { document.getElementById(`cmd-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  const run = (value: string) => {
+    const row = rows.find((r) => r.id === value);
+    close();
+    if (row) requestAnimationFrame(() => row.run());
+  };
   return (
-    <div ref={scrim} className="scrim cmd-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label="Search" className="dialog cmd">
-        <label className="cmd-field">
-          <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
-          <input autoFocus value={q} placeholder="Search everything" aria-label="Search" role="combobox" aria-expanded aria-controls="cmd-list"
-            aria-activedescendant={rows[active] ? `cmd-${active}` : undefined} onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-              else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-              else if (e.key === 'Enter') { e.preventDefault(); run(active); }
-            }} />
-        </label>
-        {/* Pressing a chip keeps the caret in the field (no blur), so typing and the arrows carry on. */}
-        <div className="cmd-types" role="group" aria-label="Type" onMouseDown={(e) => e.preventDefault()}>
-          {[null, ...TYPES].map((x) => (
-            <button key={x ?? 'all'} aria-pressed={type === x} className="chip press" tabIndex={-1} onClick={() => setType(x)}>{x ?? 'All'}</button>
-          ))}
-        </div>
-        <div className="cmd-body">
-          <div className="cmd-list" id="cmd-list" role="listbox" aria-label="Results">
-            {rows.map((r, i) => {
-              const Icon = r.icon;
-              const thumb = r.item ? img(shown(r.item).media) : null;
-              return (
-                <button key={r.id} id={`cmd-${i}`} role="option" aria-selected={i === active} className="cmd-row" tabIndex={-1} onPointerMove={() => setActive(i)} onClick={() => run(i)}>
-                  {r.item ? <span className="lthumb">{thumb ? <img src={thumb} alt="" /> : null}</span> : Icon ? <span className="cmd-icon"><Icon size={16} color={c.textSecondary} strokeWidth={1.75} /></span> : null}
-                  <span className="ellipsis grow">{r.label}</span>
-                  {r.sub ? <span className="label ellipsis">{r.sub}</span> : null}
-                </button>
-              );
-            })}
-          </div>
-          {seen ? <Preview key={seen.id} item={seen} /> : null}
-        </div>
+    <Command query={q} onQueryChange={setQ} filter={filter} onValueChange={setHighlighted} onAction={run}>
+      <label className="cmd-field">
+        <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
+        <CommandInput aria-label="Search" placeholder="Search everything" />
+      </label>
+      {/* Pressing a chip keeps the caret in the field, so typing and the arrows carry on. */}
+      <SegmentedControl className="cmd-types" aria-label="Type" value={type} onValueChange={(v) => v && setType(v)} onMouseDown={(e) => e.preventDefault()}>
+        {TYPES.map((x) => <SegmentedControlItem key={x} value={x} className="chip press">{x}</SegmentedControlItem>)}
+      </SegmentedControl>
+      <div className="cmd-body">
+        <CommandList className="cmd-list">
+          {rows.map((r) => {
+            const Icon = r.icon;
+            const thumb = r.item ? img(shown(r.item).media) : null;
+            return (
+              <CommandItem key={r.id} value={r.id} label={r.label} className="cmd-row">
+                {r.item ? <span className="lthumb">{thumb ? <img src={thumb} alt="" /> : null}</span> : Icon ? <span className="cmd-icon"><Icon size={16} color={c.textSecondary} strokeWidth={1.75} /></span> : null}
+                <span className="ellipsis grow">{r.label}</span>
+                {r.sub ? <span className="label ellipsis">{r.sub}</span> : null}
+              </CommandItem>
+            );
+          })}
+        </CommandList>
+        {seen ? <Preview key={seen.id} item={seen} /> : null}
       </div>
-    </div>
+    </Command>
   );
 }
 

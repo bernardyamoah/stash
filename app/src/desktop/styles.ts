@@ -28,11 +28,12 @@ const dark = String.raw`
 :root .cmd-preview .board-chip{background:var(--border)}
 :root .filed-row+.filed-row{border-top-color:color-mix(in srgb,var(--text-tertiary) 30%,var(--sunken))}
 :root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
-:root .cmd-row[aria-selected=true],:root .qchip{background:var(--border)}
+:root .cmd-row[data-highlighted],:root .qchip{background:var(--border)}
 :root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
 `;
 
 export const css = String.raw`
+@layer ui-sdk;
 /* --lag: WebKit in Tauri puts a transition's first frame on screen about two frames (32ms) after its
    clock starts, so a slide showed up a third of the way along. Delaying the edge panels' slides by that
    much lets them show from the start at the same moment. The sidebar's close still drops its first two
@@ -390,11 +391,24 @@ a.btn.btn-primary{color:var(--on-ink)}
 .add-device .how{padding:0 8px;gap:8px}
 .dialog-actions .spacer{flex:1}
 /* The command dialog (Command.tsx): high on the screen; a field, type filters, then a list beside a preview. */
-.scrim:has(.cmd){place-items:start center;padding-top:14vh}
-.dialog.cmd{width:820px;padding:0;gap:0;border-radius:16px;overflow:hidden}
-/* Its own scrim: it opens and closes by Command.tsx's rules, not the shared dialog's blur fade. */
-.cmd-scrim,.cmd-scrim .dialog,.cmd-scrim .dialog>*{transition:none}
+.dialog.cmd{position:fixed;inset:14vh 0 auto;margin:0 auto;width:820px;padding:0;gap:0;border-radius:16px;overflow:hidden;color:var(--text-primary);
+  transition:opacity 220ms var(--ease-out),transform 220ms var(--ease-out)}
+.dialog.cmd[data-starting-style]{opacity:0;transform:translateY(var(--rise,8px)) scale(.96)}
+.dialog.cmd[data-from]{--rise:0px}
+/* No blur on the box on the way out: WebKit stalls blurring a layer this big. */
+.dialog.cmd[data-ending-style]{opacity:0;transform:translateY(8px) scale(.96);transition-duration:300ms;transition-timing-function:cubic-bezier(.25,.46,.45,.94)}
+/* The backdrop animates its blur and dim, never its opacity: WebKit drops a backdrop blur the moment its element's opacity changes. */
+.scrim.cmd-scrim{transition:background-color 220ms var(--ease-out),-webkit-backdrop-filter 220ms var(--ease-out),backdrop-filter 220ms var(--ease-out)}
+.scrim.cmd-scrim:is([data-starting-style],[data-ending-style]){background-color:transparent;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}
+.scrim.cmd-scrim[data-ending-style]{transition-duration:300ms;transition-timing-function:cubic-bezier(.25,.46,.45,.94)}
+@media (prefers-reduced-motion:reduce){
+  .dialog.cmd,.dialog.cmd[data-ending-style],.scrim.cmd-scrim,.scrim.cmd-scrim[data-ending-style]{transition-duration:150ms;transition-timing-function:ease}
+  .dialog.cmd:is([data-starting-style],[data-ending-style]){transform:none}
+}
+.cmd>[data-slot=command]{display:contents}
+.cmd-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cmd-types{display:flex;gap:6px;padding:10px 12px 4px;flex:none}
+.cmd-types .chip[data-checked]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
 .cmd-body{display:flex;min-height:0}
 .cmd-preview{flex:1;min-width:0;align-self:flex-start;margin:6px 6px 6px 0;border-radius:12px;background:var(--sunken);padding:16px;display:flex;flex-direction:column;gap:12px}
 .cmd-shot{height:250px;border-radius:10px;overflow:hidden;background:var(--surface);position:relative;display:grid;place-items:center}
@@ -408,7 +422,7 @@ a.btn.btn-primary{color:var(--on-ink)}
 .cmd-field input{flex:1;min-width:0;background:none;border:0;outline:none;font:16px/22px var(--w400);color:var(--text-primary);caret-color:var(--accent)}
 .cmd-list{width:380px;flex:none;max-height:min(420px,56vh);overflow-y:auto;padding:6px;display:flex;flex-direction:column}
 .cmd-row{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:9px;width:100%;font:14px/19px var(--w400);color:var(--text-primary);text-align:left}
-.cmd-row[aria-selected=true]{background:var(--sunken)}
+.cmd-row[data-highlighted]{background:var(--sunken)}
 .cmd-row .grow,.search .grow{flex:1;min-width:0}
 .cmd-row .lthumb{width:28px;height:28px;border-radius:6px;flex:none}
 .cmd-icon{width:28px;height:28px;display:grid;place-items:center;flex:none}
