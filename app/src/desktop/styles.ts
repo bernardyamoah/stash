@@ -74,33 +74,60 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
    wallpaper and came out blotchy and warm (30 Nov 2026). Dark paints ink over it (the dark block above). */
 body:has(.app[data-shell=true]){background:transparent}
 
-/* Sidebar D, "Rail and panel" (picked 30 Nov 2026), measured from the Codex app: a 52 rail that always shows and
-   a 238 board panel the toggle slides under the rail's edge. Edge-attached, so the panel slides on the drawer
-   curve: in 280ms, out 220ms (motion-spec 3.7). The first rail tile and the panel's title share a centre, 69 down. */
-.rail{position:absolute;left:0;top:0;bottom:0;width:52px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:51px 0 8px;z-index:2}
-.rail .ibtn{width:36px;height:36px;border-radius:10px}
-.rail .ibtn[aria-pressed=true]{background:var(--border)}
-.rail .spacer{flex:1}
+/* Chrome E (picked 30 Nov 2026; stash.pen "Chrome variants · Mac and web", E3): a 48 top bar across the window, a
+   240 sidebar under it on the window ground, and the content as a card inset 8 from the window's edges. Hiding the
+   sidebar slides the card to x 8 on the drawer curve: in 280ms, out 220ms (motion-spec 3.7). */
+.tiles{display:flex;gap:6px;padding:4px 12px 8px;flex:none}
+.tiles .ibtn{width:68px;height:44px;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.tiles .ibtn[data-pressed]{background:var(--border);box-shadow:none}
+.tiles .rail-dot{top:7px;right:9px}
 /* All items: the four newest pictures, live, in a 2 x 2 of rounded cells. */
-.rail .mosaic{display:grid;grid-template-columns:9px 9px;grid-auto-rows:9px;gap:2px}
-.rail .mosaic span{background:var(--sunken);border-radius:3px;overflow:hidden;position:relative}
-.rail .mosaic span::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
-.rail .mosaic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.rail-gap{height:8px;flex:none}
-.rail .tip{top:50%;left:calc(100% + 8px);translate:0 -50%;transform-origin:left center}
-.rail-dot{position:absolute;top:5px;right:5px;width:7px;height:7px}
-/* The title band across the window: the traffic lights, then the toggle centred at x 104, y 22. The content
-   always starts under it. */
-.band{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;padding-left:12px;z-index:3}
-.app[data-shell=true] .band{padding-left:90px}
-.side-clip{position:absolute;left:52px;top:0;bottom:0;width:238px;overflow:hidden}
-.side{position:absolute;inset:0;display:flex;flex-direction:column;padding:49px 0 12px;min-height:0;  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
-.app[data-side=closed] .side{transform:translateX(-238px);opacity:.4;visibility:hidden}
-/* The hairline between rail and panel starts under the title band and leaves with the panel. */
-.side::before{content:'';position:absolute;left:0;top:55px;bottom:0;width:1px;background:var(--border)}
+.tiles .mosaic{display:grid;grid-template-columns:9px 9px;grid-auto-rows:9px;gap:2px}
+.tiles .mosaic span{background:var(--sunken);border-radius:3px;overflow:hidden;position:relative}
+.tiles .mosaic span::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.tiles .mosaic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rail-dot{position:absolute;top:3px;right:3px;width:7px;height:7px}
+/* The top bar: the lead holds the toggle (x 206 open; past the lights, or at the edge in full screen and on the
+   web, when hidden), then title, search in the middle, and the controls at the end. */
+.band{position:absolute;left:0;right:0;top:0;height:48px;display:flex;align-items:center;z-index:3}
+.band-lead{position:relative;flex:none;width:240px;height:48px;transition:width 220ms var(--ease-drawer) var(--lag)}
+.band-lead .ibtn{position:absolute;top:10px;left:206px;transition:left 220ms var(--ease-drawer) var(--lag)}
+.app[data-side=open] .band-lead,.app[data-side=open] .band-lead .ibtn{transition-duration:280ms}
+.app[data-side=closed] .band-lead{width:48px}
+.app[data-side=closed] .band-lead .ibtn{left:12px}
+.app[data-shell=true][data-full=false][data-side=closed] .band-lead{width:112px}
+.app[data-shell=true][data-full=false][data-side=closed] .band-lead .ibtn{left:78px}
+.band{--lead:240px}
+.app[data-side=closed] .band{--lead:48px}
+.app[data-shell=true][data-full=false][data-side=closed] .band{--lead:112px}
+.bar{flex:1;min-width:0;height:48px;display:flex;align-items:center;gap:12px;padding:0 12px 0 8px}
+/* The title stops short of the search field, which is centred on the window so it never moves. */
+.bar-title{flex:1;display:flex;align-items:center;gap:8px;min-width:0;max-width:calc(50vw - 162px - var(--lead))}
+.bar-name{font:15px/20px var(--w600);letter-spacing:-.01em}
+.bar-search{position:absolute;left:50%;top:8px;width:300px;translate:-50% 0;height:32px;min-width:0;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-tertiary);font:13px/18px var(--w400)}
+.bar-search .grow{flex:1;min-width:0}
+.bar-end{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;margin-left:auto}
+/* Too narrow to centre it clear of the controls: the field joins the row and shrinks. */
+@media (max-width:1100px){
+  .bar-search{position:static;translate:none;width:auto;flex:0 1 240px}
+  .bar-title{max-width:none}
+}
+.bar-rule{width:1px;height:20px;background:var(--border);flex:none}
+.bar-add{height:30px;padding:0 12px}
+.side-clip{position:absolute;left:0;top:48px;bottom:0;width:240px;overflow:hidden}
+.side{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 0 8px;min-height:0;  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
+.app[data-side=closed] .side{transform:translateX(-240px);opacity:.4;visibility:hidden}
 .app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:var(--lag),var(--lag),0s}
-.brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 0 16px}
-.brand .wordmark{font:19px/24px var(--w600);letter-spacing:-.4px}
+.side-head{display:flex;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:4px}
+/* Recent: the two boards opened last, as covers. */
+.recent{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 4px 4px}
+.rtile{display:flex;flex-direction:column;gap:6px;min-width:0;font:13px/16px var(--w450);color:var(--text-primary)}
+.rcover{height:80px;border-radius:10px;background:var(--sunken);overflow:hidden;position:relative}
+.rcover::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.rtile[aria-current=page] .rcover::after{box-shadow:inset 0 0 0 2px var(--text-primary)}
+.rcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.side-foot{display:flex;align-items:center;gap:4px;padding:8px 10px 0;flex:none}
+.side-foot .ibtn[data-pressed]{background:var(--border)}
 .side-label{padding:16px 8px 8px;font:14px/19px var(--w400);color:var(--text-secondary)}
 .row .thumb.add{background:none;border:1px dashed var(--text-tertiary)}
 .row .thumb.add::after{display:none}
@@ -132,23 +159,25 @@ body:has(.app[data-shell=true]){background:transparent}
 .tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:44px 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 0;
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:48px 8px 8px 240px;border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 3px rgba(13,13,18,.06);
   transition:transform 220ms var(--ease-drawer) var(--lag)}
-/* Hidden: at the rail's edge, under the band as when open, so the slide is sideways only. */
-.app[data-laid=closed] .main{margin-left:52px}
+/* Hidden: the card at the 8pt inset, under the bar as when open, so the slide is sideways only. */
+.app[data-laid=closed] .main{margin-left:8px}
 .app[data-side=open] .main{transition-duration:280ms}
-.app[data-laid=closed][data-side=open] .main{transform:translateX(238px)}
-/* Opening: the panel slides right at its wide size, but its content already has the narrow width
+.app[data-laid=closed][data-side=open] .main{transform:translateX(232px)}
+/* Opening: the card slides right at its wide size, but its content already has the narrow width
    (App.tsx sets data-fit a frame before the slide), so nothing re-flows when it lands. */
-.app[data-laid=closed][data-fit=narrow] .main{padding-right:238px}
+.app[data-laid=closed][data-fit=narrow] .main{padding-right:232px}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
 /* The frame before an open: the sidebar paints while still off screen, not in the slide's first frame. */
 .app[data-moving=true] .side{visibility:visible;transition-delay:var(--lag),var(--lag),0s}
-/* Phone-width browser: the panel keeps the whole width and the open sidebar floats over it. */
+/* Phone-width browser: the card keeps the whole width and the open sidebar floats over it. */
 @media (max-width:760px){
-  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin:44px 0 0 52px;transform:none;padding-right:0}
+  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin:48px 8px 8px 8px;transform:none;padding-right:0}
   .app[data-side=open] .side-clip{z-index:40;overflow:visible}
   .app[data-side=open] .side{background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
+  .bar-search{flex:0 0 32px;padding:0 9px}
+  .bar-search .grow,.bar-search .kbd{display:none}
 }
 /* Over Settings and Get the apps: the page head's top space (toolbar B has no top bar). */
 .topgap{height:20px;flex:none}
@@ -565,7 +594,7 @@ a.btn.btn-primary{color:var(--on-ink)}
 [data-slot=button].hchip[data-variant=solid]{background:var(--ink);color:var(--on-ink)}
 @media (hover:hover) and (pointer:fine){[data-slot=button].hchip:not([data-variant]):hover{background:var(--border)}}
 /* Icon buttons keep .ibtn; ui-sdk's Toggle marks the pressed place. */
-.rail .ibtn[data-pressed]{background:var(--border)}
+.subhead{padding:20px 24px 12px;display:flex;flex-direction:column;gap:4px}
 /* Tooltips: the ink label, 125ms grow, instant within a group. */
 [data-slot=tooltip-content]{z-index:70;padding:5px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font:12px/16px var(--w450);white-space:nowrap;pointer-events:none;transform-origin:var(--transform-origin);transition:opacity 125ms var(--ease-out),scale 125ms var(--ease-out)}
 [data-slot=tooltip-content][data-starting-style]{opacity:0;scale:.97}

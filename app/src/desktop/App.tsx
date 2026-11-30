@@ -40,7 +40,7 @@ import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { sample, velocity as speedAt } from './snap';
-import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
+import { emitTo, invoke, listen, onFullscreen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
 import { backfillThumbs } from '../thumb';
 import { checkForUpdate } from '../update/store';
@@ -80,9 +80,11 @@ const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
-// Sidebar D, measured from the Codex app: a 52 rail and a 238 panel. The content always sits under the 44pt title
-// band, so hiding the panel only moves it sideways, to the rail's edge.
-const SIDE_SHIFT = 238; // the panel's width
+// Chrome E (picked 30 Nov 2026): a 48 top bar across the window, a 240 sidebar under it, the content a card
+// inset 8 from the window's edges. Hiding the sidebar slides the card from x 240 to x 8.
+const SIDE_SHIFT = 232; // 240 - 8
+/** Boards opened last, newest first, as "board:id" or "shared:id" (the sidebar's Recent covers). */
+const recentKeys = (): string[] => { try { return JSON.parse(pref.get('recentBoards', '[]')); } catch { return []; } };
 
 export function DesktopApp() {
   const c = useColors();
@@ -178,6 +180,9 @@ export function DesktopApp() {
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
+  // Full screen hides the traffic lights, so the toggle moves to the window's edge (Mac only).
+  const [full, setFull] = useState(false);
+  useEffect(() => onFullscreen(setFull), []);
   const sideSettled = (e: React.TransitionEvent) => { if (e.target === mainRef.current && e.propertyName === 'transform') commitSide(); };
 
   // ── Data for the current view ──────────────────────────────────────────
@@ -261,6 +266,10 @@ export function DesktopApp() {
     setPanelOpen(false);
     setReading(null);
     if (v.kind === 'clipboard') { const now = Date.now(); pref.set('clipsSeen', String(now)); setClipsSeen(now); }
+    if (v.kind === 'board' || v.kind === 'shared') {
+      const key = `${v.kind}:${v.id}`;
+      pref.set('recentBoards', JSON.stringify([key, ...recentKeys().filter((k) => k !== key)].slice(0, 6)));
+    }
   }, []);
   const showItem = useCallback((id: string) => { setOpenId(id); setInstant(false); setPanelOpen(true); }, []);
   const openItem = useCallback((item: Item) => {
@@ -655,19 +664,74 @@ export function DesktopApp() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); endCarry(false); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
-      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-fit={side.fit ? 'narrow' : 'wide'} data-moving={side.moving} data-shell={!!tauri} data-selecting={selecting} onPointerDown={(e) => {
+      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-fit={side.fit ? 'narrow' : 'wide'} data-moving={side.moving} data-shell={!!tauri} data-full={full} data-selecting={selecting} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.lightbox,.selbar,[data-slot^=menu-],[data-slot^=dialog-],[data-slot^=alert-dialog-],[data-slot^=toast]')) closePanel();
         // Narrow: the floating sidebar closes on a click outside it (the toggle handles itself).
         if (side.open && narrow() && !t.closest('.side,.band .ibtn')) setSide({ open: false, laid: false, fit: false, moving: false });
       }}>
-        {/* The title band: the traffic lights, then the toggle, in the same place open or hidden. The content
-            starts under it, so its top edge never moves and never runs under the lights. */}
-        <div className="band" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></div>
-        <Sidebar view={view} go={go} boards={boards} shared={shared} unread={unreadN} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
+        {/* Chrome E's top bar: the traffic lights and the toggle, then the place's title, search in the middle, and
+            sort, view, Select, Activity and Add at the end. Nothing in it moves when the sidebar hides but the toggle
+            and the title. */}
+        <div className="band" data-tauri-drag-region>
+          <span className="band-lead" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></span>
+          <div className="bar" data-tauri-drag-region>
+            <span className="bar-title" data-tauri-drag-region>
+              {searching ? (
+                <>
+                  {query ? <span className="qchip">“{query}”<button aria-label="Clear search" onClick={() => setQuery('')}><X size={14} color={c.textSecondary} strokeWidth={2} /></button></span> : null}
+                  <span className="label tnum">{plural(items.length, 'result')}</span>
+                </>
+              ) : title ? (
+                <>
+                  <span className="bar-name ellipsis">{title}</span>
+                  {items.length && view.kind !== 'trash' ? <span className="label tnum">{items.length}</span> : null}
+                </>
+              ) : null}
+            </span>
+            <button className="bar-search press" onClick={(e) => { setCommandFrom(e.currentTarget.getBoundingClientRect()); setCommanding(true); }}>
+              <Search size={14} color={c.textTertiary} strokeWidth={1.75} /><span className="grow ellipsis">Search</span><span className="kbd">⌘K</span>
+            </button>
+            <span className="bar-end">
+              {title && !searching ? (
+                <>
+                  {sharedB ? <SharedControls board={sharedB} onPeople={() => setPeopleOf(sharedB)} onInvite={() => setInviting(sharedB)} /> : null}
+                  {board && pairing.state === 'paired' ? (
+                    <IconButton label="Invite" onClick={() => setSharing({ id: board.id, name: board.name })}><UserPlus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+                  ) : null}
+                </>
+              ) : null}
+              {controls}
+              {view.kind === 'trash' && items.length && !searching ? (
+                <button className="btn btn-danger press" onClick={() => setConfirm({
+                  title: 'Empty Trash?', body: `${plural(items.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Empty Trash',
+                  run: () => { beforeLayoutChange(items.map((i) => i.id)); purgeItems(items.map((i) => i.id)); },
+                })}>Empty Trash</button>
+              ) : board && !searching ? (
+                <IconButton label="Board options" onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, items: [
+                    { label: 'Rename', icon: Pencil, onSelect: () => setNewBoard({ thenAdd: [], rename: board }) },
+                    'sep',
+                    { label: 'Delete board', icon: Trash2, danger: true, onSelect: () => setConfirm({
+                      title: `Delete ${board.name}?`, body: 'The board goes; its items stay in All items.', action: 'Delete board',
+                      run: () => { deleteBoard(board.id); go({ kind: 'all' }); },
+                    }) },
+                  ] });
+                }}><span style={{ fontSize: 18, lineHeight: '18px', color: c.textSecondary }}>···</span></IconButton>
+              ) : null}
+              <span className="bar-rule" aria-hidden />
+              <IconButton label={unreadN ? 'Activity, new' : 'Activity'} pressed={view.kind === 'activity'} onClick={() => { void askToNotify(); go({ kind: 'activity' }); }}>
+                <Bell size={16} color={view.kind === 'activity' ? c.textPrimary : c.textSecondary} strokeWidth={1.75} />
+                {unreadN && view.kind !== 'activity' ? <span className="dot rail-dot" style={{ background: c.accent }} aria-hidden /> : null}
+              </IconButton>
+              <button className="btn btn-primary press bar-add" onClick={() => setAdding(true)}><Plus size={14} color={c.onInk} strokeWidth={2} />Add</button>
+            </span>
+          </div>
+        </div>
+        <Sidebar view={view} go={go} boards={boards} shared={shared} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
           installed={installed} onWhatsNew={setWhatsNew}
-          onFind={(from) => { setCommandFrom(from); setCommanding(true); }} onSave={() => setAdding(true)}
           onNewBoard={() => setNewBoard({ thenAdd: [] })} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
           {view.kind === 'whatsnew' && installed ? <><div className="topgap" data-tauri-drag-region /><WhatsNewPage installed={installed} onBack={() => go({ kind: 'all' })} /></>
@@ -683,54 +747,15 @@ export function DesktopApp() {
               <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
                 {searching ? <FilterColumn filters={filters} setFilters={setFilters} /> : null}
                 <div className="scroll" style={{ flex: 1 }}>
-                  {title && !searching ? (
-                    <div className="head">
-                      <div className="row-line">
-                        <span className="title-line">
-                          <span className="display ellipsis">{title}</span>
-                          {items.length && view.kind !== 'trash' ? <span className="label tnum">{plural(items.length, 'item')}</span> : null}
-                        </span>
-                        <span className="row-end">
-                        {sharedB ? <SharedControls board={sharedB} onPeople={() => setPeopleOf(sharedB)} onInvite={() => setInviting(sharedB)} /> : null}
-                        {board && pairing.state === 'paired' ? (
-                          <IconButton label="Invite" onClick={() => setSharing({ id: board.id, name: board.name })}><UserPlus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-                        ) : null}
-                        {controls}
-                        {view.kind === 'trash' && items.length ? (
-                          <button className="btn btn-danger press" onClick={() => setConfirm({
-                            title: 'Empty Trash?', body: `${plural(items.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Empty Trash',
-                            run: () => { beforeLayoutChange(items.map((i) => i.id)); purgeItems(items.map((i) => i.id)); },
-                          })}>Empty Trash</button>
-                        ) : board ? (
-                          <IconButton label="Board options" onClick={(e) => {
-                            const r = e.currentTarget.getBoundingClientRect();
-                            setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, items: [
-                              { label: 'Rename', icon: Pencil, onSelect: () => setNewBoard({ thenAdd: [], rename: board }) },
-                              'sep',
-                              { label: 'Delete board', icon: Trash2, danger: true, onSelect: () => setConfirm({
-                                title: `Delete ${board.name}?`, body: 'The board goes; its items stay in All items.', action: 'Delete board',
-                                run: () => { deleteBoard(board.id); go({ kind: 'all' }); },
-                              }) },
-                            ] });
-                          }}><span style={{ fontSize: 18, lineHeight: '18px', color: c.textSecondary }}>···</span></IconButton>
-                        ) : null}
-                        </span>
-                      </div>
+                  {/* The title, sort, view and Select live in the top bar; the card keeps a board's description and Trash's line. */}
+                  {!searching && (board?.description || (items.length && view.kind === 'trash')) ? (
+                    <div className="subhead">
                       {board?.description ? <span style={{ color: c.textSecondary }}>{board.description}</span> : null}
-                      {/* The count sits on the title's line (toolbar B); Trash keeps its line under it. An empty view's
-                          empty state already says so: no "0 items". */}
                       {items.length && view.kind === 'trash' ? (
                         <span className="label tnum">{`${plural(items.length, 'item')} · each goes 30 days after you trash it · click to restore`}</span>
                       ) : null}
                     </div>
-                  ) : searching ? (
-                    <div className="head"><div className="row-line">
-                      {query ? (
-                        <span className="qchip">“{query}”<button aria-label="Clear search" onClick={() => setQuery('')}><X size={14} color={c.textSecondary} strokeWidth={2} /></button></span>
-                      ) : null}
-                      <span className="label tnum">{plural(items.length, 'result')}</span>{controls}
-                    </div></div>
-                  ) : <div style={{ height: 8 }} />}
+                  ) : <div className="topgap" />}
                   {items.length === 0 ? empty
                     : mode === 'list' ? <ListView items={items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
                     : <Masonry items={items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
@@ -798,13 +823,13 @@ export function DesktopApp() {
   );
 }
 
-/** Sidebar D, "Rail and panel" (picked 30 Nov 2026; the storyboard canvas, "Sidebar · D"): a 48px rail that always
- *  shows (All items, Clipboard, Trash; sync and Settings at its foot) and a 192px board panel the toggle slides
- *  away: "Stash" with Search and Add, New board, then the boards. */
-function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiting, over, pairing, open, onFind, onSave, onNewBoard, onAdd, onConnect, installed, onWhatsNew }: {
-  view: View; go: (v: View) => void; boards: Board[]; shared: SharedBoard[]; unread: number; covers: string[]; clipsWaiting: boolean; over: string | null;
-  pairing: ReturnType<typeof usePairing>; open: boolean; onFind: (from: DOMRect) => void; onSave: () => void;
-  onNewBoard: () => void; onAdd: () => void; onConnect: () => void; installed: string | null; onWhatsNew: (r: Release) => void;
+/** Chrome E's sidebar (picked 30 Nov 2026; stash.pen "Chrome variants", E3 · Recent and list): All items (the four
+ *  newest pictures), Clipboard and Trash as tiles; the two boards opened last as covers; every board as a row; then
+ *  What's new, update, sync and Settings at the foot. Search, Add and Activity live in the top bar. */
+function Sidebar({ view, go, boards, shared, covers, clipsWaiting, over, pairing, open, onNewBoard, onAdd, onConnect, installed, onWhatsNew }: {
+  view: View; go: (v: View) => void; boards: Board[]; shared: SharedBoard[]; covers: string[]; clipsWaiting: boolean; over: string | null;
+  pairing: ReturnType<typeof usePairing>; open: boolean; onNewBoard: () => void; onAdd: () => void; onConnect: () => void;
+  installed: string | null; onWhatsNew: (r: Release) => void;
 }) {
   const c = useColors();
   const at = (k: View['kind']) => view.kind === k;
@@ -814,47 +839,43 @@ function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiti
   const [busy, setBusy] = useState(false);
   const sync = syncState(pairing, busy);
   const syncNowHere = () => { setBusy(true); syncNow().finally(() => setBusy(false)); };
+  // Recent shows once there are enough boards that a list needs a shortcut, and two of them have been opened.
+  const recent = boards.length + shared.length < 4 ? [] : recentKeys().flatMap((k) => {
+    const [kind, id] = k.split(':') as ['board' | 'shared', string];
+    const b = kind === 'board' ? boards.find((x) => x.id === id) : shared.find((x) => x.id === id);
+    if (!b) return [];
+    const cover = kind === 'board' ? (b.covers[0] ? shown({ media: b.covers[0] } as Item).media : null) : sharedMedia(b.covers[0] ?? null);
+    return [{ kind, id, name: b.name, cover }];
+  }).slice(0, 2);
   return (
     <>
-      <nav className="rail" aria-label="Places">
-        {/* Toolbar B: Search and Add head the rail, in the same place whether the panel is open or hidden. */}
-        <IconButton label="Search" side="right" hint="mod+k" onClick={(e) => onFind(e.currentTarget.getBoundingClientRect())}><Search size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-        <IconButton side="right" label="Add" onClick={onSave}><Plus size={20} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
-        <span className="rail-gap" aria-hidden />
-        {/* Line icons, as the Codex rail draws its places. */}
-        <IconButton side="right" label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}>
-          <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
-        </IconButton>
-        <IconButton side="right" label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
-          <Clipboard size={20} color={icon(at('clipboard'))} strokeWidth={1.75} />
-          {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
-        </IconButton>
-        <IconButton side="right" label={unreadN ? 'Activity, new' : 'Activity'} pressed={at('activity')} onClick={() => { void askToNotify(); go({ kind: 'activity' }); }}>
-          <Bell size={20} color={icon(at('activity'))} strokeWidth={1.75} />
-          {unreadN && !at('activity') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-hidden /> : null}
-        </IconButton>
-        <IconButton side="right" label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={20} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
-        <span className="spacer" />
-        {tauri ? null : (
-          <IconButton side="right" label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={20} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
-        )}
-        {tauri && installed ? <WhatsNewButton installed={installed} onOpen={onWhatsNew} /> : null}
-        <UpdateButton />
-        <span data-devices-trigger style={{ display: 'contents' }}>
-          <IconButton side="right" label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
-            <SyncIcon kind={sync.kind} />
-          </IconButton>
-        </span>
-        <IconButton side="right" label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={20} color={icon(at('settings'))} strokeWidth={1.75} /></IconButton>
-      </nav>
       <div className="side-clip">
-        <aside className="side" aria-label="Boards" inert={!open}>
-          <div className="brand" data-tauri-drag-region>
-            <span className="wordmark">Stash</span>
-          </div>
+        <aside className="side" aria-label="Sidebar" inert={!open}>
+          <nav className="tiles" aria-label="Places">
+            <IconButton label="All items" pressed={at('all')} onClick={() => go({ kind: 'all' })}>
+              <span className="mosaic" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i}>{covers[i] ? <img src={covers[i]} alt="" /> : null}</span>)}</span>
+            </IconButton>
+            <IconButton label="Clipboard" pressed={at('clipboard')} onClick={() => go({ kind: 'clipboard' })}>
+              <Clipboard size={18} color={icon(at('clipboard'))} strokeWidth={1.75} />
+              {clipsWaiting && !at('clipboard') ? <span className="dot rail-dot" style={{ background: c.accent }} aria-label="New clips" /> : null}
+            </IconButton>
+            <IconButton label="Trash" pressed={at('trash')} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(at('trash'))} strokeWidth={1.75} /></IconButton>
+          </nav>
           <nav className="rows" aria-label="Boards">
-            <button className="row press" onClick={onNewBoard}><FolderPlus size={16} color={c.textSecondary} strokeWidth={1.75} />New board</button>
-            {boards.length || shared.length ? <span className="side-label">Boards</span> : null}
+            {recent.length === 2 ? (
+              <>
+                <span className="side-label">Recent</span>
+                <div className="recent">
+                  {recent.map((r) => (
+                    <button key={r.kind + r.id} className="rtile press" aria-current={view.kind === r.kind && view.id === r.id ? 'page' : undefined} onClick={() => go({ kind: r.kind, id: r.id })}>
+                      <span className="rcover">{r.cover ? <img src={r.cover} alt="" /> : null}</span>
+                      <span className="ellipsis">{r.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            <span className="side-label side-head">Boards<IconButton label="New board" onClick={onNewBoard}><Plus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton></span>
             {shared.map((b) => (
               <button key={b.id} className="row press" aria-current={view.kind === 'shared' && view.id === b.id ? 'page' : undefined} onClick={() => go({ kind: 'shared', id: b.id })}>
                 <span className="thumb">{b.covers[0] && sharedMedia(b.covers[0]) ? <img src={sharedMedia(b.covers[0])!} alt="" /> : null}</span>
@@ -864,6 +885,19 @@ function Sidebar({ view, go, boards, shared, unread: unreadN, covers, clipsWaiti
             ))}
             {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
           </nav>
+          <div className="side-foot">
+            {tauri ? null : (
+              <IconButton side="top" label="Get the apps" pressed={at('apps')} onClick={() => go({ kind: 'apps' })}><Download size={18} color={icon(at('apps'))} strokeWidth={1.75} /></IconButton>
+            )}
+            {tauri && installed ? <WhatsNewButton installed={installed} onOpen={onWhatsNew} /> : null}
+            <UpdateButton />
+            <span data-devices-trigger style={{ display: 'contents' }}>
+              <IconButton side="top" label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
+                <SyncIcon kind={sync.kind} />
+              </IconButton>
+            </span>
+            <IconButton side="top" label="Settings" pressed={at('settings')} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(at('settings'))} strokeWidth={1.75} /></IconButton>
+          </div>
         </aside>
       </div>
       {devices ? (
@@ -881,7 +915,7 @@ function Users14() {
   return <Users size={14} color={c.textTertiary} strokeWidth={1.75} />;
 }
 
-/** The panel's toggle, in the title band just past the traffic lights (Sidebar D); the rail always stays. */
+/** The sidebar's toggle, at the top bar's start: at the sidebar's edge when open, past the traffic lights when hidden. */
 function SidebarToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const c = useColors();
   return <IconButton label={open ? 'Hide sidebar' : 'Show sidebar'} onClick={onClick}><PanelLeft size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;

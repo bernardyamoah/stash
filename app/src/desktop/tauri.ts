@@ -9,7 +9,11 @@ type TauriGlobal = {
   app: { getVersion(): Promise<string> };
   http: { fetch: typeof fetch };
   opener: { openUrl(url: string): Promise<void> };
-  window?: { getCurrentWindow(): { setTheme(theme: 'light' | 'dark' | null): Promise<void> } };
+  window?: { getCurrentWindow(): {
+    setTheme(theme: 'light' | 'dark' | null): Promise<void>;
+    isFullscreen(): Promise<boolean>;
+    onResized(fn: () => void): Promise<Unlisten>;
+  } };
 };
 
 export const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
@@ -32,6 +36,19 @@ export function listen<T>(event: string, fn: (payload: T) => void): Unlisten {
 export const emitTo = (target: string, event: string, payload?: unknown) => { tauri?.event.emitTo(target, event, payload); };
 
 /** The window's light or dark appearance (null follows macOS), which the sidebar vibrancy draws in. */
+/** Calls `fn` with whether the main window is full screen, now and after each resize (macOS hides the traffic
+ *  lights there, so the top bar's toggle moves to the edge). */
+export function onFullscreen(fn: (full: boolean) => void): Unlisten {
+  const w = tauri?.window?.getCurrentWindow();
+  if (!w) return () => {};
+  const check = () => { w.isFullscreen().then(fn, () => {}); };
+  check();
+  let off: Unlisten | undefined;
+  let gone = false;
+  w.onResized(check).then((u) => { if (gone) u(); else off = u; }, () => {});
+  return () => { gone = true; off?.(); };
+}
+
 export const setWindowTheme = (choice: 'light' | 'dark' | 'auto') => { tauri?.window?.getCurrentWindow().setTheme(choice === 'auto' ? null : choice).catch(() => {}); };
 
 /** Web links only, in the default browser. */
