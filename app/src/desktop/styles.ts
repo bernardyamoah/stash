@@ -159,7 +159,8 @@ body:has(.app[data-shell=true]){background:transparent}
 .tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:48px 8px 8px 240px;border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 3px rgba(13,13,18,.06);
+/* clip, not hidden: hidden still lets focus scroll the card sideways when the panel opens on a narrow window. */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:clip;margin:48px 8px 8px 240px;border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 3px rgba(13,13,18,.06);
   transition:transform 220ms var(--ease-drawer) var(--lag)}
 /* Hidden: the card at the 8pt inset, under the bar as when open, so the slide is sideways only. */
 .app[data-laid=closed] .main{margin-left:8px}
