@@ -1,7 +1,7 @@
-// D02 item detail: a 420px panel over the grid with the same content as the phone's A06.
+// D02 item detail, E+ sheet (picked 30 Nov 2026, after Synara's right dock): a 440px sheet over the grid.
 // It slides in over 280ms and out over 220ms; Esc closes it at once (App sets `instant`).
 // Another card while it's open swaps the content with a 150ms fade (keyed body).
-import { ArrowUpRight, Check, ChevronDown, Copy, EllipsisVertical, PictureInPicture2, Play, Plus, Trash2, X } from 'lucide-react-native';
+import { ArrowUpRight, BookOpen, Calendar, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Ellipsis, Hash, LayoutGrid, Link2, PictureInPicture2, Play, Plus, Ruler, Shapes, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { slug } from '../capture/text';
 import { TYPE_LABEL, tagsFor, type ItemType } from '../classify';
@@ -30,6 +30,8 @@ export type DetailActions = {
   trash: (ids: string[]) => void;
   /** Pop the card out as a floating frame, growing out of the hero (Mac app only). */
   float?: (item: Item, from?: DOMRect) => void;
+  /** The previous (-1) or next (1) card in the grid, or null at either end. */
+  step: (d: -1 | 1) => (() => void) | null;
 };
 
 export function DetailPanel({ id, open, instant, actions }: { id: string | null; open: boolean; instant: boolean; actions: DetailActions }) {
@@ -75,9 +77,8 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
     items: (Object.keys(TYPE_ICON) as ItemType[]).map((t) => ({ label: TYPE_LABEL[t], icon: t === item.type ? Check : TYPE_ICON[t], onSelect: () => updateItem(item.id, { type: t }) })),
   });
   const more = (e: React.MouseEvent) => setMenu({
-    at: below(e, true),
+    at: below(e),
     items: [
-      ...(item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: copy }] : []),
       { label: 'Add to board', icon: Plus, onSelect: () => actions.addToBoard([item.id], below(e, true)) },
       'sep',
@@ -93,93 +94,87 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
       : <span className="src">{mark}</span>;
   const removeTag = (tag: string) => updateItem(item.id, { tags: item.tags.filter((x) => x !== tag) });
 
+  const [tab, setTab] = useState<'details' | 'seen'>('details');
+  const [noteOpen, setNoteOpen] = useState(true);
+  const seen = !!(item.seen || item.seenText);
+  const prev = actions.step(-1);
+  const next = actions.step(1);
+  const primary = item.type === 'article' && item.url ? { label: 'Read', I: BookOpen, run: () => actions.read(item) }
+    : actions.float && item.status === 'ready' ? { label: 'Float', I: PictureInPicture2, run: (e: React.MouseEvent) => actions.float!(item, (e.currentTarget as HTMLElement).closest('.panel')?.querySelector('.hero')?.getBoundingClientRect()) }
+    : null;
+  const fact = (I: typeof X, k: string, v: ReactNode, end?: ReactNode) => (
+    <div className="fact">
+      <span className="k">{icon(I, 15, c.textTertiary)}{k}</span>
+      <span className="v">{v}</span>
+      {end}
+    </div>
+  );
+  const plus = (label: string, onClick: (e: React.MouseEvent) => void) => <button className="end press" aria-label={label} onClick={onClick}>{icon(Plus, 14, c.textSecondary)}</button>;
+
   return (
     <>
+      {/* E+: the header keeps only the tabs, previous and next, and close; the rest sits under the title. */}
       <div className="panel-bar">
-        {/* The type is said once, in the block below. */}
-        <span />
+        <span className="ptabs" role="tablist">
+          <button role="tab" className="ptab press" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
+          {seen ? <button role="tab" className="ptab press" aria-selected={tab === 'seen'} onClick={() => setTab('seen')}>Seen by Stash</button> : null}
+        </span>
         <span style={{ display: 'flex', gap: 2 }}>
-          {actions.float && item.status === 'ready' ? (
-            <IconButton label="Float" hint="f" onClick={(e) => actions.float!(item, e.currentTarget.closest('.panel')?.querySelector('.hero')?.getBoundingClientRect())}>{icon(PictureInPicture2)}</IconButton>
-          ) : null}
-          {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}>{icon(ArrowUpRight)}</IconButton> : null}
-          <IconButton label="More" onClick={more}>{icon(EllipsisVertical)}</IconButton>
-          <IconButton label="Close" onClick={actions.close}>{icon(X)}</IconButton>
+          <IconButton label="Previous" onClick={() => prev?.()}>{icon(ChevronUp, 16, prev ? c.textSecondary : c.textTertiary)}</IconButton>
+          <IconButton label="Next" onClick={() => next?.()}>{icon(ChevronDown, 16, next ? c.textSecondary : c.textTertiary)}</IconButton>
+          <IconButton label="Close" hint="escape" onClick={actions.close}>{icon(X, 16, c.textSecondary)}</IconButton>
         </span>
       </div>
       <div className={fade ? 'panel-body swap' : 'panel-body'}>
-        <Hero item={item} v={v} />
-
-        {(!textual && item.title) || subtitle || facts.length || source ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, userSelect: 'text' }}>
-            {!textual && item.title ? <div className="title">{item.title}</div> : null}
-            {subtitle ? <div className="label" style={{ fontSize: 14, lineHeight: '19px' }}>{subtitle}</div> : null}
-            {/* Where it's from and its measure, said once: a local file's source is its type, so it's left out. */}
-            {facts.length || source ? (
-              <div className="facts">
-                {source}
-                {facts.map((f) => <span key={f} className="tnum">{f}</span>)}
-              </div>
-            ) : null}
+        {tab === 'seen' ? (
+          <div className="facts-list">
+            {item.seen ? fact(Shapes, 'Seen', <span style={{ userSelect: 'text' }}>{item.seen}</span>) : null}
+            {item.seenText ? fact(Hash, 'Text', <span style={{ userSelect: 'text' }}>{item.seenText}</span>) : null}
           </div>
-        ) : null}
-        {item.type === 'article' && item.url ? <button className="btn btn-primary press" onClick={() => actions.read(item)}>Read</button> : null}
-
-        {/* The note is the body (stash.pen has no frame for this yet; "Detail info · 3 · Note first", picked 30 Nov 2026). */}
-        <NoteField item={item} />
-
-        {/* Where it's filed, in one tonal block: each row ends in what changes it. */}
-        <div className="filed">
-          {/* What the library's AI saw in the picture and read in it (worker/src/ai.ts). */}
-          {([['Seen', item.seen], ['Text', item.seenText]] as const).map(([k, v]) => (v ? (
-            <div key={k} className="filed-row">
-              <span className="k">{k}</span>
-              <span className="v" style={{ userSelect: 'text' }}>{v}</span>
+        ) : (
+          <>
+            <Hero item={item} v={v} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, userSelect: 'text' }}>
+              {!textual && item.title ? <div className="ptitle">{item.title}</div> : null}
+              <div className="label" style={{ fontSize: 13, lineHeight: '18px' }}>{[...new Set([subtitle || s.label, TYPE_LABEL[item.type]].filter(Boolean))].join(' · ')}</div>
             </div>
-          ) : null))}
-          <button className="filed-row press" onClick={typeMenu}>
-            <span className="k">Type</span>
-            <span className="v">{TYPE_LABEL[item.type]}</span>
-            <span className="end">{icon(ChevronDown, 14, c.textSecondary)}</span>
-          </button>
-          <div className="filed-row">
-            <span className="k">Boards</span>
-            <span className="v">
-              {boards.map((b) => (
-                <button key={b.id} className="board-chip press" onClick={() => actions.goBoard(b.id)}>
-                  <span className="thumb">{b.covers[0] ? <img src={img(b.covers[0]) ?? undefined} alt="" /> : null}</span>
-                  <span className="ellipsis">{b.name}</span>
-                </button>
-              ))}
-              {boards.length ? null : <span className="none">None</span>}
-            </span>
-            <button className="end press" aria-label="Add to board" onClick={(e) => actions.addToBoard([item.id], below(e, true))}>{icon(Plus, 16, c.textSecondary)}</button>
-          </div>
-          <div className="filed-row">
-            <span className="k">Tags</span>
-            <span className="v">
-              {item.tags.map((tag) => (
-                <button key={tag} className="tag press" aria-label={`Remove tag ${tag}`} onClick={() => removeTag(tag)}>
-                  <span className="ellipsis">#{tag}</span>{icon(X, 14, c.textSecondary)}
-                </button>
-              ))}
-              {adding ? <TagInput item={item} done={() => setAdding(false)} /> : item.tags.length ? null : <span className="none">None</span>}
-            </span>
-            <button className="end press" aria-label="Add a tag" onClick={() => setAdding(true)}>{icon(Plus, 16, c.textSecondary)}</button>
-          </div>
-        </div>
-
-        <div className="panel-foot">
-          <span className="label tnum">{fullDate(item.created)}</span>
-          <span style={{ display: 'flex', gap: 2 }}>
-            {copyText ? (
-              <IconButton label={item.url ? 'Copy link' : 'Copy'} side="top" onClick={copy}>
-                {copied ? <span key="y" style={{ display: 'grid', animation: 'swap 300ms var(--ease-out)' }}>{icon(Check, 16, c.success)}</span> : <span key="n" style={{ display: 'grid' }}>{icon(Copy, 16, c.textSecondary)}</span>}
-              </IconButton>
-            ) : null}
-            <IconButton label="Move to Trash" side="top" onClick={() => actions.trash([item.id])}>{icon(Trash2, 16, c.textSecondary)}</IconButton>
-          </span>
-        </div>
+            <div className="pactions">
+              {primary ? <button className="btn btn-primary press" onClick={primary.run}>{icon(primary.I, 14, c.onInk)}{primary.label}</button> : null}
+              {item.url ? <button className="btn btn-sunken press" onClick={() => openUrl(item.url)}>{icon(ArrowUpRight, 14, c.textSecondary)}Open original</button> : null}
+              <button className="btn btn-sunken press pmore" aria-label="More" onClick={more}>{icon(Ellipsis, 15, c.textSecondary)}</button>
+            </div>
+            <div className="facts-list">
+              {source ? fact(Link2, 'Source', source) : null}
+              <button className="fact press" onClick={typeMenu}>
+                <span className="k">{icon(Shapes, 15, c.textTertiary)}Type</span>
+                <span className="v">{TYPE_LABEL[item.type]}{icon(ChevronDown, 13, c.textTertiary)}</span>
+              </button>
+              {fact(LayoutGrid, 'Boards', <>
+                {boards.map((b) => (
+                  <button key={b.id} className="board-chip press" onClick={() => actions.goBoard(b.id)}>
+                    <span className="thumb">{b.covers[0] ? <img src={img(b.covers[0]) ?? undefined} alt="" /> : null}</span>
+                    <span className="ellipsis">{b.name}</span>
+                  </button>
+                ))}
+                {boards.length ? null : <span className="none">None</span>}
+              </>, plus('Add to board', (e) => actions.addToBoard([item.id], below(e, true))))}
+              {fact(Hash, 'Tags', <>
+                {item.tags.map((tag) => (
+                  <button key={tag} className="tag press" aria-label={`Remove tag ${tag}`} onClick={() => removeTag(tag)}>
+                    <span className="ellipsis">#{tag}</span>{icon(X, 12, c.textSecondary)}
+                  </button>
+                ))}
+                {adding ? <TagInput item={item} done={() => setAdding(false)} /> : item.tags.length ? null : <span className="none">None</span>}
+              </>, plus('Add a tag', () => setAdding(true)))}
+              {facts.length ? fact(Ruler, secs ? 'Length' : 'Size', <span className="tnum">{facts.join(' · ')}</span>) : null}
+              {fact(Calendar, 'Saved', <span className="tnum">{fullDate(item.created)}</span>, copied ? <span className="end">{icon(Check, 14, c.success)}</span> : undefined)}
+            </div>
+            <div className="psection">
+              <button className="psection-head press" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)}>Note{icon(noteOpen ? ChevronDown : ChevronRight, 14, c.textTertiary)}</button>
+              {noteOpen ? <NoteField item={item} /> : null}
+            </div>
+          </>
+        )}
       </div>
       {menu ? <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} /> : null}
     </>

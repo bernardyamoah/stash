@@ -275,17 +275,36 @@ img{-webkit-user-drag:none}
 
 /* Detail panel (D02): 420px over the grid. In 280ms, out 220ms on the drawer curve, Esc instant (3.2). */
 .scrim-click{position:absolute;inset:0;z-index:20}
-.panel{position:absolute;top:0;right:0;bottom:0;width:420px;background:var(--surface);border-left:1px solid var(--border);z-index:21;display:flex;flex-direction:column;
-  transform:translateX(100%);visibility:hidden;transition:transform 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag));box-shadow:var(--float)}
+.panel{position:absolute;top:0;right:0;bottom:0;width:440px;background:var(--bg);border-left:.5px solid var(--border);z-index:21;display:flex;flex-direction:column;
+  transform:translateX(100%);visibility:hidden;transition:transform 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag));box-shadow:-12px 0 32px rgb(13 13 18/.16)}
 .panel[data-open=true]{transform:none;visibility:visible;transition:transform 280ms var(--ease-drawer) var(--lag),visibility 0s}
 .panel[data-instant=true]{transition:none}
-.panel-bar{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 20px}
-.panel-body{flex:1;overflow-y:auto;padding:0 24px 32px;display:flex;flex-direction:column;gap:24px}
+.panel-bar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.panel-body{flex:1;overflow-y:auto;padding:8px 20px 32px;display:flex;flex-direction:column;gap:16px}
+/* E+ sheet (after Synara's right dock): flat tabs, a title row of actions, facts on a 96pt label column. */
+.ptabs{display:flex;gap:2px}
+.ptab{height:28px;padding:0 10px;border-radius:7px;font:13px/16px var(--w450);color:var(--text-secondary)}
+.ptab[aria-selected=true]{background:var(--sunken);color:var(--text-primary)}
+.ptitle{font:18px/24px var(--w600);letter-spacing:-.2px}
+.pactions{display:flex;gap:6px;align-items:center}
+.pactions .btn{height:30px;padding:0 12px;border-radius:8px}
+.pactions .pmore{width:30px;padding:0}
+.facts-list{display:flex;flex-direction:column}
+.fact{min-height:36px;display:flex;align-items:center;gap:12px;width:100%;padding:4px 0;font:13px/18px var(--w400);color:var(--text-primary);text-align:left}
+.fact>.k{width:96px;flex:none;display:flex;align-items:center;gap:7px;color:var(--text-secondary)}
+.fact>.v{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fact>.end{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;flex:none}
+.fact .none{color:var(--text-tertiary)}
+.fact .board-chip{height:26px;border-radius:7px;border-width:.5px;padding:0 8px 0 3px;font-size:13px}
+.fact .board-chip .thumb{width:20px;height:20px}
+.fact .tag{height:24px;border:0;background:var(--sunken);font-size:12px;padding:0 6px 0 9px}
+.psection{border-top:.5px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.psection-head{display:inline-flex;align-items:center;gap:4px;font:14px/20px var(--w600);align-self:flex-start}
 /* Only when another card replaces the content in an open panel; on open it rides in with the panel. */
 .panel-body.swap{animation:fade 150ms ease}
-.hero{border-radius:14px;overflow:hidden;background:var(--sunken);position:relative;display:grid;place-items:center}
+.hero{border-radius:10px;overflow:hidden;background:var(--sunken);position:relative;display:grid;place-items:center}
 .hero img,.hero video,.hero iframe{width:100%;height:100%;display:block;object-fit:contain;border:0}
-.hero::after{content:'';position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.hero::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
 .play{position:absolute;inset:0;display:grid;place-items:center}
 .play span{width:56px;height:56px;border-radius:28px;background:#0D0D12A6;display:grid;place-items:center}
 .words{padding:24px;font:20px/28px var(--w400);letter-spacing:-.3px;white-space:pre-wrap;user-select:text;width:100%}
@@ -305,7 +324,7 @@ img{-webkit-user-drag:none}
 .note:focus{box-shadow:none}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 /* The info block, "Note first" (30 Nov 2026): the note as body, then where it's filed in one tonal block. */
-.panel .note{font:15px/22px var(--w400)}
+.panel .note{font:14px/21px var(--w400)}
 .facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font:13px/18px var(--w400);color:var(--text-secondary)}
 .facts .src{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;color:inherit}
 .filed{border-radius:14px;background:var(--sunken);padding:6px 14px;display:flex;flex-direction:column;font:13px/18px var(--w400)}
@@ -318,7 +337,6 @@ img{-webkit-user-drag:none}
 .filed .tag,.filed .board-chip,.filed .field{border:0;background:var(--surface)}
 .filed .board-chip{height:28px}
 .filed .board-chip .thumb{width:20px;height:20px}
-.panel-foot{display:flex;align-items:center;justify-content:space-between}
 
 /* Lightbox for images (3.2): centred, 0.95 to 1 in 220ms, out 180ms */
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(13,13,18,.86);display:grid;place-items:center;animation:fade 220ms var(--ease-out)}

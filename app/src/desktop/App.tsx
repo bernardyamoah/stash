@@ -846,6 +846,7 @@ export function DesktopApp() {
             addToBoard: (ids, at) => boardMenu(ids, at),
             trash,
             float: tauri ? floatItem : undefined,
+            step: (d) => { const i = items.findIndex((x) => x.id === openId); const n = i < 0 ? null : items[i + d]; return n ? () => showItem(n.id) : null; },
           }} />
           {reading ? <Reader item={reading} onClose={() => setReading(null)} /> : null}
         </main>
