@@ -31,7 +31,7 @@ import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag 
 import { Reader } from './Reader';
 import { DMG, Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
 import { css, tokens } from './styles';
-import { type Clip, type Sort, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
+import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, openUrl, setWindowTheme, tauri } from './tauri';
@@ -191,7 +191,7 @@ export function DesktopApp() {
   // The sidebar's vibrancy follows the window's appearance, so the window follows Stash's theme.
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
-  useEffect(() => { purgeExpired(); void backfillThumbs(); return startSync(); }, []);
+  useEffect(() => { purgeExpired(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
   // Mac only: the swap-in-place install is macOS's. Stash lives in the menu bar for days, so it asks

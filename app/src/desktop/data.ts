@@ -2,7 +2,7 @@
 import { Storage } from 'expo-sqlite/kv-store';
 import { useEffect, useState } from 'react';
 import { classify, cleanUrl, hostOf, tagsFor } from '../classify';
-import { type Item, db, findByUrl, insertItem, newId, subscribe } from '../db';
+import { type Item, db, findByUrl, insertItem, newId, subscribe, updateItem } from '../db';
 import { syncedMedia } from '../sync';
 import { newestId } from '../organise/data';
 import { MAX_FILE_BYTES, saveShare } from '../save';
@@ -120,6 +120,76 @@ const MAX_BROWSER_IMAGE = 640;
 
 /** D05 and D12: images and videos from Finder or the file picker. In the app they're kept in the
  *  shell's media folder; in a plain browser an image is shrunk to a small inline copy. */
+type Poster = { jpeg: Uint8Array; w: number; h: number; ms: number };
+
+/** A video's poster: the first frame that isn't near black, trying a second in (or a tenth in, for shorter
+ *  clips), then a quarter and half way. A JPEG up to 960px, with the video's size and length. The element
+ *  sits in the page while it works: WebKit only paints a frame for a video that's in the document, and a
+ *  frame drawn before it's painted comes out black. Null if WebKit can't open or seek it. */
+async function posterOf(src: string): Promise<Poster | null> {
+  const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', crossOrigin: 'anonymous', src });
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);
+  const wait = (ev: 'loadeddata' | 'seeked') => new Promise<void>((ok, no) => {
+    v.addEventListener(ev, () => ok(), { once: true });
+    v.addEventListener('error', () => no(new Error('video')), { once: true });
+    setTimeout(() => no(new Error('timeout')), 8000);
+  });
+  // The seeked frame is on screen once the next frame callback runs (or after a beat where there's none).
+  const painted = () => new Promise<void>((ok) => {
+    const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
+    if (rvfc) rvfc.call(v, () => ok());
+    setTimeout(ok, 250);
+  });
+  try {
+    await wait('loadeddata');
+    const d = Number.isFinite(v.duration) ? v.duration : 0;
+    const probe = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d', { willReadFrequently: true })!;
+    for (const t of [Math.min(1, d / 10), d / 4, d / 2]) {
+      const seek = wait('seeked');
+      v.currentTime = t;
+      await seek;
+      await painted();
+      probe.drawImage(v, 0, 0, 16, 16);
+      const px = probe.getImageData(0, 0, 16, 16).data;
+      let sum = 0;
+      for (let k = 0; k < px.length; k += 4) sum += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11;
+      if (sum / 256 > 12 || t === d / 2) break; // not near black, or the last try
+    }
+    const k = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight, 1));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(v.videoWidth * k)), height: Math.max(1, Math.round(v.videoHeight * k)) });
+    canvas.getContext('2d')!.drawImage(v, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82));
+    if (!blob) return null;
+    return { jpeg: new Uint8Array(await blob.arrayBuffer()), w: v.videoWidth, h: v.videoHeight, ms: Math.round(d * 1000) };
+  } catch {
+    return null;
+  } finally {
+    v.removeAttribute('src');
+    v.load();
+    v.remove();
+  }
+}
+
+const savePoster = async (p: Poster) => ({
+  media: await invoke<string>('save_media', p.jpeg, { 'x-ext': 'jpg' }), w: p.w, h: p.h, duration: p.ms || null,
+});
+
+/** Videos saved before they got posters (dropped files): one poster each, in the background. Version 2 redoes
+ *  the first version's posters, which could come out black. A dropped file's poster is only ever this one. */
+export async function backfillPosters(limit = 50) {
+  if (!tauri) return;
+  const redo = pref.get('posters', '') !== '2';
+  const rows = db.getAllSync<{ id: string; file: string }>(
+    `SELECT id, file FROM items WHERE type = 'video' AND file IS NOT NULL AND deleted IS NULL${redo ? '' : ' AND media IS NULL'} ORDER BY created DESC LIMIT ?`, limit,
+  );
+  for (const r of rows) {
+    const poster = await posterOf(r.file);
+    if (poster) { updateItem(r.id, { ...(await savePoster(poster)), thumb: null }); void addThumb(r.id); }
+  }
+  pref.set('posters', '2');
+}
+
 export async function saveFiles(files: File[]): Promise<string[]> {
   const ids: string[] = [];
   for (const f of files) {
@@ -144,8 +214,17 @@ export async function saveFiles(files: File[]): Promise<string[]> {
     } else {
       if (!tauri) continue; // a video can't be kept inline
       uri = await invoke<string>('save_media', new Uint8Array(await f.arrayBuffer()), { 'x-ext': f.name.split('.').pop() ?? 'mp4' });
+      // Its card shows a poster, so it gets one now, from the file still in hand.
+      const local = URL.createObjectURL(f);
+      const poster = await posterOf(local);
+      URL.revokeObjectURL(local);
+      const video = newItem({ type, file: uri, title: f.name, ...(poster ? await savePoster(poster) : {}) });
+      insertItem(video);
+      void addThumb(video.id);
+      ids.push(video.id);
+      continue;
     }
-    const item = newItem(type === 'image' ? { type, media: uri, w, h } : { type, file: uri, title: f.name });
+    const item = newItem({ type, media: uri, w, h });
     insertItem(item);
     void addThumb(item.id);
     ids.push(item.id);
