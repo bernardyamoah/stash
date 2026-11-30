@@ -128,6 +128,8 @@ async fn set_screenshots(state: tauri::State<'_, Shared>, on: bool) -> Result<Sh
 }
 
 /// Where macOS saves screenshots (`defaults read com.apple.screencapture location`), else ~/Desktop.
+/// A location whose folder is gone (one an uninstalled app left behind, like Dynamic Notch's
+/// cache) falls back to ~/Desktop too, the macOS default, instead of a "doesn't exist" error.
 fn screenshot_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     let set = std::process::Command::new("defaults")
@@ -137,11 +139,12 @@ fn screenshot_dir() -> PathBuf {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|s| !s.is_empty());
-    match set {
-        Some(s) if s == "~" || s.starts_with("~/") => home.join(s[1..].trim_start_matches('/')),
-        Some(s) => PathBuf::from(s),
-        None => home.join("Desktop"),
-    }
+    set.map(|s| match s.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(s),
+    })
+    .filter(|p| p.is_dir())
+    .unwrap_or_else(|| home.join("Desktop"))
 }
 
 const SHOT_EXTS: [&str; 9] = ["png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "gif", "webp"];
