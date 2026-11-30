@@ -448,6 +448,44 @@ describe('saving', () => {
   });
 });
 
+describe('classifying app saves on sync', () => {
+  it('asks Jev about a new save once, the first time it syncs ready, and leaves old items alone', async () => {
+    const jevEnv = { TYPESAFE_API_KEY: 'ts-test-secret-key' };
+    let calls = 0;
+    web({
+      'https://api.typesafe.ai/v1/systemone': async () => {
+        calls++;
+        return Response.json({ model: 'jev-1.14.0', answers: { type: { type: 'choice', choice: 'design', confidence: 0.9, probabilities: { design: 0.9, link: 0.1 } } } });
+      },
+    });
+    const now = Date.now();
+    const start = await head();
+
+    // Still processing on the device: not asked yet.
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('sync1', { status: 'processing', created: now, updated: now })] }, env: jevEnv });
+    expect(calls).toBe(0);
+
+    // Ready: asked once, the user's tags stay, and the new type syncs to the other device.
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('sync1', { created: now, updated: now + 1, tags: ['mine'] })] }, env: jevEnv });
+    expect(calls).toBe(1);
+    const r = await call('GET', `/v1/items?since=${start}`, { key: key2 });
+    expect(r.data.items.find((i: Item) => i.id === 'sync1')).toMatchObject({ type: 'design', tags: ['mine'] });
+
+    // Pushed again: not asked again. An item older than a day (a library's first sync) is never asked.
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('sync1', { created: now, updated: now + 60_000 })] }, env: jevEnv });
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('old1', { created: now - 3 * 86_400_000, updated: now })] }, env: jevEnv });
+    expect(calls).toBe(1);
+  });
+
+  it('asks nothing without TYPESAFE_API_KEY', async () => {
+    let calls = 0;
+    web({ 'https://api.typesafe.ai/v1/systemone': () => { calls++; return Response.json({}); } });
+    const now = Date.now();
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('sync2', { created: now, updated: now })] } });
+    expect(calls).toBe(0);
+  });
+});
+
 describe('unfurl and SSRF', () => {
   it('returns card fields without storing anything', async () => {
     web({ 'https://www.youtube.com/oembed': () => Response.json({ title: 'Motion talk', author_name: 'Emil', thumbnail_url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', thumbnail_width: 480, thumbnail_height: 360 }) });

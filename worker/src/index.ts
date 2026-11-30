@@ -62,12 +62,12 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const cors = corsHeaders(request.headers.get('origin'), env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let res: Response;
     try {
-      res = await route(request, env);
+      res = await route(request, env, ctx);
     } catch (e) {
       if (e instanceof HttpError) res = json({ error: e.code, message: e.message }, e.status);
       else {
@@ -81,7 +81,7 @@ export default {
   },
 };
 
-async function route(req: Request, env: Env): Promise<Response> {
+async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   // Deployed under /api on the site's hostname; local dev serves /v1 at the root.
   const path = url.pathname.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '');
@@ -105,7 +105,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === '/v1/items' || path === '/v1/boards') {
     const table = path === '/v1/items' ? 'items' : 'boards';
     if (m === 'GET') return pull(env, table, url.searchParams.get('since'));
-    if (m === 'POST') return push(req, env, table);
+    if (m === 'POST') return push(req, env, table, ctx);
   }
   if (m === 'POST' && (id = param(/^\/v1\/items\/([^/]+)\/classify$/))) return reclassify(env, id);
   if ((id = param(/^\/v1\/media\/([^/]+)$/))) {
@@ -396,11 +396,38 @@ async function pull(env: Env, table: Table, since: string | null) {
   return json({ [table]: results.map((r) => JSON.parse(r.data)), cursor: String(results.at(-1)?.seq ?? after) });
 }
 
-async function push(req: Request, env: Env, table: Table) {
+async function push(req: Request, env: Env, table: Table, ctx?: ExecutionContext) {
   const list = (await body(req))[table];
   if (!Array.isArray(list) || list.length > PAGE) bad(`${table} must be an array of at most ${PAGE}`);
   const rows = (list as unknown[]).map((x, i) => (table === 'items' ? cleanItem : cleanBoard)(x, `${table}[${i}]`));
-  return json({ cursor: await writeRows(env, table, rows) });
+  const cursor = await writeRows(env, table, rows);
+  if (table === 'items' && env.TYPESAFE_API_KEY) {
+    const work = classifySynced(env, rows as Item[]);
+    if (ctx) ctx.waitUntil(work);
+    else await work; // no execution context (the tests): run it before answering
+  }
+  return json({ cursor });
+}
+
+const SYNC_RECENT = 24 * 3600_000;
+const SYNC_MAX = 20;
+
+/** App saves reach the Worker by sync, not /v1/save, so Jev classifies each new one here: the first push
+ *  that has it ready, once (the `classified` table), and the result syncs back to every device. Items older
+ *  than a day (a first sync of a whole library) are left alone, and a push asks Jev about 20 at most. */
+async function classifySynced(env: Env, rows: Item[]) {
+  const fresh = rows
+    .filter((r) => !r.deleted && r.status === 'ready' && r.type !== 'note' && (r.url || r.text) && r.created > Date.now() - SYNC_RECENT)
+    .slice(0, SYNC_MAX);
+  for (const r of fresh) {
+    const claim = await env.DB.prepare('INSERT OR IGNORE INTO classified (id, at) VALUES (?, ?)').bind(r.id, Date.now()).run();
+    if (!claim.meta.changes) continue;
+    try {
+      await classifyItem(env, r.id);
+    } catch (e) {
+      console.warn('jev: sync classify failed', e instanceof Error ? e.name : 'error');
+    }
+  }
 }
 
 // ── Media ────────────────────────────────────────────────────────────────
@@ -542,15 +569,25 @@ async function unfurlRoute(req: Request, env: Env) {
 }
 
 async function reclassify(env: Env, itemId: string) {
-  const row = await env.DB.prepare('SELECT data FROM items WHERE id = ?').bind(id(itemId, 'id')).first<{ data: string }>();
-  if (!row) return fail(404, 'not_found', 'No such item');
+  const done = await classifyItem(env, id(itemId, 'id'), true);
+  if (!done) return fail(404, 'not_found', 'No such item');
+  return json(done);
+}
+
+/** Classifies a stored item again and writes it back: always when asked for (`always`), else only when its type or
+ *  tags change, so a sync doesn't send unchanged items back round. Null when it's gone. */
+async function classifyItem(env: Env, itemId: string, always = false): Promise<{ item: Item; classification: Classification } | null> {
+  const row = await env.DB.prepare('SELECT data FROM items WHERE id = ?').bind(itemId).first<{ data: string }>();
+  if (!row) return null;
   const item = JSON.parse(row.data) as Item;
   // Without Jev the rules can't do better than at save time (they no longer have the
   // page's og:type or the file's MIME type), so the type stays and the rule tags are re-added.
   const keep: Classification = { engine: 'rules', confidence: null, ask: null, board: null };
   const v = await decide(env, item, { type: item.type, tags: tagsFor(item.title, item.text, item.url), classification: keep });
   // Tags already on the item may be the user's own, so they stay.
-  const next: Item = { ...item, type: v.type, tags: [...new Set([...item.tags, ...v.tags])], updated: Math.max(Date.now(), item.updated + 1) };
+  const tags = [...new Set([...item.tags, ...v.tags])];
+  if (!always && v.type === item.type && tags.length === item.tags.length) return { item, classification: v.classification };
+  const next: Item = { ...item, type: v.type, tags, updated: Math.max(Date.now(), item.updated + 1) };
   await writeRows(env, 'items', [next]);
-  return json({ item: next, classification: v.classification });
+  return { item: next, classification: v.classification };
 }
