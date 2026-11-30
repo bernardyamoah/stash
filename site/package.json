@@ -1,7 +1,7 @@
 {
   "name": "stash-site",
   "private": true,
-  "version": "0.4.12",
+  "version": "0.4.13",
   "type": "module",
   "description": "stash.bernardyamoah.com: the landing page, /download, and the web app at /app",
   "scripts": {
