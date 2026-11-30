@@ -52,7 +52,9 @@ Add Jev later with `npx wrangler secret put TYPESAFE_API_KEY`.
 
 The first `POST /api/v1/library` claims the library. Call it from the phone as soon as the hostname resolves: until a device claims it, anyone who finds the address can.
 
-If every device is ever lost, reopen the library with `npx wrangler d1 execute stash --remote --command "DELETE FROM library"` and call `POST /api/v1/library` again. Items and boards stay.
+If every device has lost its key (app data cleared, a reinstall), run `npm run pair-code` here. It prints a 10-minute code; type it on any device under "Yes, connect it". The library and its devices stay as they are. Add `-- --local` to use it with `npm run dev`.
+
+To throw the devices away and start the library again instead, reopen it with `npx wrangler d1 execute stash --remote --command "DELETE FROM library"` and call `POST /api/v1/library` again. Items and boards stay.
 
 ### Starting over on another account
 

@@ -6,7 +6,8 @@
     "dev": "npm run migrate && wrangler dev --local",
     "migrate": "CI=1 wrangler d1 migrations apply DB --local",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pair-code": "node scripts/pair-code.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.8.2",
