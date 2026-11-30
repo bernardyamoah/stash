@@ -37,6 +37,7 @@ const dark = String.raw`
 :root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
 :root .cmd-row[data-highlighted],:root .qchip{background:var(--border)}
 :root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
+:root .lc-view[data-slot=segmented-control]{background:rgb(255 255 255/.07)}
 `;
 
 export const css = String.raw`
@@ -77,8 +78,8 @@ body:has(.app[data-shell=true]){background:transparent}
 /* Chrome E (picked 30 Nov 2026; stash.pen "Chrome variants · Mac and web", E3): a 48 top bar across the window, a
    240 sidebar under it on the window ground, and the content as a card inset 8 from the window's edges. Hiding the
    sidebar slides the card to x 8 on the drawer curve: in 280ms, out 220ms (motion-spec 3.7). */
-.tiles{display:flex;gap:6px;padding:4px 12px 8px;flex:none}
-.tiles .ibtn{width:68px;height:44px;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.tiles{display:flex;gap:6px;padding:6px 8px 8px;flex:none}
+.tiles .ibtn{width:76px;height:40px;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--border)}
 .tiles .ibtn[data-pressed]{background:var(--border);box-shadow:none}
 .tiles .rail-dot{top:7px;right:9px}
 /* All items: the four newest pictures, live, in a 2 x 2 of rounded cells. */
@@ -89,44 +90,54 @@ body:has(.app[data-shell=true]){background:transparent}
 .rail-dot{position:absolute;top:3px;right:3px;width:7px;height:7px}
 /* The top bar: the lead holds the toggle (x 206 open; past the lights, or at the edge in full screen and on the
    web, when hidden), then title, search in the middle, and the controls at the end. */
-.band{position:absolute;left:0;right:0;top:0;height:48px;display:flex;align-items:center;z-index:3}
-.band-lead{position:relative;flex:none;width:240px;height:48px;transition:width 220ms var(--ease-drawer) var(--lag)}
-.band-lead .ibtn{position:absolute;top:10px;left:206px;transition:left 220ms var(--ease-drawer) var(--lag)}
-.app[data-side=open] .band-lead,.app[data-side=open] .band-lead .ibtn{transition-duration:280ms}
-.app[data-side=closed] .band-lead{width:48px}
-.app[data-side=closed] .band-lead .ibtn{left:12px}
-.app[data-shell=true][data-full=false][data-side=closed] .band-lead{width:112px}
-.app[data-shell=true][data-full=false][data-side=closed] .band-lead .ibtn{left:78px}
-.band{--lead:240px}
-.app[data-side=closed] .band{--lead:48px}
-.app[data-shell=true][data-full=false][data-side=closed] .band{--lead:112px}
-.bar{flex:1;min-width:0;height:48px;display:flex;align-items:center;gap:12px;padding:0 12px 0 8px}
-/* The title stops short of the search field, which is centred on the window so it never moves. */
-.bar-title{flex:1;display:flex;align-items:center;gap:8px;min-width:0;max-width:calc(50vw - 162px - var(--lead))}
-.bar-name{font:15px/20px var(--w600);letter-spacing:-.01em}
-.bar-search{position:absolute;left:50%;top:8px;width:300px;translate:-50% 0;height:32px;min-width:0;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-tertiary);font:13px/18px var(--w400)}
+.band{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;z-index:3}
+/* E+ (after Synara): the toggle and the arrows sit just past the traffic lights (x 80) whether the sidebar is open
+   or hidden; at the edge (x 12) in full screen and on the web. Only the title moves. */
+.band-lead{position:relative;flex:none;width:256px;height:44px;transition:width 220ms var(--ease-drawer) var(--lag)}
+.lead-cluster{position:absolute;top:8px;left:12px;display:flex;gap:3px}
+.app[data-shell=true][data-full=false] .lead-cluster{left:80px}
+.app[data-side=open] .band-lead{transition-duration:280ms}
+.app[data-side=closed] .band-lead{width:114px}
+.app[data-shell=true][data-full=false][data-side=closed] .band-lead{width:182px}
+.band{--lead:256px}
+.app[data-side=closed] .band{--lead:114px}
+.app[data-shell=true][data-full=false][data-side=closed] .band{--lead:182px}
+.bar{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:12px;padding:0 12px 0 16px}
+.bar-title{flex:1;display:flex;align-items:center;gap:8px;min-width:0;max-width:calc(50vw - 156px - var(--lead))}
+.bar-name{font:13px/18px var(--w600);letter-spacing:-.005em}
+.bar-search{position:absolute;left:50%;top:8px;width:280px;translate:-50% 0;height:28px;min-width:0;border-radius:7px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--border);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-tertiary);font:13px/18px var(--w400)}
 .bar-search .grow{flex:1;min-width:0}
-.bar-end{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;margin-left:auto}
+.bar-end{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none;margin-left:auto}
+.bar-end .btn{height:28px;padding:0 9px;border-radius:7px}
+.bar-end .lcs{gap:4px}
+.bar .qchip{height:22px;font-size:12px}
+/* View: a pill track with a white thumb that slides (after Synara's SegmentedPicker). */
+.lc-view[data-slot=segmented-control]{height:28px;border-radius:14px;padding:2px;background:rgb(0 0 0/.05)}
+.lc-view [data-slot=segmented-control-item]{width:32px;height:24px;border-radius:12px}
+.lc-view [data-slot=segmented-control-indicator]{border-radius:12px;box-shadow:0 1px 2px rgb(0 0 0/.12);transition:left 300ms var(--ease-drawer),width 300ms var(--ease-drawer)}
 /* Too narrow to centre it clear of the controls: the field joins the row and shrinks. */
 @media (max-width:1100px){
   .bar-search{position:static;translate:none;width:auto;flex:0 1 240px}
   .bar-title{max-width:none}
 }
 .bar-rule{width:1px;height:20px;background:var(--border);flex:none}
-.bar-add{height:30px;padding:0 12px}
-.side-clip{position:absolute;left:0;top:48px;bottom:0;width:240px;overflow:hidden}
+.bar-add{height:28px;padding:0 10px}
+.side-clip{position:absolute;left:0;top:44px;bottom:0;width:256px;overflow:hidden}
 .side{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 0 8px;min-height:0;  transition:transform 220ms var(--ease-drawer) var(--lag),opacity 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag))}
-.app[data-side=closed] .side{transform:translateX(-240px);opacity:.4;visibility:hidden}
+.app[data-side=closed] .side{transform:translateX(-256px);opacity:.4;visibility:hidden}
 .app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:var(--lag),var(--lag),0s}
-.side-head{display:flex;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:4px}
+.side-head{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 2px 0 6px;margin-top:6px}
+.side-head .ibtn{width:22px;height:22px;border-radius:5px}
+.fold{display:inline-flex;align-items:center;gap:4px;height:24px;font:12px/16px var(--w450);color:var(--text-tertiary)}
+@media (hover:hover) and (pointer:fine){.fold:hover{color:var(--text-secondary)}}
 /* Recent: the two boards opened last, as covers. */
 .recent{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 4px 4px}
 .rtile{display:flex;flex-direction:column;gap:6px;min-width:0;font:13px/16px var(--w450);color:var(--text-primary)}
-.rcover{height:80px;border-radius:10px;background:var(--sunken);overflow:hidden;position:relative}
+.rcover{height:76px;border-radius:10px;background:var(--sunken);overflow:hidden;position:relative}
 .rcover::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
 .rtile[aria-current=page] .rcover::after{box-shadow:inset 0 0 0 2px var(--text-primary)}
 .rcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.side-foot{display:flex;align-items:center;gap:4px;padding:8px 10px 0;flex:none}
+.side-foot{display:flex;align-items:center;gap:0;padding:8px 8px 0;flex:none}
 .side-foot .ibtn[data-pressed]{background:var(--border)}
 .side-label{padding:16px 8px 8px;font:14px/19px var(--w400);color:var(--text-secondary)}
 .row .thumb.add{background:none;border:1px dashed var(--text-tertiary)}
@@ -135,11 +146,11 @@ body:has(.app[data-shell=true]){background:transparent}
 .row .thumb{background:var(--sunken);overflow:hidden;position:relative;flex:none}
 .row .thumb::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
 .row .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1px;padding:3px 8px 4px}
-.row{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:8px;font:15px/20px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
+.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:0 8px 4px}
+.row{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;border-radius:6px;font:13px/18px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
 .row[aria-current=page]{background:var(--border);color:var(--text-primary);font-family:var(--w450);transition:none}
 .row[data-over=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
-.row .thumb{width:16px;height:16px;border-radius:4px}
+.row .thumb{width:15px;height:15px;border-radius:4px}
 .thumb img.fresh{animation:fade 200ms var(--ease-out) 240ms both}
 .dot{width:6px;height:6px;border-radius:3px;flex:none}
 .ibtn{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex:none;position:relative}
@@ -160,21 +171,21 @@ body:has(.app[data-shell=true]){background:transparent}
 
 /* Main column and top bar */
 /* clip, not hidden: hidden still lets focus scroll the card sideways when the panel opens on a narrow window. */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:clip;margin:48px 8px 8px 240px;border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 3px rgba(13,13,18,.06);
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:clip;margin:44px 3px 3px 256px;border:.5px solid var(--border);border-radius:13px;
   transition:transform 220ms var(--ease-drawer) var(--lag)}
 /* Hidden: the card at the 8pt inset, under the bar as when open, so the slide is sideways only. */
-.app[data-laid=closed] .main{margin-left:8px}
+.app[data-laid=closed] .main{margin-left:3px}
 .app[data-side=open] .main{transition-duration:280ms}
-.app[data-laid=closed][data-side=open] .main{transform:translateX(232px)}
+.app[data-laid=closed][data-side=open] .main{transform:translateX(253px)}
 /* Opening: the card slides right at its wide size, but its content already has the narrow width
    (App.tsx sets data-fit a frame before the slide), so nothing re-flows when it lands. */
-.app[data-laid=closed][data-fit=narrow] .main{padding-right:232px}
+.app[data-laid=closed][data-fit=narrow] .main{padding-right:253px}
 .app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
 /* The frame before an open: the sidebar paints while still off screen, not in the slide's first frame. */
 .app[data-moving=true] .side{visibility:visible;transition-delay:var(--lag),var(--lag),0s}
 /* Phone-width browser: the card keeps the whole width and the open sidebar floats over it. */
 @media (max-width:760px){
-  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin:48px 8px 8px 8px;transform:none;padding-right:0}
+  .app .main,.app[data-laid=closed][data-side=open] .main,.app[data-laid=closed][data-fit=narrow] .main{margin:44px 3px 3px 3px;transform:none;padding-right:0}
   .app[data-side=open] .side-clip{z-index:40;overflow:visible}
   .app[data-side=open] .side{background:var(--bg);box-shadow:var(--float);border-radius:0 14px 14px 0}
   .bar-search{flex:0 0 32px;padding:0 9px}

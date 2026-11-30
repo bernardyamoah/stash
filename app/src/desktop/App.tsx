@@ -8,8 +8,8 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import {
-  ArrowUpRight, Check, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
-  ListChecks, PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
+  ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ListFilter, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
+  PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -81,11 +81,13 @@ const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
-// Chrome E (picked 30 Nov 2026): a 48 top bar across the window, a 240 sidebar under it, the content a card
-// inset 8 from the window's edges. Hiding the sidebar slides the card from x 240 to x 8.
-const SIDE_SHIFT = 232; // 240 - 8
+// Chrome E+ (picked 30 Nov 2026, measured from Synara): a 44 top bar across the window, a 256 sidebar under it,
+// the content a block inset 3 from the window's edges. Hiding the sidebar slides it from x 256 to x 3.
+const SIDE_SHIFT = 253; // 256 - 3
 /** Boards opened last, newest first, as "board:id" or "shared:id" (the sidebar's Recent covers). */
 const recentKeys = (): string[] => { try { return JSON.parse(pref.get('recentBoards', '[]')); } catch { return []; } };
+/** When each board was last opened, by the same keys. */
+const boardOpened = (): Record<string, number> => { try { return JSON.parse(pref.get('boardOpened', '{}')); } catch { return {}; } };
 
 export function DesktopApp() {
   const c = useColors();
@@ -110,7 +112,7 @@ export function DesktopApp() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const [reading, setReading] = useState<Item | null>(null);
-  const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number; from?: 'sort' } | null>(null);
+  const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number; from?: 'sort' | 'filter' } | null>(null);
   const [adding, setAdding] = useState(false);
   const [newBoard, setNewBoard] = useState<{ thenAdd: string[]; rename?: Board } | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void } | null>(null);
@@ -261,7 +263,14 @@ export function DesktopApp() {
   }, []);
 
   // ── Navigation, panel, selection ────────────────────────────────────────
-  const go = useCallback((v: View) => {
+  // Back and forward through the places visited (E+): a plain list and a pointer, like a browser.
+  const hist = useRef<{ list: View[]; at: number }>({ list: [{ kind: 'all' }], at: 0 });
+  const go = useCallback((v: View, fromHistory = false) => {
+    if (!fromHistory) {
+      const h = hist.current;
+      const cur = h.list[h.at];
+      if (cur.kind !== v.kind || ('id' in cur ? cur.id : '') !== ('id' in v ? v.id : '')) { h.list = [...h.list.slice(0, h.at + 1), v].slice(-50); h.at = h.list.length - 1; }
+    }
     setView(v);
     clearSelection();
     setQuery('');
@@ -272,8 +281,11 @@ export function DesktopApp() {
     if (v.kind === 'board' || v.kind === 'shared') {
       const key = `${v.kind}:${v.id}`;
       pref.set('recentBoards', JSON.stringify([key, ...recentKeys().filter((k) => k !== key)].slice(0, 6)));
+      pref.set('boardOpened', JSON.stringify({ ...boardOpened(), [key]: Date.now() }));
     }
   }, []);
+  const canStep = (d: -1 | 1) => { const n = hist.current.at + d; return n >= 0 && n < hist.current.list.length; };
+  const step = (d: -1 | 1) => { if (!canStep(d)) return; hist.current.at += d; go(hist.current.list[hist.current.at], true); };
   const showItem = useCallback((id: string) => { setOpenId(id); setInstant(false); setPanelOpen(true); }, []);
   const openItem = useCallback((item: Item) => {
     if (view.kind === 'shared') { if (item.url) void openUrl(item.url); return; } // shortcut: no detail panel for board saves yet
@@ -316,7 +328,7 @@ export function DesktopApp() {
     trashItems(ids);
     setPanelOpen((open) => (open && openId && ids.includes(openId) ? false : open));
     clearSelection();
-    toast(ids.length === 1 ? 'Moved to Trash' : `${plural(ids.length, 'item')} moved to Trash`, { action: { label: 'Undo', onClick: () => { arrive(ids); restoreItems(ids); } } });
+    toast(ids.length === 1 ? 'Moved to Trash' : `${plural(ids.length, 'item')} moved to Trash`, { duration: 8000, action: { label: 'Undo', onClick: () => { arrive(ids); restoreItems(ids); } } });
   }, [openId, arrive]);
 
   const addTo = useCallback((boardId: string, ids: string[], move?: string, toastAfter = 0) => {
@@ -366,11 +378,11 @@ export function DesktopApp() {
       ...(one && tauri && item.status === 'ready' ? [{ label: 'Float', icon: PictureInPicture2, hint: 'f', onSelect: () => floatItem(item, mediaRect(item.id)) }] : []),
       ...(one && item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(one && copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: () => { navigator.clipboard.writeText(copyText).catch(() => {}); } }] : []),
-      { label: 'Add to board…', icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
+      { label: one ? 'Add to board…' : `Add to board (${ids.length})…`, icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
       ...(view.kind === 'board' ? [{ label: 'Remove from board', icon: FolderMinus, onSelect: () => removeFromBoard(view.id, ids) }] : []),
       ...(one ? [{ label: 'Select', icon: CheckSquare, onSelect: () => toggle(item, false) }] : []),
       'sep',
-      { label: 'Move to Trash', icon: Trash2, danger: true, onSelect: () => trash(ids) },
+      { label: one ? 'Move to Trash' : `Move to Trash (${ids.length})`, icon: Trash2, danger: true, onSelect: () => trash(ids) },
     ] });
   }, [selected, view, openItem, boardMenu, trash, toggle, floatItem]);
 
@@ -380,6 +392,7 @@ export function DesktopApp() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.metaKey && (e.key === '[' || e.key === ']') && !typing) { e.preventDefault(); step(e.key === '[' ? -1 : 1); return; }
       if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommandFrom(null); setCommanding(true); return; }
       // Keys pressed in the command dialog still reach here; Esc there mustn't also close the panel behind it.
       if (commanding) return;
@@ -630,35 +643,50 @@ export function DesktopApp() {
       <FirstRun key="all" pair={pairing.state === 'paired' ? { label: 'Add a device', onClick: () => setPairOpen(true) } : { label: 'Connect', onClick: () => setConnecting('connect') }} />
     );
 
-  // Top bar variant C: sort, view and select sit at the end of the title row as chip-style pills; the top
-  // bar keeps only search and Add. Below 560px they go icon-only (styles: .lc).
+  // E+ bar controls (picked 30 Nov 2026, after Synara's list headers): sort and filter are icon buttons whose
+  // tooltip says the value; each opens a menu of choices under a heading. View is a pill track. There is no Select
+  // button: ⌘-click and Shift-click pick, and the bar turns into the selection's actions.
+  const sortLabel = sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title';
   const sortMenu = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const pick = (s: Sort) => () => { setSort(s); pref.set('sort', s); };
-    setMenu({ at: { x: r.left, y: r.bottom + 6 }, width: 180, from: 'sort', items: [
-      { label: 'Newest first', icon: sort === 'newest' ? Check : undefined, onSelect: pick('newest') },
-      { label: 'Oldest first', icon: sort === 'oldest' ? Check : undefined, onSelect: pick('oldest') },
+    setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 176, from: 'sort', items: [
+      { heading: 'Sort by' },
+      { label: 'Newest', icon: sort === 'newest' ? Check : undefined, onSelect: pick('newest') },
+      { label: 'Oldest', icon: sort === 'oldest' ? Check : undefined, onSelect: pick('oldest') },
       { label: 'Title', icon: sort === 'title' ? Check : undefined, onSelect: pick('title') },
     ] });
   };
+  const filterMenu = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const opts = filterOptions(library);
+    const set = (k: 'type' | 'source', v?: string) => () => setFilters((f) => ({ ...f, [k]: v }));
+    setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, width: 192, from: 'filter', items: [
+      { heading: 'Type' },
+      { label: 'Any', icon: filters.type ? undefined : Check, onSelect: set('type') },
+      ...opts.type.map((o) => ({ label: o.label, icon: filters.type === o.value ? Check : undefined, onSelect: set('type', o.value) })),
+      'sep',
+      { heading: 'Source' },
+      { label: 'Any', icon: filters.source ? undefined : Check, onSelect: set('source') },
+      ...opts.source.slice(0, 8).map((o) => ({ label: o.label, icon: filters.source === o.value ? Check : undefined, onSelect: set('source', o.value) })),
+      ...(filtered ? ['sep' as const, { label: 'Clear filters', onSelect: () => setFilters({}) }] : []),
+    ] });
+  };
   const pickView = (m: 'grid' | 'list') => { setMode(m); pref.set('view', m); };
-  const sortLabel = sort === 'newest' ? 'Newest' : sort === 'oldest' ? 'Oldest' : 'Title';
-  // Head controls 2, sort and Select as D (one material): chips cut from the view's own track; Done is the row's one ink.
-  const controls = items.length ? (
+  const controls = items.length || filtered ? (
     <span className="lcs">
-      <Button className="hchip" title="Sort" data-open={menu?.from === 'sort' ? '' : undefined} onClick={sortMenu}>
-        {sortLabel}<ChevronDown size={14} color={c.textSecondary} strokeWidth={1.75} />
-      </Button>
+      <IconButton label={`Sort: ${sortLabel}`} onClick={sortMenu}><ArrowUpDown size={15} color={c.textSecondary} strokeWidth={1.5} /></IconButton>
+      {view.kind === 'all' ? (
+        <IconButton label={filtered ? 'Filter: on' : 'Filter'} onClick={filterMenu}>
+          <ListFilter size={15} color={filtered ? c.accent : c.textSecondary} strokeWidth={1.5} />
+          {filtered ? <span className="dot rail-dot" style={{ background: c.accent }} aria-hidden /> : null}
+        </IconButton>
+      ) : null}
       <SegmentedControl className="lc-view" aria-label="View" value={mode} onValueChange={(v) => v && pickView(v as 'grid' | 'list')}>
         <SegmentedControlIndicator />
-        <SegmentedControlItem value="grid" aria-label="Grid"><LayoutGrid size={14} color={c.textPrimary} strokeWidth={1.75} /></SegmentedControlItem>
-        <SegmentedControlItem value="list" aria-label="List"><List size={14} color={c.textPrimary} strokeWidth={1.75} /></SegmentedControlItem>
+        <SegmentedControlItem value="grid" aria-label="Grid"><LayoutGrid size={14} color={mode === 'grid' ? c.textPrimary : c.textTertiary} strokeWidth={1.5} /></SegmentedControlItem>
+        <SegmentedControlItem value="list" aria-label="List"><List size={14} color={mode === 'list' ? c.textPrimary : c.textTertiary} strokeWidth={1.5} /></SegmentedControlItem>
       </SegmentedControl>
-      {selecting ? (
-        <Button className="hchip" data-variant="solid" onClick={clearSelection}><Check size={14} color="currentColor" strokeWidth={2} />Done</Button>
-      ) : (
-        <Button className="hchip" onClick={() => setPicking(true)}><ListChecks size={14} color={c.textPrimary} strokeWidth={1.75} />Select</Button>
-      )}
     </span>
   ) : null;
 
@@ -678,10 +706,22 @@ export function DesktopApp() {
             sort, view, Select, Activity and Add at the end. Nothing in it moves when the sidebar hides but the toggle
             and the title. */}
         <div className="band" data-tauri-drag-region>
-          <span className="band-lead" data-tauri-drag-region><SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} /></span>
+          <span className="band-lead" data-tauri-drag-region>
+            {/* The toggle and the arrows stay just past the traffic lights, sidebar open or hidden (E+, after Synara). */}
+            <span className="lead-cluster">
+              <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />
+              <IconButton label="Back" hint="mod+[" onClick={() => step(-1)}><ChevronLeft size={16} color={canStep(-1) ? c.textSecondary : c.textTertiary} strokeWidth={1.5} /></IconButton>
+              <IconButton label="Forward" hint="mod+]" onClick={() => step(1)}><ChevronRight size={16} color={canStep(1) ? c.textSecondary : c.textTertiary} strokeWidth={1.5} /></IconButton>
+            </span>
+          </span>
           <div className="bar" data-tauri-drag-region>
             <span className="bar-title" data-tauri-drag-region>
-              {searching ? (
+              {selected.size ? (
+                <>
+                  <span className="bar-name tnum">{selected.size} selected</span>
+                  <span className="label">Esc to clear</span>
+                </>
+              ) : query.trim() ? (
                 <>
                   {query ? <span className="qchip">“{query}”<button aria-label="Clear search" onClick={() => setQuery('')}><X size={14} color={c.textSecondary} strokeWidth={2} /></button></span> : null}
                   <span className="label tnum">{plural(ranked ? ranked.closest.length + ranked.rest.length : items.length, 'result')}</span>
@@ -690,14 +730,31 @@ export function DesktopApp() {
                 <>
                   <span className="bar-name ellipsis">{title}</span>
                   {items.length && view.kind !== 'trash' ? <span className="label tnum">{items.length}</span> : null}
+                  {(['type', 'source'] as const).map((k) => (filters[k] ? (
+                    <span key={k} className="qchip">{filters[k]}<button aria-label={`Clear ${k}`} onClick={() => setFilters((f) => ({ ...f, [k]: undefined }))}><X size={12} color={c.textSecondary} strokeWidth={2} /></button></span>
+                  ) : null))}
                 </>
               ) : null}
             </span>
             <button className="bar-search press" onClick={(e) => { setCommandFrom(e.currentTarget.getBoundingClientRect()); setCommanding(true); }}>
               <Search size={14} color={c.textTertiary} strokeWidth={1.75} /><span className="grow ellipsis">Search</span><span className="kbd">⌘K</span>
             </button>
+            {selected.size ? (
             <span className="bar-end">
-              {title && !searching ? (
+              {view.kind === 'trash' ? (
+                <button className="btn press" onClick={() => { beforeLayoutChange([...selected]); restoreItems([...selected]); clearSelection(); }}><RotateCcw size={14} color={c.textSecondary} strokeWidth={1.5} />Restore</button>
+              ) : (
+                <>
+                  <button className="btn press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); boardMenu([...selected], { x: r.left, y: r.bottom + 6 }); }}><FolderPlus size={14} color={c.textSecondary} strokeWidth={1.5} />Add to board</button>
+                  <button className="btn btn-danger press" onClick={() => trash([...selected])}><Trash2 size={14} color={c.danger} strokeWidth={1.5} />Move to Trash</button>
+                </>
+              )}
+              <span className="bar-rule" aria-hidden />
+              <IconButton label="Clear selection" hint="escape" onClick={clearSelection}><X size={16} color={c.textSecondary} strokeWidth={1.5} /></IconButton>
+            </span>
+            ) : (
+            <span className="bar-end">
+              {title && !query.trim() ? (
                 <>
                   {sharedB ? <SharedControls board={sharedB} onPeople={() => setPeopleOf(sharedB)} onInvite={() => setInviting(sharedB)} /> : null}
                   {board && pairing.state === 'paired' ? (
@@ -706,12 +763,12 @@ export function DesktopApp() {
                 </>
               ) : null}
               {controls}
-              {view.kind === 'trash' && items.length && !searching ? (
+              {view.kind === 'trash' && items.length && !query.trim() ? (
                 <button className="btn btn-danger press" onClick={() => setConfirm({
                   title: 'Empty Trash?', body: `${plural(items.length, 'item')} will be deleted for good. This can't be undone.`, action: 'Empty Trash',
                   run: () => { beforeLayoutChange(items.map((i) => i.id)); purgeItems(items.map((i) => i.id)); },
                 })}>Empty Trash</button>
-              ) : board && !searching ? (
+              ) : board && !query.trim() ? (
                 <IconButton label="Board options" onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, items: [
@@ -731,6 +788,7 @@ export function DesktopApp() {
               </IconButton>
               <button className="btn btn-primary press bar-add" onClick={() => setAdding(true)}><Plus size={14} color={c.onInk} strokeWidth={2} />Add</button>
             </span>
+            )}
           </div>
         </div>
         <Sidebar view={view} go={go} boards={boards} shared={shared} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
@@ -748,7 +806,7 @@ export function DesktopApp() {
           ) : (
             <>
               <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-                {searching ? <FilterColumn filters={filters} setFilters={setFilters} /> : null}
+                {query.trim() ? <FilterColumn filters={filters} setFilters={setFilters} /> : null}
                 <div className="scroll" style={{ flex: 1 }}>
                   {/* The title, sort, view and Select live in the top bar; the card keeps a board's description and Trash's line. */}
                   {!searching && (board?.description || (items.length && view.kind === 'trash')) ? (
@@ -790,20 +848,6 @@ export function DesktopApp() {
             float: tauri ? floatItem : undefined,
           }} />
           {reading ? <Reader item={reading} onClose={() => setReading(null)} /> : null}
-          {selected.size ? (
-            <div className="selbar" role="toolbar" aria-label="Selection">
-              <span className="strong tnum" style={{ fontSize: 14, marginRight: 8 }}>{plural(selected.size, 'item')} selected</span>
-              {view.kind === 'trash' ? (
-                <button className="btn press" onClick={() => { beforeLayoutChange([...selected]); restoreItems([...selected]); clearSelection(); }}><RotateCcw size={15} color={c.onInkMuted} strokeWidth={1.75} />Restore</button>
-              ) : (
-                <>
-                  <button className="btn press" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); boardMenu([...selected], { x: r.left, y: r.top - 8 }); }}><LayoutGrid size={15} color={c.onInkMuted} strokeWidth={1.75} />Add to board</button>
-                  <button className="btn press" onClick={() => trash([...selected])}><Trash2 size={15} color={c.onInkMuted} strokeWidth={1.75} />Move to Trash</button>
-                </>
-              )}
-              <IconButton label="Clear selection" side="top" onClick={clearSelection}><X size={16} color="currentColor" strokeWidth={1.75} /></IconButton>
-            </div>
-          ) : null}
         </main>
       </div>
 
@@ -864,6 +908,31 @@ function Sidebar({ view, go, boards, shared, covers, clipsWaiting, over, pairing
     const cover = kind === 'board' ? (b.covers[0] ? shown({ media: b.covers[0] } as Item).media : null) : sharedMedia(b.covers[0] ?? null);
     return [{ kind, id, name: b.name, cover }];
   }).slice(0, 2);
+  // Folding sections (E+, after Synara): Recent and Boards fold; boards not opened for 30 days sit in Earlier, folded.
+  const [fold, setFold] = useState<Record<string, boolean>>(() => { try { return JSON.parse(pref.get('fold', '{"earlier":true}')); } catch { return { earlier: true }; } });
+  const flip = (k: string) => setFold((f) => { const n = { ...f, [k]: !f[k] }; pref.set('fold', JSON.stringify(n)); return n; });
+  const opened = boardOpened();
+  const stale = (key: string, created: number) => Date.now() - Math.max(opened[key] ?? 0, created) > 30 * 86_400_000;
+  const head = (k: string, label: string, end?: ReactNode) => (
+    <span className="side-label side-head">
+      <button className="fold press" aria-expanded={!fold[k]} onClick={() => flip(k)}>
+        {label}{fold[k] ? <ChevronRight size={12} color={c.textTertiary} strokeWidth={1.5} /> : <ChevronDown size={12} color={c.textTertiary} strokeWidth={1.5} />}
+      </button>
+      {end}
+    </span>
+  );
+  const sharedRow = (b: SharedBoard) => (
+    <button key={b.id} className="row press" aria-current={view.kind === 'shared' && view.id === b.id ? 'page' : undefined} onClick={() => go({ kind: 'shared', id: b.id })}>
+      <span className="thumb">{b.covers[0] && sharedMedia(b.covers[0]) ? <img src={sharedMedia(b.covers[0])!} alt="" /> : null}</span>
+      <span className="ellipsis sb-grow">{b.name}</span>
+      {b.fresh ? <span className="label tnum strong">{b.fresh}</span> : <Users14 />}
+    </button>
+  );
+  const boardRow = (b: Board) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />;
+  // A board that's open, or that has a card over it, never hides in Earlier.
+  const isOld = (b: Board) => stale(`board:${b.id}`, b.created) && !(view.kind === 'board' && view.id === b.id) && over !== `board:${b.id}`;
+  const fresh = boards.filter((b) => !isOld(b));
+  const old = boards.filter(isOld);
   return (
     <>
       <div className="side-clip">
@@ -881,26 +950,32 @@ function Sidebar({ view, go, boards, shared, covers, clipsWaiting, over, pairing
           <nav className="rows" aria-label="Boards">
             {recent.length === 2 ? (
               <>
-                <span className="side-label">Recent</span>
-                <div className="recent">
-                  {recent.map((r) => (
-                    <button key={r.kind + r.id} className="rtile press" aria-current={view.kind === r.kind && view.id === r.id ? 'page' : undefined} onClick={() => go({ kind: r.kind, id: r.id })}>
-                      <span className="rcover">{r.cover ? <img src={r.cover} alt="" /> : null}</span>
-                      <span className="ellipsis">{r.name}</span>
-                    </button>
-                  ))}
-                </div>
+                {head('recent', 'Recent')}
+                {fold.recent ? null : (
+                  <div className="recent">
+                    {recent.map((r) => (
+                      <button key={r.kind + r.id} className="rtile press" aria-current={view.kind === r.kind && view.id === r.id ? 'page' : undefined} onClick={() => go({ kind: r.kind, id: r.id })}>
+                        <span className="rcover">{r.cover ? <img src={r.cover} alt="" /> : null}</span>
+                        <span className="ellipsis">{r.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             ) : null}
-            <span className="side-label side-head">Boards<IconButton label="New board" onClick={onNewBoard}><Plus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton></span>
-            {shared.map((b) => (
-              <button key={b.id} className="row press" aria-current={view.kind === 'shared' && view.id === b.id ? 'page' : undefined} onClick={() => go({ kind: 'shared', id: b.id })}>
-                <span className="thumb">{b.covers[0] && sharedMedia(b.covers[0]) ? <img src={sharedMedia(b.covers[0])!} alt="" /> : null}</span>
-                <span className="ellipsis sb-grow">{b.name}</span>
-                {b.fresh ? <span className="label tnum strong">{b.fresh}</span> : <Users14 />}
-              </button>
-            ))}
-            {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
+            {head('boards', 'Boards', <IconButton label="New board" onClick={onNewBoard}><Plus size={14} color={c.textSecondary} strokeWidth={1.5} /></IconButton>)}
+            {fold.boards ? null : (
+              <>
+                {shared.map(sharedRow)}
+                {fresh.map(boardRow)}
+                {old.length ? (
+                  <>
+                    {head('earlier', 'Earlier')}
+                    {fold.earlier ? null : old.map(boardRow)}
+                  </>
+                ) : null}
+              </>
+            )}
           </nav>
           <div className="side-foot">
             {tauri ? null : (

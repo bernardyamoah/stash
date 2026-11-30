@@ -4,10 +4,10 @@ import { Toast, ToastAction, ToastRegion, ToastTitle, createToaster } from '@ui-
 
 const toaster = createToaster({ duration: 4000 });
 
-type Opts = { error?: boolean; action?: { label: string; onClick: () => void } };
+type Opts = { error?: boolean; duration?: number; action?: { label: string; onClick: () => void } };
 
-export const toast = (message: string, { error, action }: Opts = {}) =>
-  toaster(message, { type: error ? 'error' : 'default', action: action && { label: action.label, onAction: action.onClick } });
+export const toast = (message: string, { error, duration, action }: Opts = {}) =>
+  toaster(message, { type: error ? 'error' : 'default', duration, action: action && { label: action.label, onAction: action.onClick } });
 
 export const Toaster = () => (
   <ToastRegion toaster={toaster} side="bottom" align="end">
