@@ -1,7 +1,7 @@
 // About (stash.pen "About · phone": A · Centred stack, as on the Mac), from the last Settings row.
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowUpRight, Bookmark, Check, CloudCheck, CloudOff, LayoutGrid } from 'lucide-react-native';
+import { ArrowUpRight, Bookmark, ChevronRight, Check, CloudCheck, CloudOff, LayoutGrid } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,8 +67,8 @@ export default function AboutScreen() {
         <ListDivider />
         <ListSubheader title="Links" />
         {ABOUT_LINKS.map((l) => (
-          <ListRow key={l.title} icon={l.icon} title={l.title} onPress={() => void Linking.openURL(l.url)}
-            trailing={<ArrowUpRight size={20} color={c.textTertiary} strokeWidth={1.75} />} />
+          <ListRow key={l.title} icon={l.icon} title={l.title} onPress={() => (l.inApp ? router.push('/whats-new') : void Linking.openURL(l.url))}
+            trailing={l.inApp ? <ChevronRight size={20} color={c.textTertiary} strokeWidth={1.75} /> : <ArrowUpRight size={20} color={c.textTertiary} strokeWidth={1.75} />} />
         ))}
       </ScrollView>
     </View>

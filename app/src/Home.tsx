@@ -17,6 +17,7 @@ import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } 
 import { Grid, MARGIN, openItem } from './ui/Grid';
 import { EmptyState, FirstRise, IlloHome } from './ui/Illo';
 import { ClipboardRow } from './capture/ClipboardRow';
+import { WhatsNewCard } from './whatsnew/WhatsNewCard';
 import { Press } from './ui/Press';
 import { useDockInset } from './ui/BottomNav';
 import { AppBar, useAppBarInset, useAppBarScroll } from './ui/m3/AppBar';
@@ -131,6 +132,7 @@ export function Home() {
             <ClipboardRow />
           </Animated.View>
         </>
+            <WhatsNewCard />
             <InviteCard />
       )}
       <AppBar
