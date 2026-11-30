@@ -130,7 +130,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </Group>
         <div className="group">
           <button className="srow linkrow" onClick={() => setAbout(true)}>
-            <span className="grow strong" style={{ fontSize: 15 }}>About Stash</span>
+            <span className="grow strong" style={{ fontSize: 14 }}>About Stash</span>
             <span className="label" style={{ fontSize: 14 }}>{installed}</span>
             <ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} />
           </button>
@@ -179,7 +179,7 @@ function About({ onBack }: { onBack: () => void }) {
         <Group label="Links">
           {ABOUT_LINKS.map(({ title, value: v, url }) => (
             <button key={title} className="srow linkrow" onClick={() => openUrl(url)}>
-              <span className="grow strong" style={{ fontSize: 15 }}>{title}</span>
+              <span className="grow strong" style={{ fontSize: 14 }}>{title}</span>
               {v ? value(v) : null}
               <ArrowUpRight size={16} color={c.textSecondary} strokeWidth={1.75} />
             </button>
@@ -227,7 +227,7 @@ const Keys = ({ keys }: { keys: string[] }) => <span className="keys" aria-label
 /** D09: device rows lead with an 18px icon, secondary; the action row's is primary (`strong`). */
 function Row({ title, sub, icon: Icon, strong, children }: { title: string; sub?: React.ReactNode; icon?: LucideIcon; strong?: boolean; children?: React.ReactNode }) {
   const c = useColors();
-  return <div className="srow">{Icon ? <Icon size={18} color={strong ? c.textPrimary : c.textSecondary} strokeWidth={1.75} style={{ flexShrink: 0 }} /> : null}<span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
+  return <div className="srow">{Icon ? <Icon size={16} color={strong ? c.textPrimary : c.textSecondary} strokeWidth={1.75} style={{ flexShrink: 0 }} /> : null}<span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
 }
 
 /** Join a library with a code from a paired device, or start one here. Also used by stash://pair links. */

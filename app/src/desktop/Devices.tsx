@@ -83,17 +83,17 @@ export function DevicesPopover({ anchor, pairing, busy, onSync, onAdd, onConnect
           </button>
           <div className="menu-sep" />
           <div className="dev-row static">
-            <KindIcon kind="desktop" size={18} color={c.textSecondary} />
+            <KindIcon kind="desktop" size={16} color={c.textSecondary} />
             <span className="grow ellipsis">{me?.name ?? DEVICE_NAME}</span>
             <span className="label">{THIS}</span>
           </div>
-          <button className="dev-row add" onClick={onAdd}><Plus size={18} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Add a device</span></button>
+          <button className="dev-row add" onClick={onAdd}><Plus size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Add a device</span></button>
         </>
       ) : (
         <>
-          <div className="dev-row static"><CloudOff size={18} color={c.textTertiary} strokeWidth={1.75} /><span className="grow">Not connected</span></div>
+          <div className="dev-row static"><CloudOff size={16} color={c.textTertiary} strokeWidth={1.75} /><span className="grow">Not connected</span></div>
           <div className="menu-sep" />
-          <button className="dev-row add" onClick={onConnect}><Link size={18} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Connect a device</span></button>
+          <button className="dev-row add" onClick={onConnect}><Link size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Connect a device</span></button>
         </>
       )}
     </div>
@@ -287,8 +287,8 @@ export function Connect({ onClose, onHow, closable }: { onClose: () => void; onH
           <Demo />
           <div className="onboard-q">Do you already use Stash on another device?</div>
           <div className="choices">
-            <button className="choice press" onClick={() => setStep('code')}><Link size={18} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Yes, connect it</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
-            <button className="choice press" onClick={done}><Plus size={18} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">No, start fresh</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
+            <button className="choice press" onClick={() => setStep('code')}><Link size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">Yes, connect it</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
+            <button className="choice press" onClick={done}><Plus size={16} color={c.textPrimary} strokeWidth={1.75} /><span className="grow">No, start fresh</span><ChevronRight size={16} color={c.textSecondary} strokeWidth={1.75} /></button>
           </div>
           <button className="btn btn-quiet press small" onClick={() => setStep('server')}>Use your own server</button>
         </div>

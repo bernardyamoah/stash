@@ -67,7 +67,7 @@ const quietFrame = (id: { current: number }, go: () => void, max = 8) => {
 // Below this the sidebar floats over the content instead of pushing it (a phone-width browser).
 const NARROW = '(max-width: 760px)';
 const narrow = () => typeof matchMedia !== 'undefined' && matchMedia(NARROW).matches;
-const SIDE_SHIFT = 244; // sidebar width (252) less the panel's 8px inset on the window ground // shrinking gaps; the rest arrive with the fifth (3.4)
+const SIDE_SHIFT = 232; // sidebar width (240) less the panel's 8px inset on the window ground
 
 export function DesktopApp() {
   const c = useColors();
@@ -624,7 +624,7 @@ export function DesktopApp() {
               <div className="topbar" data-tauri-drag-region>
                 {tauri && side.open ? null : <SidebarToggle open={side.open} onClick={() => toggleSide(!side.open)} />}
                 <label className="search">
-                  <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
+                  <Search size={16} color={c.textSecondary} strokeWidth={1.75} />
                   <input ref={searchRef} value={query} placeholder="Search everything" aria-label="Search"
                     onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addRecent(query); }} />
                   {query ? <button aria-label="Clear search" onClick={() => setQuery('')}><X size={16} color={c.textSecondary} strokeWidth={1.75} /></button> : <span className="kbd">⌘K</span>}
@@ -753,12 +753,12 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
       {/* The Mac app keeps the toggle by the traffic lights; on the web it sits by search in the top bar. */}
       {tauri ? (
         <div className="side-top" data-tauri-drag-region>
-          <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+          <IconButton label="Hide sidebar" onClick={onHide}><PanelLeft size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
         </div>
       ) : null}
       <div className="brand" data-tauri-drag-region>
         <span className="wordmark"><Mark />Stash</span>
-        <IconButton label="New board" onClick={onNewBoard}><Plus size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
+        <IconButton label="New board" onClick={onNewBoard}><Plus size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>
       </div>
       <nav className="tiles">
         <button className="tile press" aria-current={view.kind === 'all' ? 'page' : undefined} onClick={() => go({ kind: 'all' })}>
@@ -785,10 +785,10 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
         </span>
         <span className="spacer" />
         {tauri ? null : (
-          <IconButton label="Get the apps" up pressed={view.kind === 'apps'} onClick={() => go({ kind: 'apps' })}><Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} /></IconButton>
+          <IconButton label="Get the apps" up pressed={view.kind === 'apps'} onClick={() => go({ kind: 'apps' })}><Download size={16} color={icon(view.kind === 'apps')} strokeWidth={1.75} /></IconButton>
         )}
-        <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
-        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} />
+        <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={16} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={16} color={icon(view.kind === 'settings')} strokeWidth={1.75} />
           {/* A newer release waits in Settings (stash.pen A1). */}
           {update && view.kind !== 'settings' ? <span className="dot" style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, background: c.accent }} /> : null}
         </IconButton>
@@ -807,7 +807,7 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
  *  sidebar is hidden (open, the Mac keeps it by the traffic lights). */
 function SidebarToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const c = useColors();
-  return <IconButton label={open ? 'Hide sidebar' : 'Show sidebar'} onClick={onClick}><PanelLeft size={18} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
+  return <IconButton label={open ? 'Hide sidebar' : 'Show sidebar'} onClick={onClick}><PanelLeft size={16} color={c.textSecondary} strokeWidth={1.75} /></IconButton>;
 }
 
 function BoardRow({ board, current, over, go }: { board: Board; current: boolean; over: boolean; go: (v: View) => void }) {
@@ -861,7 +861,7 @@ function FirstRun({ pair }: { pair: { label: string; onClick: () => void } }) {
       <div className="ways">
         {ways.map((w) => (
           <div key={w.label} className="way">
-            <w.icon size={18} color={c.textSecondary} strokeWidth={1.75} />
+            <w.icon size={16} color={c.textSecondary} strokeWidth={1.75} />
             <span className="grow"><span className="strong ellipsis">{w.label}</span><span className="label ellipsis">{w.hint}</span></span>
             {w.action ? <button className="btn btn-line press" onClick={w.action.onClick}>{w.action.label}</button> : null}
           </div>

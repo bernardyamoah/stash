@@ -62,7 +62,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
   const subtitle = item.type === 'post' ? null
     : [item.author, item.handle, item.type === 'article' && item.readMin ? `${item.readMin} min read` : null].filter(Boolean).join(' · ');
   const copyText = item.url ?? item.text;
-  const icon = (I: typeof X, size = 18, color = c.textPrimary) => <I size={size} color={color} strokeWidth={1.75} />;
+  const icon = (I: typeof X, size = 16, color = c.textPrimary) => <I size={size} color={color} strokeWidth={1.75} />;
 
   const copy = async () => {
     if (!copyText) return;
@@ -113,7 +113,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
           {/* The one place the source sits in a pill (DESIGN.md: next to "Open original"). */}
           <span className="pill"><SourceMark s={s} icon={v.icon} c={c} /><span className="ellipsis">{s.label}</span></span>
           {item.url ? (
-            <button className="btn btn-quiet press" style={{ height: 32, padding: '0 4px', color: c.textPrimary }} onClick={() => openUrl(item.url)}>
+            <button className="btn btn-quiet press" style={{ height: 28, padding: '0 4px', color: c.textPrimary }} onClick={() => openUrl(item.url)}>
               Open original {icon(ArrowUpRight, 16)}
             </button>
           ) : null}
@@ -122,7 +122,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
 
         <Section label="Type and tags">
           <div>
-            <button className="pill press" style={{ height: 30, fontSize: 13 }} onClick={typeMenu}>
+            <button className="pill press" style={{ height: 26, fontSize: 13 }} onClick={typeMenu}>
               {(() => { const I = TYPE_ICON[item.type]; return <I size={14} color={c.textPrimary} strokeWidth={1.75} />; })()}
               {TYPE_LABEL[item.type]}
               {icon(ChevronDown, 14, c.textSecondary)}
@@ -148,7 +148,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
                 <span className="ellipsis">{b.name}</span>
               </button>
             ))}
-            <button className="square press" style={{ width: 36, height: 36, borderRadius: 10 }} aria-label="Add to board" onClick={(e) => actions.addToBoard([item.id], below(e))}>
+            <button className="square press" style={{ width: 32, height: 32, borderRadius: 8 }} aria-label="Add to board" onClick={(e) => actions.addToBoard([item.id], below(e))}>
               {icon(Plus, 16, c.textSecondary)}
             </button>
           </div>
@@ -160,12 +160,12 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
           <span className="label">Saved {fullDate(item.created)}</span>
           <span className="actions">
             {copyText ? (
-              <button className="btn btn-quiet press" style={{ height: 32, padding: '0 8px' }} onClick={copy}>
+              <button className="btn btn-quiet press" style={{ height: 28, padding: '0 8px' }} onClick={copy}>
                 {copied ? <span key="y" style={{ display: 'grid', animation: 'swap 300ms var(--ease-out)' }}>{icon(Check, 16, c.success)}</span> : <span key="n" style={{ display: 'grid' }}>{icon(Copy, 16, c.textSecondary)}</span>}
                 {item.url ? 'Copy link' : 'Copy'}
               </button>
             ) : null}
-            <button className="btn btn-danger press" style={{ height: 32, padding: '0 8px' }} onClick={() => actions.trash([item.id])}>Move to Trash</button>
+            <button className="btn btn-danger press" style={{ height: 28, padding: '0 8px' }} onClick={() => actions.trash([item.id])}>Move to Trash</button>
           </span>
         </div>
       </div>
@@ -254,7 +254,7 @@ function TagInput({ item, done }: { item: Item; done: () => void }) {
     <input
       autoFocus
       className="field"
-      style={{ width: 160, minHeight: 30, height: 30, padding: '0 12px', borderRadius: 999, fontSize: 13 }}
+      style={{ width: 160, minHeight: 26, height: 26, padding: '0 12px', borderRadius: 999, fontSize: 13 }}
       placeholder="Add a tag"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}

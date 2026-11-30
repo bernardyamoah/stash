@@ -482,7 +482,7 @@ pub fn run() {
                 .title_bar_style(TitleBarStyle::Overlay)
                 .hidden_title(true)
                 // In the sidebar's top band (Sidebar C), level with its hide-sidebar button.
-                .traffic_light_position(LogicalPosition::new(21.0, 42.0))
+                .traffic_light_position(LogicalPosition::new(21.0, 34.0))
                 // The sidebar sits on the real macOS sidebar material; the page leaves that area clear.
                 .transparent(true)
                 .effects(WindowEffectsConfig { effects: vec![Effect::Sidebar], state: Some(EffectState::FollowsWindowActiveState), radius: None, color: None, interactive: false });

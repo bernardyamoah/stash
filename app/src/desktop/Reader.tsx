@@ -41,7 +41,7 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
   return (
     <div className="reader" role="dialog" aria-label={item.title ?? 'Reader'}>
       <div className="reader-bar">
-        <IconButton label="Back" onClick={onClose}><ArrowLeft size={20} color={c.textPrimary} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Back" onClick={onClose}><ArrowLeft size={16} color={c.textPrimary} strokeWidth={1.75} /></IconButton>
         <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
           <SourceMark s={s} icon={v.icon} c={c} /><span className="label strong">{s.label}</span>
         </span>
@@ -51,7 +51,7 @@ export function Reader({ item, onClose }: { item: Item; onClose: () => void }) {
               style={{ width: 30, fontSize: 10 + (n - 16) / 2 + 2, fontFamily: 'SchibstedGrotesk-450', color: n === size ? c.textPrimary : c.textSecondary }}>A</button>
           ))}
         </span>
-        {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}><ArrowUpRight size={20} color={c.textPrimary} strokeWidth={1.75} /></IconButton> : null}
+        {item.url ? <IconButton label="Open original" onClick={() => openUrl(item.url)}><ArrowUpRight size={16} color={c.textPrimary} strokeWidth={1.75} /></IconButton> : null}
       </div>
       <div className="scroll">
         <article className="reader-col" style={body}>
