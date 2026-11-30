@@ -94,9 +94,9 @@ export function Dialog({ title, children, onClose, actions, showTitle = true, ic
   title: string; children?: ReactNode; onClose: () => void; actions: ReactNode; showTitle?: boolean; icon?: ReactNode; className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const instant = useRef(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); instant.current = true; onClose(); } };
+    // Esc leaves the same way a click or a button does (Bernard, 30 Nov 2026: every dialog animates out).
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
   }, [onClose]);
@@ -104,7 +104,7 @@ export function Dialog({ title, children, onClose, actions, showTitle = true, ic
     const el = ref.current!;
     el.getBoundingClientRect(); // the enter state is drawn before it changes, so it transitions
     el.dataset.state = 'open';
-    return () => { if (!instant.current) exitCopy(el); };
+    return () => exitCopy(el);
   }, []);
   return (
     <div ref={ref} className="scrim" data-state="enter" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -117,21 +117,33 @@ export function Dialog({ title, children, onClose, actions, showTitle = true, ic
   );
 }
 
-function exitCopy(el: HTMLElement) {
+/** Plays a dialog's exit on a copy, so the real one can unmount at once and whatever comes next isn't held up.
+ *  The box fades, sinks and softens; the backdrop's own blur and dim fade with it (WebKit drops a backdrop
+ *  blur the moment its element's opacity changes, which read as a cut). A gentle ease-out, never ease-in;
+ *  `ms` is the full-motion length. `soft` blurs the box as it goes; a big box (the command dialog) skips that, since
+ *  WebKit drops frames blurring a large layer and the exit read as a cut. */
+export function exitCopy(el: HTMLElement, ms = 300, soft = true) {
   const box = el.querySelector<HTMLElement>('.dialog');
   if (!box || !el.isConnected) return;
   const from = getComputedStyle(box);
+  const scrim = getComputedStyle(el);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const copy = el.cloneNode(true) as HTMLElement;
   copy.removeAttribute('data-state');
   copy.style.pointerEvents = 'none';
   copy.setAttribute('aria-hidden', 'true');
   document.body.append(copy);
-  const timing = { duration: reduced ? 150 : 250, easing: reduced ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' as const };
+  const timing = { duration: reduced ? 150 : ms, easing: reduced ? 'ease' : 'cubic-bezier(0.25, 0.46, 0.45, 0.94)', fill: 'forwards' as const };
   copy.querySelector('.dialog')!.animate(reduced
     ? [{ opacity: from.opacity }, { opacity: 0 }]
-    : [{ opacity: from.opacity, transform: from.transform, filter: from.filter }, { opacity: 0, transform: 'translateY(10px) scale(0.95)', filter: 'blur(8px)' }], timing);
-  copy.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], timing).onfinish = () => copy.remove();
+    : soft
+      ? [{ opacity: from.opacity, transform: from.transform, filter: from.filter }, { opacity: 0, transform: 'translateY(8px) scale(0.96)', filter: 'blur(6px)' }]
+      : [{ opacity: from.opacity, transform: from.transform }, { opacity: 0, transform: 'translateY(8px) scale(0.96)' }], timing);
+  const blur = scrim.backdropFilter || scrim.getPropertyValue('-webkit-backdrop-filter') || 'none';
+  copy.animate([
+    { backgroundColor: scrim.backgroundColor, backdropFilter: blur, webkitBackdropFilter: blur } as Keyframe,
+    { backgroundColor: 'rgba(0, 0, 0, 0)', backdropFilter: 'blur(0px)', webkitBackdropFilter: 'blur(0px)' } as Keyframe,
+  ], timing).onfinish = () => copy.remove();
 }
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {

@@ -122,7 +122,7 @@ body:has(.app[data-shell=true]){background:transparent}
 .tip-kbd{margin-left:8px;color:var(--on-ink-muted)}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:44px 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 10px;
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:44px 0 0 290px;border:1px solid var(--border);border-width:1px 0 0 1px;border-radius:10px 0 0 0;
   transition:transform 220ms var(--ease-drawer) var(--lag)}
 /* Hidden: at the rail's edge, under the band as when open, so the slide is sideways only. */
 .app[data-laid=closed] .main{margin-left:52px}

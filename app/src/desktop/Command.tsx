@@ -1,8 +1,8 @@
 // Search as a command dialog (⌘K, the rail's Search): a field, type filters, then a plain list beside a
 // large preview of the selected save ("Search · 3 · List and preview", picked 30 Nov 2026). Enter on
 // "Search for" filters the grid; arrows move up and down; Esc or a click outside closes.
-// It has its own scrim, not ui.tsx's Dialog: a key opens and closes it at once (keyboard actions never
-// wait for motion), and only the rail's button grows it, out of itself.
+// It has its own scrim, not ui.tsx's Dialog: ⌘K opens it at once and only the rail's button grows it, out of
+// itself. Every way out plays ui.tsx's exit on a copy, so nothing waits for it.
 import { Clipboard, Clock, FolderPlus, LayoutGrid, type LucideIcon, Plus, Search, Settings as Cog, Trash2 } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Board, type Item, allItems, itemBoards } from '../db';
@@ -12,6 +12,7 @@ import { useColors } from '../theme';
 import { shown, useLive } from './data';
 import { titleOf } from './frames';
 import { img } from './tauri';
+import { exitCopy } from './ui';
 
 type Place = 'all' | 'clipboard' | 'trash' | 'settings';
 type Row = { id: string; label: string; sub?: string; icon?: LucideIcon; item?: Item; run: () => void };
@@ -55,35 +56,39 @@ export function CommandDialog({ initial, from, boards, onClose, onSearch, onOpen
   const last = useMemo(() => allItems()[0] ?? null, []);
   const seen = rows[active]?.item ?? last;
 
-  // Esc closes at once, before anything under the dialog hears it.
+  /** Every way out (Esc, a click outside, running a row) plays the exit on a copy, so the row's action runs at once. */
+  const leave = () => { if (scrim.current) exitCopy(scrim.current, 300, false); onClose(); };
+  // Esc closes before anything under the dialog hears it.
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
   }, [onClose]);
-  // From the rail's Search it grows out of the button (t-pop); reduced motion keeps the fade only.
+  // It always enters (Bernard: the instant ⌘K open read as a pop): the box rises in from a little smaller and lower,
+  // out of the rail's button when that opened it, while the backdrop's blur and dim fade in (fading the scrim's
+  // opacity alone, WebKit pops the blur in). Reduced motion keeps a short fade.
   useLayoutEffect(() => {
-    if (!from || !box.current || !scrim.current) return;
+    if (!box.current || !scrim.current) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const r = box.current.getBoundingClientRect();
-    const timing = { duration: reduced ? 150 : 180, easing: reduced ? 'ease' : EASE_OUT };
-    box.current.style.transformOrigin = `${from.left + from.width / 2 - r.left}px ${from.top + from.height / 2 - r.top}px`;
-    box.current.animate([{ opacity: 0, transform: reduced ? 'none' : 'scale(0.96)' }, { opacity: 1, transform: 'none' }], timing);
-    scrim.current.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    const timing = { duration: reduced ? 150 : 220, easing: reduced ? 'ease' : EASE_OUT };
+    if (from) {
+      const r = box.current.getBoundingClientRect();
+      box.current.style.transformOrigin = `${from.left + from.width / 2 - r.left}px ${from.top + from.height / 2 - r.top}px`;
+    }
+    box.current.animate([{ opacity: 0, transform: reduced ? 'none' : from ? 'scale(0.96)' : 'translateY(8px) scale(0.96)' }, { opacity: 1, transform: 'none' }], timing);
+    const sc = getComputedStyle(scrim.current);
+    const blur = sc.backdropFilter || sc.getPropertyValue('-webkit-backdrop-filter') || 'none';
+    scrim.current.animate([
+      { backgroundColor: 'rgba(0, 0, 0, 0)', backdropFilter: 'blur(0px)', webkitBackdropFilter: 'blur(0px)' } as Keyframe,
+      { backgroundColor: sc.backgroundColor, backdropFilter: blur, webkitBackdropFilter: blur } as Keyframe,
+    ], timing);
   }, []);
-  const leaving = useRef(false);
-  /** A click outside: it fades over 120ms, then goes. */
-  const fadeOut = () => {
-    if (leaving.current || !scrim.current) return;
-    leaving.current = true;
-    scrim.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease', fill: 'forwards' }).onfinish = onClose;
-  };
-
-  const run = (i: number) => { const r = rows[i]; if (!r) return; onClose(); r.run(); };
+  // The row's action waits a frame, so the exit's first frames paint before the view it opens renders.
+  const run = (i: number) => { const r = rows[i]; if (!r) return; leave(); requestAnimationFrame(() => r.run()); };
   const move = (by: number) => setActive((a) => (a + by + rows.length) % rows.length);
   useEffect(() => { document.getElementById(`cmd-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
-    <div ref={scrim} className="scrim cmd-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) fadeOut(); }}>
+    <div ref={scrim} className="scrim cmd-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
       <div ref={box} role="dialog" aria-modal="true" aria-label="Search" className="dialog cmd">
         <label className="cmd-field">
           <Search size={18} color={c.textSecondary} strokeWidth={1.75} />
