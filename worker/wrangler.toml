@@ -1,5 +1,5 @@
 name = "stash"
-main = "src/index.ts"
+main = "src/main.ts"
 compatibility_date = "2026-11-01"
 
 # Served at https://stash.bernardyamoah.com/api/v1/... The rest of that hostname is
