@@ -103,7 +103,8 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
     case 'article':
       return (
         <Block press={press} caption={<Caption title={item.title} meta={<Meta item={item} c={c} bare time={item.readMin ? `${item.readMin} min read` : undefined} />} c={c} article />}>
-          {item.media ? <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 16 / 9 }} /> : null}
+          {/* The cover's own shape, from 16:9 to X Articles' 5:2: their covers carry the title, which a crop cuts. */}
+          {item.media ? <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 1 / ratio(item, 9 / 16, 0.4, 9 / 16) }} /> : null}
         </Block>
       );
 

@@ -39,7 +39,7 @@ function estimate(i: Item, w: number) {
     case 'image': return w * r(i, 1) + caption;
     case 'video': return w * r(i, media ? 16 / 9 : 9 / 16) + caption + 38;
     case 'design': return 32 + w * 0.79 * r(i, 2.17, 1, 2.4) + caption + 20;
-    case 'article': return (media ? (w * 9) / 16 : 0) + caption + 60;
+    case 'article': return (media ? w * r(i, 9 / 16, 0.4, 9 / 16) : 0) + caption + 60;
     case 'link': return (media ? w * r(i, 0.52, 0.3, 1.2) : 96) + caption + 38;
     case 'post': return 70 + Math.min(6, Math.ceil((i.text?.length ?? 0) / 34)) * 20 + (media ? w * 0.8 : 0) + caption;
     case 'code': return 60 + Math.min(10, (i.text ?? '').split('\n').length) * 18 + caption;
