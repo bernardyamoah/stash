@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Laptop, type LucideIcon
 import { useEffect, useState } from 'react';
 import { CodeBoxes, ago } from '../settings/Pairing';
 import { KIND_ICON } from '../settings/PairKit';
+import { ABOUT_LINKS } from '../settings/links';
 import { libraryCounts } from '../settings/prefs';
 import { claimCode, createLibrary, forgetDevice, listDevices, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
@@ -15,6 +16,8 @@ import { Dialog, Mark, Toggle } from './ui';
 import { setUpdateProgress, useUpdate } from '../update/store';
 
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
+/** The web build runs in a browser, not on "this Mac". */
+const HERE = tauri ? 'this Mac' : 'this browser';
 
 export const capturePrefs = () => ({ on: pref.get('capture', '1') === '1', linksOnly: pref.get('linksOnly', '0') === '1' });
 export function setCapture(next: { on: boolean; linksOnly: boolean }) {
@@ -104,14 +107,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
           {paired ? (
             <>
               {(devices ?? []).map((d) => (
-                <Row key={d.id} icon={KIND_ICON[d.kind] ?? Laptop} title={d.name} sub={d.current ? 'This computer' : ago(d.lastSeen)}>
+                <Row key={d.id} icon={KIND_ICON[d.kind] ?? Laptop} title={d.name} sub={d.current ? (tauri ? 'This computer' : 'This browser') : ago(d.lastSeen)}>
                   {d.current ? null : <button className="btn btn-quiet press" onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
                 </Row>
               ))}
               <Row icon={QrCode} strong title="Add a device">
                 <button className="btn btn-primary press" onClick={onPair}>Show code</button>
               </Row>
-              <Row icon={Unplug} title="Disconnect this Mac">
+              <Row icon={Unplug} title={`Disconnect ${HERE}`}>
                 <button className="btn btn-danger press" onClick={() => setLeaving(true)}>Disconnect</button>
               </Row>
             </>
@@ -134,24 +137,16 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </div>
       </div>
       {leaving ? (
-        <Dialog title="Disconnect this Mac?" onClose={() => setLeaving(false)} actions={<>
+        <Dialog title={`Disconnect ${HERE}?`} onClose={() => setLeaving(false)} actions={<>
           <button className="btn btn-quiet press" onClick={() => setLeaving(false)}>Cancel</button>
           <button className="btn btn-primary press" onClick={() => unpair().then(() => setLeaving(false)).catch((e) => toast(message(e), { error: true }))}>Disconnect</button>
         </>}>
-          <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Everything saved stays on this Mac. Your other devices keep syncing without it.</span>
+          <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>Everything saved stays on {HERE}. Your other devices keep syncing without it.</span>
         </Dialog>
       ) : null}
     </div>
   );
 }
-
-const REPO = 'https://github.com/bernardyamoah/stash';
-const LINKS: [title: string, value: string | null, url: string][] = [
-  ["What's new", null, `${REPO}/releases`],
-  ['Source code', 'GitHub', REPO],
-  ['Website', 'stash.bernardyamoah.com', 'https://stash.bernardyamoah.com'],
-  ['Licence', null, `${REPO}/blob/main/LICENSE`],
-];
 
 /** D10 About (stash.pen "About · Mac", A · Centred stack), opened from the last Settings row. */
 function About({ onBack }: { onBack: () => void }) {
@@ -182,7 +177,7 @@ function About({ onBack }: { onBack: () => void }) {
           ) : null}
         </Group>
         <Group label="Links">
-          {LINKS.map(([title, v, url]) => (
+          {ABOUT_LINKS.map(({ title, value: v, url }) => (
             <button key={title} className="srow linkrow" onClick={() => openUrl(url)}>
               <span className="grow strong" style={{ fontSize: 15 }}>{title}</span>
               {v ? value(v) : null}

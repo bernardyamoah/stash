@@ -1,10 +1,9 @@
 // A14 Settings (C · Devices page): a full-bleed list under a large app bar. The top row is the library
 // at a glance, the next opens Devices (app/devices.tsx); Saving holds the clipboard offer, the sort
 // toggle and the Quick Settings tile. Values only, no explainers.
-import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Clipboard, CloudCheck, CloudOff, HardDrive, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
+import { Clipboard, CloudCheck, CloudOff, HardDrive, Info, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -22,6 +21,7 @@ import { ListDivider, ListRow, ListSubheader } from '../../ui/m3/List';
 import { TextButton } from '../../ui/m3/TextButton';
 import { Press } from '../../ui/Press';
 import { UpdateRow } from '../../update/UpdateRow';
+import { useUpdate } from '../../update/store';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -49,6 +49,7 @@ export default function SettingsScreen() {
   const paired = pairing.state === 'paired' ? pairing : null;
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [now, setNow] = useState(Date.now);
+  const installed = useUpdate().installed;
 
   const loadDevices = useCallback(() => { if (paired) listDevices().then(setDevices, () => {}); }, [!!paired]);
   useEffect(() => setDevices(null), [loadDevices]); // a new library: never show the old one's devices
@@ -110,7 +111,9 @@ export default function SettingsScreen() {
         <ListRow icon={HardDrive} title="Used" value={used === null ? undefined : formatBytes(used)} />
         <ListRow icon={Trash2} title="Trash" chevron onPress={() => router.push('/trash')} />
 
-        <Text style={[ty.label, styles.version, { color: c.textTertiary }]}>Stash {Constants.expoConfig?.version}</Text>
+
+        <ListDivider />
+        <ListRow icon={Info} title="About Stash" value={installed} chevron onPress={() => router.push('/about')} />
       </Animated.ScrollView>
       <AppBar variant="large" title="Settings" scrollY={bar.scrollY} />
 
@@ -140,7 +143,6 @@ function Radio({ label, on, onPress }: { label: string; on: boolean; onPress: ()
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  version: { textAlign: 'center', paddingTop: 16 },
   radios: { marginHorizontal: -24 },
   radioRow: { height: 56, paddingHorizontal: 24, gap: 16, flexDirection: 'row', alignItems: 'center' },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
