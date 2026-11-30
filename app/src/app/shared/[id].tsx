@@ -11,8 +11,9 @@ import { plural } from '../../organise/data';
 import { Faces, namesLine } from '../../shared/Faces';
 import { InviteSheet } from '../../shared/InviteSheet';
 import { type SharedItem, markSeen, sharedBoard, sharedItems, sharedMedia } from '../../sync/shared';
-import { type as ty, useColors } from '../../theme';
+import { radius, type as ty, useColors } from '../../theme';
 import { Grid } from '../../ui/Grid';
+import { IlloBoard } from '../../ui/Illo';
 import { Press } from '../../ui/Press';
 import { AppBar, useAppBarInset, useAppBarScroll } from '../../ui/m3/AppBar';
 import { IconButton } from '../../ui/m3/IconButton';
@@ -51,7 +52,16 @@ export default function SharedBoardScreen() {
             <Text numberOfLines={1} style={[ty.supporting, { color: c.textSecondary, flex: 1 }]}>{namesLine(names)}</Text>
           </Press>
         }
-        empty={<Text style={[ty.body, styles.empty, { color: c.textSecondary }]}>Nothing here yet.</Text>}
+        // Same empty state as a private board (A08): the illustration carries the screen's one cobalt.
+        empty={
+          <View style={styles.empty}>
+            <IlloBoard />
+            <Text style={[ty.body, { color: c.textPrimary, textAlign: 'center' }]}>Nothing in {board.name} yet.</Text>
+            <Press onPress={() => router.navigate('/')} style={[styles.quiet, { backgroundColor: c.sunken }]}>
+              <Text style={[ty.cardTitle, { color: c.textPrimary }]}>Add from Home</Text>
+            </Press>
+          </View>
+        }
       />
       <AppBar
         variant="large"
@@ -73,5 +83,6 @@ export default function SharedBoardScreen() {
 
 const styles = StyleSheet.create({
   faces: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingHorizontal: 16 },
-  empty: { textAlign: 'center', paddingTop: 48 },
+  empty: { alignItems: 'center', gap: 12, paddingTop: 32, paddingHorizontal: 24 },
+  quiet: { height: 40, borderRadius: radius.button, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
 });
