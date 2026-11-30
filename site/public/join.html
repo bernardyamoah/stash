@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Invite links, /j/<code> (_redirects). Previews read these tags; a person is sent on to the web app's Join. -->
+    <title>Join a board on Stash</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stash" />
+    <meta property="og:title" content="Join a board on Stash" />
+    <meta property="og:description" content="A shared board on Stash." />
+    <meta property="og:image" content="https://stash.bernardyamoah.com/og-invite.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A shared Stash board." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://stash.bernardyamoah.com/og-invite.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Only a well-formed code goes on; anything else lands on the web app's first screen.
+      var code = (location.pathname.match(/^\/j\/([0-9A-Za-z-]{8,9})\/?$/) || [])[1];
+      location.replace('/app/' + (code ? '?join=' + encodeURIComponent(code) : ''));
+    </script>
+  </head>
+  <body style="background:#FAFAFC">
+    <noscript><a href="/app/">Open Stash</a></noscript>
+  </body>
+</html>

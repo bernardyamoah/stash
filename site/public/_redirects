@@ -1,0 +1,2 @@
+# Invite links (stash://join on the web): every /j/<code> serves join.html, which hands the code to the web app.
+/j/*  /join  200
