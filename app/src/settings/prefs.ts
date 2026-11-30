@@ -7,8 +7,9 @@ import { db } from '../db';
 export const onboarded = () => Storage.getItemSync('onboarded') === '1';
 export const setOnboarded = () => Storage.setItemSync('onboarded', '1');
 
-/** Settings > Saving, both on by default. offerClipboard: Home's clipboard row. sortSaves: type and tags on save. */
-export type Pref = 'offerClipboard' | 'sortSaves';
+/** Settings > Saving, all on by default. offerClipboard: Home's clipboard row. sortSaves: type and tags on save.
+ *  fileSaves: a save Jev marks for a board gets filed there when it syncs back (sync/engine.ts fileMarked). */
+export type Pref = 'offerClipboard' | 'sortSaves' | 'fileSaves';
 const listeners = new Set<() => void>();
 export const pref = (key: Pref) => Storage.getItemSync(`pref.${key}`) !== '0';
 export function setPref(key: Pref, on: boolean) {

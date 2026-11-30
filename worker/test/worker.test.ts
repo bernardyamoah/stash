@@ -477,6 +477,33 @@ describe('classifying app saves on sync', () => {
     expect(calls).toBe(1);
   });
 
+  it('marks a save with the board Jev is sure of, for the device to file it', async () => {
+    const jevEnv = { TYPESAFE_API_KEY: 'ts-test-secret-key' };
+    let sure = 0.9;
+    web({
+      'https://api.typesafe.ai/v1/systemone': async () => Response.json({ model: 'jev-1.14.0', answers: {
+        type: { type: 'choice', choice: 'link', confidence: 0.9, probabilities: { link: 0.9 } },
+        board: { type: 'choice', choice: 'pricing', confidence: sure, probabilities: { pricing: sure, none: 1 - sure } },
+      } }),
+    });
+    const now = Date.now();
+    const board = { id: 'pricing', name: 'Pricing', description: 'Pricing pages', created: now, updated: now, deleted: null, items: ['already'] };
+    await call('POST', '/v1/boards', { key: key1, body: { boards: [board] } });
+    const start = await head();
+
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('file1', { created: now, updated: now })] }, env: jevEnv });
+    sure = 0.5;
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('file2', { created: now, updated: now })] }, env: jevEnv });
+    sure = 0.9;
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('already', { created: now, updated: now })] }, env: jevEnv });
+
+    const pulled = (await call('GET', `/v1/items?since=${start}`, { key: key2 })).data.items as Item[];
+    const by = (id: string) => pulled.find((i) => i.id === id);
+    expect(by('file1')?.filedTo).toBe('pricing');
+    expect(by('file2')?.filedTo ?? null).toBeNull(); // not sure enough
+    expect(by('already')?.filedTo ?? null).toBeNull(); // on the board already
+  });
+
   it('asks nothing without TYPESAFE_API_KEY', async () => {
     let calls = 0;
     web({ 'https://api.typesafe.ai/v1/systemone': () => { calls++; return Response.json({}); } });

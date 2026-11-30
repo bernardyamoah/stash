@@ -6,8 +6,9 @@ import { Storage } from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { db, newId, notify, subscribe as onLocalWrite } from '../db';
+import { pref } from '../settings/prefs';
 import {
-  type Deps, type Table, MEDIA, SyncError, backoff, fetchMedia, isMediaType, normalizeUrl, request, syncOnce,
+  type Deps, type Filed, type Table, MEDIA, SyncError, backoff, fetchMedia, isMediaType, normalizeUrl, request, syncOnce,
 } from './engine';
 
 export type Pairing =
@@ -185,6 +186,13 @@ function mediaDir() {
   return dir;
 }
 
+const filedListeners = new Set<(f: Filed[]) => void>();
+/** Saves this device just filed into boards from Jev's marks, for the "Filed in X" snackbar or toast with Undo. */
+export function onFiled(l: (f: Filed[]) => void) {
+  filedListeners.add(l);
+  return () => void filedListeners.delete(l);
+}
+
 function deps(base: string, key: string): Deps {
   const auth = { Authorization: `Bearer ${key}` };
   return {
@@ -192,6 +200,8 @@ function deps(base: string, key: string): Deps {
     api: (path, init) => call(path, init),
     newId,
     onChange: notify,
+    fileSaves: () => pref('fileSaves'),
+    onFiled: (f) => filedListeners.forEach((l) => l(f)),
     cursor: {
       get: (t) => Storage.getItemSync(cursorKey(t)),
       set: (t, c) => Storage.setItemSync(cursorKey(t), c),

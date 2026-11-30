@@ -26,10 +26,14 @@ export type Deps = {
   cursor: { get(table: Table): string | null; set(table: Table, cursor: string): void };
   newId: () => string;
   onChange?: () => void; // pulled rows or downloaded media landed
+  fileSaves?: () => boolean; // Settings: file new saves into the board Jev is sure of
+  onFiled?: (filed: Filed[]) => void;
+  marks?: Map<string, string>; // per round: item id to the board the Worker marked it for (filedTo)
 };
+export type Filed = { itemId: string; boardId: string; boardName: string };
 export type Table = 'items' | 'boards';
 
-export type ServerItem = Omit<Item, 'tags'> & { tags: string[]; updated: number };
+export type ServerItem = Omit<Item, 'tags'> & { tags: string[]; updated: number; filedTo?: string | null };
 export type ServerBoard = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
 type Row = Record<string, Value>;
 
@@ -249,7 +253,29 @@ export function applyItem(d: Deps, it: ServerItem): boolean {
      ON CONFLICT(id) DO UPDATE SET ${ITEM_COLS.filter((k) => k !== 'id').map((k) => `${k} = excluded.${k}`).join(', ')}`,
     ...fromServerItem(it, lookup(d)),
   );
+  if (it.filedTo && !it.deleted) d.marks?.set(it.id, it.filedTo);
   return true;
+}
+
+/** Files each marked item into its board, if that board is here and the item isn't on it yet. Both rows go dirty:
+ *  the board carries the new member, and the item's push drops the mark, so other devices don't file it again. */
+export function fileMarked(d: Deps, marks: Map<string, string>): Filed[] {
+  if (!marks.size || !d.fileSaves?.()) return [];
+  const filed: Filed[] = [];
+  const now = Date.now();
+  d.db.withTransactionSync(() => {
+    for (const [itemId, boardId] of marks) {
+      const b = d.db.getFirstSync<{ name: string }>(
+        `SELECT b.name FROM boards b JOIN items i ON i.id = ? WHERE b.id = ? AND b.deleted IS NULL AND i.deleted IS NULL
+           AND NOT EXISTS (SELECT 1 FROM board_items WHERE board_id = b.id AND item_id = i.id)`, itemId, boardId);
+      if (!b) continue;
+      d.db.runSync('INSERT INTO board_items (board_id, item_id, added) VALUES (?, ?, ?)', boardId, itemId, now);
+      d.db.runSync('UPDATE boards SET updated = MAX(?, updated + 1), dirty = 1 WHERE id = ?', now, boardId);
+      d.db.runSync('UPDATE items SET updated = MAX(?, updated + 1), dirty = 1 WHERE id = ?', now, itemId);
+      filed.push({ itemId, boardId, boardName: b.name });
+    }
+  });
+  return filed;
 }
 
 export function applyBoard(d: Deps, b: ServerBoard): boolean {
@@ -289,11 +315,17 @@ async function pull<T extends { id: string; updated: number }>(d: Deps, table: T
 export const pullItems = (d: Deps) => pull<ServerItem>(d, 'items', applyItem);
 export const pullBoards = (d: Deps) => pull<ServerBoard>(d, 'boards', applyBoard);
 
-/** One round: ours up first, then everyone's down. Items before boards, so memberships find their items. */
+/** One round: ours up first, then everyone's down. Items before boards, so memberships find their items,
+ *  and filing after both, so a marked item finds a board that arrived in the same round. */
 export async function syncOnce(d: Deps) {
   const pushed = (await pushItems(d)) + (await pushBoards(d));
-  const pulled = (await pullItems(d)) + (await pullBoards(d));
-  return { pushed, pulled };
+  const marks = new Map<string, string>();
+  const run = { ...d, marks };
+  const pulled = (await pullItems(run)) + (await pullBoards(run));
+  // shortcut: two devices that pull a marked item before either pushes both file it; fine unless Undo races that window
+  const filed = fileMarked(d, marks);
+  if (filed.length) { d.onChange?.(); d.onFiled?.(filed); }
+  return { pushed, pulled, filed: filed.length };
 }
 
 // ── Media from other devices ─────────────────────────────────────────────

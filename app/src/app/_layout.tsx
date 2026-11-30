@@ -4,9 +4,11 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { startSync, usePairing } from '../sync';
+import { removeFromBoard } from '../db';
+import { plural } from '../organise/data';
+import { onFiled, startSync, usePairing } from '../sync';
 import { useColors } from '../theme';
-import { SnackHost } from '../ui/Snackbar';
+import { SnackHost, snack } from '../ui/Snackbar';
 import { checkForUpdate } from '../update/store';
 import { APK } from '../update/UpdateRow';
 
@@ -15,6 +17,10 @@ export default function RootLayout() {
   const paired = usePairing().state === 'paired';
   useEffect(() => void SystemUI.setBackgroundColorAsync(c.bg), [c.bg]);
   useEffect(() => (paired ? startSync() : undefined), [paired]);
+  useEffect(() => onFiled((f) => snack({
+    text: f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`,
+    undo: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])),
+  })), []);
   useEffect(() => {
     void checkForUpdate(APK);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void checkForUpdate(APK));

@@ -19,6 +19,9 @@ export type Item = {
   source: string | null; media: string | null; file: string | null; duration: number | null;
   w: number | null; h: number | null; icon: string | null; thumb: string | null; readMin: number | null;
   tags: string[]; note: string | null; created: number; updated: number; deleted: number | null;
+  /** The board Jev is sure this belongs on (at least 0.8). Only the Worker sets it; the device that pulls it first
+   *  files the item there, unless its "File new saves into boards" switch is off, and offers Undo. */
+  filedTo?: string | null;
 };
 type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
 type Device = { id: string; key_hash: string; last_seen: number };
@@ -553,7 +556,7 @@ async function save(req: Request, env: Env) {
 
   item.type = fallback.type;
   const v = await decide(env, item, fallback, fixed);
-  Object.assign(item, { type: v.type, tags: v.tags });
+  Object.assign(item, { type: v.type, tags: v.tags, filedTo: v.classification.board?.id ?? null });
   await writeRows(env, 'items', [item]);
   return json({ status: 'saved', item, classification: v.classification });
 }
@@ -574,6 +577,11 @@ async function reclassify(env: Env, itemId: string) {
   return json(done);
 }
 
+const onBoard = async (env: Env, boardId: string, itemId: string) => {
+  const row = await env.DB.prepare('SELECT data FROM boards WHERE id = ?').bind(boardId).first<{ data: string }>();
+  return !!row && (JSON.parse(row.data) as Board).items.includes(itemId);
+};
+
 /** Classifies a stored item again and writes it back: always when asked for (`always`), else only when its type or
  *  tags change, so a sync doesn't send unchanged items back round. Null when it's gone. */
 async function classifyItem(env: Env, itemId: string, always = false): Promise<{ item: Item; classification: Classification } | null> {
@@ -586,8 +594,10 @@ async function classifyItem(env: Env, itemId: string, always = false): Promise<{
   const v = await decide(env, item, { type: item.type, tags: tagsFor(item.title, item.text, item.url), classification: keep });
   // Tags already on the item may be the user's own, so they stay.
   const tags = [...new Set([...item.tags, ...v.tags])];
-  if (!always && v.type === item.type && tags.length === item.tags.length) return { item, classification: v.classification };
-  const next: Item = { ...item, type: v.type, tags, updated: Math.max(Date.now(), item.updated + 1) };
+  const board = v.classification.board?.id ?? null;
+  const filedTo = board && !(await onBoard(env, board, item.id)) ? board : (item.filedTo ?? null);
+  if (!always && v.type === item.type && tags.length === item.tags.length && filedTo === (item.filedTo ?? null)) return { item, classification: v.classification };
+  const next: Item = { ...item, type: v.type, tags, filedTo, updated: Math.max(Date.now(), item.updated + 1) };
   await writeRows(env, 'items', [next]);
   return { item: next, classification: v.classification };
 }

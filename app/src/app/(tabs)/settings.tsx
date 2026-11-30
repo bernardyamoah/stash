@@ -3,7 +3,7 @@
 // toggle and the Quick Settings tile. Values only, no explainers.
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Clipboard, CloudCheck, CloudOff, HardDrive, Info, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
+import { Clipboard, CloudCheck, CloudOff, HardDrive, Info, LayoutGrid, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -44,6 +44,7 @@ export default function SettingsScreen() {
   const [picking, setPicking] = useState(false);
   const offer = usePref('offerClipboard');
   const sort = usePref('sortSaves');
+  const file = usePref('fileSaves');
   const [tile, setTile] = useState(tileOffer);
   const pairing = usePairing();
   const paired = pairing.state === 'paired' ? pairing : null;
@@ -98,6 +99,9 @@ export default function SettingsScreen() {
         <ListSubheader title="Saving" />
         <ListRow icon={Clipboard} title="Offer what I copied" toggle={{ value: offer, onValueChange: (v) => setPref('offerClipboard', v) }} />
         <ListRow icon={Shapes} title="Sort new saves" toggle={{ value: sort, onValueChange: (v) => setPref('sortSaves', v) }} />
+        {paired ? (
+          <ListRow icon={LayoutGrid} title="File new saves into boards" toggle={{ value: file, onValueChange: (v) => setPref('fileSaves', v) }} />
+        ) : null}
         {tile ? (
           <ListRow icon={PanelTop} title="Quick Settings tile" trailing={<TextButton label="Add" tone="primary" onPress={addTile} />} />
         ) : null}

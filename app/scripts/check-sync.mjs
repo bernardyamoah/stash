@@ -218,7 +218,40 @@ function fakeDeps(db, pages = {}) {
   assert.deepEqual([item(db, 'r1').media, item(db, 'r1').dirty], ['file:///dl/zz', 0]);
   assert.equal(db.getFirstSync("SELECT uri FROM sync_media WHERE path = '/v1/media/zz'").uri, 'file:///dl/zz');
 }
-console.log('sync: pure logic, migration, push/pull/media ok');
+// ── Jev's board marks: the device files the item, once, and only with the switch on ─────
+
+{
+  const db = openDb();
+  local.insert(db, { id: 'i1' }, 1000);
+  local.insert(db, { id: 'i2' }, 1000);
+  local.insert(db, { id: 'i3' }, 1000);
+  db.runSync('UPDATE items SET dirty = 0');
+  const srv = (id, filedTo, extra = {}) => ({ id, type: 'link', status: 'ready', tags: [], created: 1000, updated: 5000, deleted: null, filedTo, ...extra });
+  const pages = {
+    items: [{ after: null, cursor: '1', rows: [srv('i1', 'b1'), srv('i2', 'gone'), srv('i3', 'b1', { deleted: 4000 })] }],
+    boards: [{ after: null, cursor: '1', rows: [{ id: 'b1', name: 'Pricing', description: null, created: 900, updated: 900, deleted: null, items: [] }] }],
+  };
+  const off = fakeDeps(openDb(), pages);
+  local.insert(off.d.db, { id: 'i1' }, 1000);
+  off.d.fileSaves = () => false;
+  assert.equal((await E.syncOnce(off.d)).filed, 0, 'switch off: nothing filed');
+
+  const f = fakeDeps(db, pages);
+  let shown = null;
+  f.d.fileSaves = () => true;
+  f.d.onFiled = (x) => { shown = x; };
+  const r = await E.syncOnce(f.d);
+  assert.equal(r.filed, 1, 'board that arrived in the same round is found; unknown board and trashed item skipped');
+  assert.deepEqual(shown, [{ itemId: 'i1', boardId: 'b1', boardName: 'Pricing' }]);
+  assert.deepEqual(members(db, 'b1'), ['i1']);
+  assert.equal(db.getFirstSync('SELECT dirty FROM boards WHERE id = ?', 'b1').dirty, 1, 'the board pushes its new member');
+  assert.equal(item(db, 'i1').dirty, 1, "the item pushes too, which drops the Worker's mark");
+  assert.ok(item(db, 'i1').updated > 5000);
+
+  assert.deepEqual(E.fileMarked(f.d, new Map([['i1', 'b1']])), [], 'already on the board: not filed twice');
+}
+
+console.log('sync: pure logic, migration, push/pull/media, filing ok');
 
 // ── End to end: two fake devices against a local Worker ──────────────────
 
