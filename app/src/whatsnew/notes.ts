@@ -1,12 +1,27 @@
 // What's new, newest first (stash.pen "What's new variants"). Every release adds its entry here, written with
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. See AGENTS.md, "Every release".
-import { BookOpen, KeyRound, type LucideIcon, MessageSquare, SlidersHorizontal, SquarePlus } from 'lucide-react-native';
+import { Bell, BookOpen, KeyRound, type LucideIcon, MessageSquare, SlidersHorizontal, SquarePlus, UserPlus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number } };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.4.15',
+    date: '30 Nov',
+    notes: [
+      {
+        title: 'Share a board', line: 'Send a link and friends join with just a name. Each card says who added it.', icon: Users,
+        picture: { light: require('../../assets/whatsnew/shared-boards.png'), dark: require('../../assets/whatsnew/shared-boards-dark.png') },
+      },
+      {
+        title: 'Know when friends add', line: 'Get a notification when someone adds to a board or invites you.', icon: Bell,
+        picture: { light: require('../../assets/whatsnew/friend-notifications.png'), dark: require('../../assets/whatsnew/friend-notifications-dark.png') },
+      },
+      { title: 'Invite from the app', line: 'Ask anyone you already share a board with. No link to send.', icon: UserPlus },
+    ],
+  },
   {
     version: '0.4.14',
     date: '30 Nov',
