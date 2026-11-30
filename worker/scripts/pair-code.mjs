@@ -13,10 +13,13 @@ const d1 = (sql) => {
   return JSON.parse(out)[0].results;
 };
 
-// pair_codes.created_by must name a device; the one seen last is as good as any.
-const [device] = d1('SELECT id, name FROM devices ORDER BY last_seen DESC LIMIT 1');
+// pair_codes.created_by must name a device, and the new device joins that device's library. This is for the
+// library that predates per-person libraries (the owner's); anyone else uses their recovery code.
+const [device] = d1(
+  'SELECT d.id, d.name FROM devices d JOIN libraries l ON l.id = d.library WHERE l.legacy = 1 ORDER BY d.last_seen DESC LIMIT 1',
+);
 if (!device) {
-  console.error('This library has no devices. Start fresh on a device instead.');
+  console.error('No device in the original library. Use the recovery code, or start fresh on a device.');
   process.exit(1);
 }
 const code = [...randomBytes(8)].map((b) => CROCKFORD[b & 31]).join('');

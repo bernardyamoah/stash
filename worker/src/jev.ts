@@ -44,17 +44,17 @@ export function rules(input: { url?: string | null; text?: string | null; ogType
 }
 
 /** Jev's answer, or null when there is no key or the call fails (the caller then keeps the rules). */
-export async function jev(env: Env, item: Item): Promise<Verdict | null> {
+export async function jev(env: Env, item: Item, library: string): Promise<Verdict | null> {
   const key = env.TYPESAFE_API_KEY;
   if (!key) return null;
 
-  // The vocabulary is the seed list plus every tag already in the library.
+  // The vocabulary is the seed list plus every tag already in this library.
   const own = await env.DB.prepare(
-    `SELECT DISTINCT t.value AS tag FROM items, json_each(items.data, '$.tags') t WHERE items.deleted IS NULL LIMIT 200`,
-  ).all<{ tag: string }>();
+    `SELECT DISTINCT t.value AS tag FROM items, json_each(items.data, '$.tags') t WHERE items.library = ? AND items.deleted IS NULL LIMIT 200`,
+  ).bind(library).all<{ tag: string }>();
   const vocab = [...new Set([...Object.keys(TAGS), ...own.results.map((r) => r.tag)])].slice(0, 120);
   const boards = (
-    await env.DB.prepare('SELECT data FROM boards WHERE deleted IS NULL LIMIT 200').all<{ data: string }>()
+    await env.DB.prepare('SELECT data FROM boards WHERE library = ? AND deleted IS NULL LIMIT 200').bind(library).all<{ data: string }>()
   ).results.map((r) => JSON.parse(r.data) as { id: string; name: string; description: string | null });
 
   const questions: Record<string, unknown> = {

@@ -5,8 +5,8 @@ compatibility_date = "2026-11-01"
 # Served at https://stash.bernardyamoah.com/api/v1/... The rest of that hostname is
 # the Pages site, so the route claims /api/* only; the Worker strips the prefix.
 routes = [{ pattern = "stash.bernardyamoah.com/api/*", zone_name = "bernardyamoah.com" }]
-# No workers.dev or preview URLs: one public address, and POST /v1/library is open
-# until the first device claims it.
+# No workers.dev or preview URLs: one public address. POST /v1/library is open to anyone
+# and makes a new library each time, within the daily limits in src/index.ts.
 workers_dev = false
 preview_urls = false
 

@@ -4,7 +4,7 @@
 // opens this screen too.
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronRight, type LucideIcon, Plus, ScanLine } from 'lucide-react-native';
+import { ChevronRight, CircleX, type LucideIcon, Plus, ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { ErrorLine, type Fail, Quiet, Swap, YoureSet, finishPairing } from '../s
 import { deviceName } from '../settings/Pairing';
 import { RecoveryCode } from '../settings/Recovery';
 import { connectFirstDevice } from '../sync';
+import { SyncError } from '../sync/engine';
 import { font, type as ty, useColors } from '../theme';
 import { Spinner } from '../ui/Card';
 import { Press } from '../ui/Press';
@@ -35,9 +36,13 @@ export default function FirstLaunch() {
       StashShare.haptic('confirm');
       if (code) setRecovery(code);
       else youreSet();
-    } catch {
-      // The built-in server already holds someone's library (409), or can't be reached: start on this phone
-      // alone. Sync can come later, from Settings, with a code from another device or an own server.
+    } catch (e) {
+      // Can't reach the library (offline): start on this phone alone; sync can come later from Settings.
+      // Anything the library refused (such as its daily limit on new libraries) is said here instead.
+      if (e instanceof SyncError && e.status !== 0) {
+        setFail({ kind: 'other', text: e.message, icon: CircleX });
+        return;
+      }
       StashShare.haptic('confirm');
       finishPairing();
     } finally {

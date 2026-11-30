@@ -327,14 +327,14 @@ async function devices(base, state) {
   local.insert(A.db, { id: 'p1', type: 'image', media: pathToFileURL(join(A.dir, 'p1.img')).href, tags: ['Refs'] }, t0);
   local.board(A.db, 'bd', 'Moodboard', t0);
   local.add(A.db, 'bd', 'p1', t0 + 1);
-  assert.deepEqual(await E.syncOnce(A.deps), { pushed: 2, pulled: 0 }, 'A\'s own rows come back once and are skipped');
+  assert.deepEqual(await E.syncOnce(A.deps), { pushed: 2, pulled: 0, filed: 0 }, 'A\'s own rows come back once and are skipped');
 
   const onServer = (await E.request(base, '/v1/items', { key: A.key })).items[0];
   assert.match(onServer.media, /^\/v1\/media\/a/, 'the library copy points at the upload');
   assert.equal(item(A.db, 'p1').media.startsWith('file://'), true, 'A keeps its file');
 
   // B pulls it, the board and its membership, then downloads the picture.
-  assert.deepEqual(await E.syncOnce(B.deps), { pushed: 0, pulled: 2 });
+  assert.deepEqual(await E.syncOnce(B.deps), { pushed: 0, pulled: 2, filed: 0 });
   assert.equal(item(B.db, 'p1').media, onServer.media);
   assert.deepEqual(members(B.db, 'bd'), ['p1']);
   assert.equal(await E.fetchMedia(B.deps, new Set()), 1);

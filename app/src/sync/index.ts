@@ -111,9 +111,9 @@ export const recoveryMade = async () => (await call<{ made: number | null }>('/v
 export const newRecoveryCode = async () => (await call<{ code: string; made: number }>('/v1/recovery', { method: 'POST' })).code;
 
 /**
- * "No, start fresh" (or "Use your own server" with `ownServer`): creates the library for this first device.
- * An own server is kept once it answers, so typed codes go there too. 409 means the library already has
- * devices: the message tells the person to scan a code from one of them.
+ * "No, start fresh" (or "Use your own server" with `ownServer`): creates a new library with this device as its
+ * first. An own server is kept once it answers, so typed codes go there too. Only an own server still on a
+ * single-library Worker answers 409 (it already has a library): the message tells the person to scan a code.
  */
 export async function connectFirstDevice(deviceName: string, ownServer?: string): Promise<string | null> {
   const base = ownServer ? normalizeUrl(ownServer) : libraryUrl();

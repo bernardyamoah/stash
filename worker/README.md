@@ -1,6 +1,6 @@
 # Stash sync Worker
 
-The one personal backend behind Stash: devices, pairing codes, items and boards in D1, media in R2, and server-side saving for the extension and desktop. The contract is [API.md](API.md).
+The backend behind Stash, one library per person with no accounts: devices, pairing codes, items and boards in D1, media in R2, and server-side saving for the extension and desktop. A device key resolves to its library; every query is scoped to it. The contract is [API.md](API.md).
 
 ## Run it locally
 
@@ -12,7 +12,7 @@ npm test        # runs the suite inside workerd with its own local D1 and R2
 
 Everything stays on this Mac: `wrangler dev --local` keeps D1 and R2 under `.wrangler/state`. Delete that folder to start from an empty library.
 
-Make the first device:
+Make a library and its first device (each call makes a new one):
 
 ```bash
 curl -X POST http://localhost:8787/v1/library \

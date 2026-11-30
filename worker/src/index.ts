@@ -1,5 +1,6 @@
-// Stash sync Worker: one personal library, no accounts (brief A1). The contract
-// is API.md; keep the two in step.
+// Stash sync Worker: one library per person, no accounts (brief A1). A device key
+// resolves to its library and every query is scoped to it. The contract is API.md;
+// keep the two in step.
 import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Classification, type Verdict, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
@@ -24,7 +25,8 @@ export type Item = {
   filedTo?: string | null;
 };
 type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
-type Device = { id: string; key_hash: string; last_seen: number };
+/** The calling device and its library. legacy: the library from before libraries (bare R2 keys, no per-library caps). */
+type Me = { id: string; key_hash: string; last_seen: number; library: string; legacy: number };
 
 const KINDS = ['phone', 'desktop', 'extension'];
 const TYPES: ItemType[] = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', 'quote', 'note', 'code', 'colour'];
@@ -34,6 +36,14 @@ const CODE_TTL = 10 * 60_000;
 const MAX_BAD_CLAIMS = 10; // per IP per hour
 const MAX_MEDIA = 100 * 1024 * 1024; // Cloudflare's own request limit on Free and Pro
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+// Limits that keep a free, open Worker's cost bounded. The legacy library skips the per-library ones.
+const MAX_LIBRARIES_PER_IP = 3; // per day
+const MAX_LIBRARIES_PER_DAY = 200; // all IPs together
+const MAX_ROWS = { items: 10_000, boards: 1_000 }; // per library
+const MAX_LIBRARY_MEDIA = 1024 ** 3; // 1 GB stored per library
+const JEV_PER_LIBRARY = 100; // per UTC day; past it the rules classify
+const JEV_PER_DAY = 2_000; // all libraries together
+const DAY = 86_400_000;
 
 // ── HTTP ─────────────────────────────────────────────────────────────────
 
@@ -99,23 +109,23 @@ async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Re
 
   if (m === 'POST' && path === '/v1/pair') return pair(env, me);
   if (path === '/v1/recovery') {
-    if (m === 'GET') return recoveryMade(env);
-    if (m === 'POST') return newRecovery(env);
+    if (m === 'GET') return recoveryMade(env, me);
+    if (m === 'POST') return newRecovery(env, me);
   }
   if (m === 'GET' && path === '/v1/devices') return devices(env, me);
   if (m === 'PATCH' && path === '/v1/devices/me') return rename(req, env, me);
-  if (m === 'DELETE' && (id = param(/^\/v1\/devices\/([^/]+)$/))) return forget(env, id);
+  if (m === 'DELETE' && (id = param(/^\/v1\/devices\/([^/]+)$/))) return forget(env, me, id);
   if (path === '/v1/items' || path === '/v1/boards') {
     const table = path === '/v1/items' ? 'items' : 'boards';
-    if (m === 'GET') return pull(env, table, url.searchParams.get('since'));
-    if (m === 'POST') return push(req, env, table, ctx);
+    if (m === 'GET') return pull(env, me, table, url.searchParams.get('since'));
+    if (m === 'POST') return push(req, env, me, table, ctx);
   }
-  if (m === 'POST' && (id = param(/^\/v1\/items\/([^/]+)\/classify$/))) return reclassify(env, id);
+  if (m === 'POST' && (id = param(/^\/v1\/items\/([^/]+)\/classify$/))) return reclassify(env, me, id);
   if ((id = param(/^\/v1\/media\/([^/]+)$/))) {
-    if (m === 'PUT') return putMedia(req, env, id);
-    if (m === 'GET') return getMedia(env, id);
+    if (m === 'PUT') return putMedia(req, env, me, id);
+    if (m === 'GET') return getMedia(env, me, id);
   }
-  if (m === 'POST' && path === '/v1/save') return save(req, env);
+  if (m === 'POST' && path === '/v1/save') return save(req, env, me);
   if (m === 'POST' && path === '/v1/unfurl') return unfurlRoute(req, env);
   return fail(404, 'not_found', 'No such route');
 }
@@ -233,11 +243,13 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function authenticate(req: Request, env: Env): Promise<Device> {
+async function authenticate(req: Request, env: Env): Promise<Me> {
   const key = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (!key) return fail(401, 'unauthorized', 'Send Authorization: Bearer <deviceKey>');
   const hash = await sha256(key);
-  const dev = await env.DB.prepare('SELECT id, key_hash, last_seen FROM devices WHERE key_hash = ?').bind(hash).first<Device>();
+  const dev = await env.DB.prepare(
+    `SELECT d.id, d.key_hash, d.last_seen, d.library, l.legacy FROM devices d JOIN libraries l ON l.id = d.library WHERE d.key_hash = ?`,
+  ).bind(hash).first<Me>();
   // The lookup is by hash; the compare is constant-time anyway, so nothing depends on how much matched.
   if (!dev || !crypto.subtle.timingSafeEqual(enc.encode(dev.key_hash), enc.encode(hash))) {
     return fail(401, 'unauthorized', 'Unknown or revoked device key');
@@ -254,25 +266,27 @@ async function newDevice(b: Obj) {
   return { deviceId: crypto.randomUUID(), deviceKey, name, kind, keyHash: await sha256(deviceKey) };
 }
 
-const insertDevice = (env: Env, d: Awaited<ReturnType<typeof newDevice>>, now: number, onlyIfNoLibrary = false) =>
-  env.DB.prepare(
-    `INSERT INTO devices (id, name, kind, key_hash, created, last_seen) SELECT ?1, ?2, ?3, ?4, ?5, ?5
-     ${onlyIfNoLibrary ? 'WHERE NOT EXISTS (SELECT 1 FROM library)' : ''}`,
-  ).bind(d.deviceId, d.name, d.kind, d.keyHash, now);
+const insertDevice = (env: Env, d: Awaited<ReturnType<typeof newDevice>>, library: string, now: number) =>
+  env.DB.prepare('INSERT INTO devices (id, name, kind, key_hash, created, last_seen, library) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)')
+    .bind(d.deviceId, d.name, d.kind, d.keyHash, now, library);
 
+/** Always a new library with this device as its first; other devices join it by pairing code or recovery code. */
 async function createLibrary(req: Request, env: Env) {
   const d = await newDevice(await body(req));
+  const ip = req.headers.get('cf-connecting-ip') ?? 'local';
   const now = Date.now();
-  // One transaction: the device lands only if no library existed, then the library row is made.
+  const made = await env.DB.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(ip = ?), 0) AS mine FROM library_creations WHERE at > ?')
+    .bind(ip, now - DAY).first<{ total: number; mine: number }>();
+  if ((made?.mine ?? 0) >= MAX_LIBRARIES_PER_IP) fail(429, 'too_many_libraries', 'Enough new libraries from this network today. Try again tomorrow, or pair with a device that has one.');
+  if ((made?.total ?? 0) >= MAX_LIBRARIES_PER_DAY) fail(429, 'too_many_libraries', 'Stash is not making new libraries right now. Try again tomorrow.');
+  const library = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
   const recovery = recoveryCode();
-  const [added] = await env.DB.batch([
-    insertDevice(env, d, now, true),
-    env.DB.prepare('INSERT OR IGNORE INTO library (id, created) VALUES (1, ?)').bind(now),
-    // Only when this call made the device above: a refused second call must not replace the code.
-    env.DB.prepare('UPDATE library SET recovery_hash = ?, recovery_made = ? WHERE id = 1 AND EXISTS (SELECT 1 FROM devices WHERE id = ?)')
-      .bind(await sha256(recovery), now, d.deviceId),
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM library_creations WHERE at < ?').bind(now - DAY),
+    env.DB.prepare('INSERT INTO library_creations (ip, at) VALUES (?, ?)').bind(ip, now),
+    env.DB.prepare('INSERT INTO libraries (id, created, recovery_hash, recovery_made) VALUES (?, ?, ?, ?)').bind(library, now, await sha256(recovery), now),
+    insertDevice(env, d, library, now),
   ]);
-  if (!added.meta.changes) fail(409, 'library_exists', 'This Worker already has a library. Pair from a device that is in it.');
   return json({ deviceKey: d.deviceKey, deviceId: d.deviceId, recoveryCode: grouped(recovery) }, 201);
 }
 
@@ -282,20 +296,20 @@ const grouped = (code: string) => code.match(/.{4}/g)!.join('-');
 /** 16 characters (80 bits): a pairing code's alphabet, twice the length, and it doesn't expire. */
 const recoveryCode = () => crockford(16);
 
-async function recoveryMade(env: Env) {
-  const row = await env.DB.prepare('SELECT recovery_made AS made FROM library WHERE id = 1').first<{ made: number | null }>();
+async function recoveryMade(env: Env, me: Me) {
+  const row = await env.DB.prepare('SELECT recovery_made AS made FROM libraries WHERE id = ?').bind(me.library).first<{ made: number | null }>();
   return json({ made: row?.made ?? null });
 }
 
 /** Replaces the recovery code; the old one stops working. Shown once, like the first. */
-async function newRecovery(env: Env) {
+async function newRecovery(env: Env, me: Me) {
   const code = recoveryCode();
   const made = Date.now();
-  await env.DB.prepare('UPDATE library SET recovery_hash = ?, recovery_made = ? WHERE id = 1').bind(await sha256(code), made).run();
+  await env.DB.prepare('UPDATE libraries SET recovery_hash = ?, recovery_made = ? WHERE id = ?').bind(await sha256(code), made, me.library).run();
   return json({ code: grouped(code), made });
 }
 
-async function pair(env: Env, me: Device) {
+async function pair(env: Env, me: Me) {
   const code = crockford(8);
   const now = Date.now();
   const expiresAt = now + CODE_TTL;
@@ -326,47 +340,51 @@ async function claim(req: Request, env: Env) {
   }
   const hash = await sha256(code);
   if (code.length === 16) {
-    const ok = await env.DB.prepare('SELECT 1 FROM library WHERE id = 1 AND recovery_hash = ?').bind(hash).first();
-    if (!ok) {
+    const lib = await env.DB.prepare('SELECT id FROM libraries WHERE recovery_hash = ?').bind(hash).first<{ id: string }>();
+    if (!lib) {
       await strike();
       fail(404, 'bad_code', 'No such recovery code. Check it and try again.');
     }
-    await insertDevice(env, d, now).run();
+    await insertDevice(env, d, lib!.id, now).run();
     return json({ deviceKey: d.deviceKey, deviceId: d.deviceId });
   }
-  const won = await env.DB.prepare('UPDATE pair_codes SET used = ?1 WHERE code_hash = ?2 AND used IS NULL AND expires > ?1 RETURNING code_hash')
-    .bind(now, hash).first();
-  if (!won) {
+  // The new device joins the library of the device that made the code.
+  const won = await env.DB.prepare(
+    `UPDATE pair_codes SET used = ?1 WHERE code_hash = ?2 AND used IS NULL AND expires > ?1
+     RETURNING (SELECT library FROM devices WHERE devices.id = pair_codes.created_by) AS library`,
+  ).bind(now, hash).first<{ library: string | null }>();
+  if (!won?.library) {
     await strike();
     const known = await env.DB.prepare('SELECT 1 FROM pair_codes WHERE code_hash = ?').bind(hash).first();
     if (known) fail(410, 'code_expired', 'That code has expired or was already used. Make a new one.');
     fail(404, 'bad_code', 'No such code. Check it and try again.');
   }
-  await insertDevice(env, d, now).run();
+  await insertDevice(env, d, won!.library!, now).run();
   return json({ deviceKey: d.deviceKey, deviceId: d.deviceId });
 }
 
-async function devices(env: Env, me: Device) {
-  const { results } = await env.DB.prepare('SELECT id, name, kind, created, last_seen AS lastSeen FROM devices ORDER BY created')
-    .all<{ id: string; name: string; kind: string; created: number; lastSeen: number }>();
+async function devices(env: Env, me: Me) {
+  const { results } = await env.DB.prepare('SELECT id, name, kind, created, last_seen AS lastSeen FROM devices WHERE library = ? ORDER BY created')
+    .bind(me.library).all<{ id: string; name: string; kind: string; created: number; lastSeen: number }>();
   return json({ devices: results.map((d) => ({ ...d, current: d.id === me.id })) });
 }
 
 /** Renames the calling device; the others see the new name on their next device list. */
-async function rename(req: Request, env: Env, me: Device) {
+async function rename(req: Request, env: Env, me: Me) {
   const name = need(str((await body(req)).name, 'name', 60)?.trim() ?? null, 'name');
   await env.DB.prepare('UPDATE devices SET name = ? WHERE id = ?').bind(name, me.id).run();
   return json({ name });
 }
 
-async function forget(env: Env, deviceId: string) {
+/** Forgets a device in the caller's library; any other id is 404. */
+async function forget(env: Env, me: Me, deviceId: string) {
   // Never the last device: with no device left, nobody could pair again.
   const [gone] = await env.DB.batch([
-    env.DB.prepare('DELETE FROM devices WHERE id = ? AND (SELECT COUNT(*) FROM devices) > 1').bind(deviceId),
+    env.DB.prepare('DELETE FROM devices WHERE id = ?1 AND library = ?2 AND (SELECT COUNT(*) FROM devices WHERE library = ?2) > 1').bind(deviceId, me.library),
     env.DB.prepare('DELETE FROM pair_codes WHERE created_by = ? AND NOT EXISTS (SELECT 1 FROM devices WHERE id = ?)').bind(deviceId, deviceId),
   ]);
   if (!gone.meta.changes) {
-    const exists = await env.DB.prepare('SELECT 1 FROM devices WHERE id = ?').bind(deviceId).first();
+    const exists = await env.DB.prepare('SELECT 1 FROM devices WHERE id = ? AND library = ?').bind(deviceId, me.library).first();
     if (exists) fail(409, 'last_device', 'This is the only device in the library. Pair another one first.');
     fail(404, 'not_found', 'No such device');
   }
@@ -378,34 +396,48 @@ async function forget(env: Env, deviceId: string) {
 type Table = 'items' | 'boards';
 
 /** Last write wins on updated; a write that wins takes the next seq, which is what the cursor follows. */
-const upsertStmt = (env: Env, table: Table, row: Item | Board) =>
+// seq is one counter across libraries; a library's cursor only ever reads its own rows.
+const upsertStmt = (env: Env, library: string, table: Table, row: Item | Board) =>
   env.DB.prepare(
-    `INSERT INTO ${table} (id, seq, data) VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM ${table}), ?2)
-     ON CONFLICT (id) DO UPDATE SET seq = excluded.seq, data = excluded.data
+    `INSERT INTO ${table} (library, id, seq, data) VALUES (?1, ?2, (SELECT COALESCE(MAX(seq), 0) + 1 FROM ${table}), ?3)
+     ON CONFLICT (library, id) DO UPDATE SET seq = excluded.seq, data = excluded.data
      WHERE json_extract(excluded.data, '$.updated') > ${table}.updated`,
-  ).bind(row.id, JSON.stringify(row));
+  ).bind(library, row.id, JSON.stringify(row));
 
-async function writeRows(env: Env, table: Table, rows: (Item | Board)[]): Promise<string> {
-  const head = env.DB.prepare(`SELECT COALESCE(MAX(seq), 0) AS head FROM ${table}`);
-  const results = await env.DB.batch([...rows.map((r) => upsertStmt(env, table, r)), head]);
+async function writeRows(env: Env, library: string, table: Table, rows: (Item | Board)[]): Promise<string> {
+  const head = env.DB.prepare(`SELECT COALESCE(MAX(seq), 0) AS head FROM ${table} WHERE library = ?`).bind(library);
+  const results = await env.DB.batch([...rows.map((r) => upsertStmt(env, library, table, r)), head]);
   return String((results.at(-1)!.results[0] as { head: number }).head);
 }
 
-async function pull(env: Env, table: Table, since: string | null) {
+/** Refuses a write that would add rows past the library's cap. Edits and deletes of rows it has always go through. */
+async function room(env: Env, me: Me, table: Table, rows: (Item | Board)[]) {
+  if (me.legacy || !rows.length) return;
+  const r = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM ${table} WHERE library = ?1) AS n,
+            (SELECT COUNT(*) FROM ${table} WHERE library = ?1 AND id IN (SELECT value FROM json_each(?2))) AS known`,
+  ).bind(me.library, JSON.stringify(rows.map((x) => x.id))).first<{ n: number; known: number }>();
+  if (r!.n + rows.length - r!.known > MAX_ROWS[table]) {
+    fail(413, 'library_full', `A library holds at most ${MAX_ROWS[table].toLocaleString('en')} ${table}. Delete some to add more.`);
+  }
+}
+
+async function pull(env: Env, me: Me, table: Table, since: string | null) {
   if (since !== null && !/^\d{1,15}$/.test(since)) bad('since must be a cursor from an earlier response');
   const after = Number(since ?? 0);
-  const { results } = await env.DB.prepare(`SELECT seq, data FROM ${table} WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`)
-    .bind(after).all<{ seq: number; data: string }>();
+  const { results } = await env.DB.prepare(`SELECT seq, data FROM ${table} WHERE library = ? AND seq > ? ORDER BY seq LIMIT ${PAGE}`)
+    .bind(me.library, after).all<{ seq: number; data: string }>();
   return json({ [table]: results.map((r) => JSON.parse(r.data)), cursor: String(results.at(-1)?.seq ?? after) });
 }
 
-async function push(req: Request, env: Env, table: Table, ctx?: ExecutionContext) {
+async function push(req: Request, env: Env, me: Me, table: Table, ctx?: ExecutionContext) {
   const list = (await body(req))[table];
   if (!Array.isArray(list) || list.length > PAGE) bad(`${table} must be an array of at most ${PAGE}`);
   const rows = (list as unknown[]).map((x, i) => (table === 'items' ? cleanItem : cleanBoard)(x, `${table}[${i}]`));
-  const cursor = await writeRows(env, table, rows);
+  await room(env, me, table, rows);
+  const cursor = await writeRows(env, me.library, table, rows);
   if (table === 'items' && env.TYPESAFE_API_KEY) {
-    const work = classifySynced(env, rows as Item[]);
+    const work = classifySynced(env, me, rows as Item[]);
     if (ctx) ctx.waitUntil(work);
     else await work; // no execution context (the tests): run it before answering
   }
@@ -418,15 +450,15 @@ const SYNC_MAX = 20;
 /** App saves reach the Worker by sync, not /v1/save, so Jev classifies each new one here: the first push
  *  that has it ready, once (the `classified` table), and the result syncs back to every device. Items older
  *  than a day (a first sync of a whole library) are left alone, and a push asks Jev about 20 at most. */
-async function classifySynced(env: Env, rows: Item[]) {
+async function classifySynced(env: Env, me: Me, rows: Item[]) {
   const fresh = rows
     .filter((r) => !r.deleted && r.status === 'ready' && r.type !== 'note' && (r.url || r.text) && r.created > Date.now() - SYNC_RECENT)
     .slice(0, SYNC_MAX);
   for (const r of fresh) {
-    const claim = await env.DB.prepare('INSERT OR IGNORE INTO classified (id, at) VALUES (?, ?)').bind(r.id, Date.now()).run();
+    const claim = await env.DB.prepare('INSERT OR IGNORE INTO classified (library, id, at) VALUES (?, ?, ?)').bind(me.library, r.id, Date.now()).run();
     if (!claim.meta.changes) continue;
     try {
-      await classifyItem(env, r.id);
+      await classifyItem(env, me, r.id);
     } catch (e) {
       console.warn('jev: sync classify failed', e instanceof Error ? e.name : 'error');
     }
@@ -435,26 +467,41 @@ async function classifySynced(env: Env, rows: Item[]) {
 
 // ── Media ────────────────────────────────────────────────────────────────
 
-async function putMedia(req: Request, env: Env, mediaId: string) {
+// Each library's files live under its own R2 prefix; the path clients see stays /v1/media/<id>.
+const mediaKey = (me: Me, mediaId: string) => `${me.library}/${mediaId}`;
+
+async function putMedia(req: Request, env: Env, me: Me, mediaId: string) {
   id(mediaId, 'media id');
   const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
   // Pictures, video and audio only: nothing a browser would run if it opened the link.
   if (!/^(image|video|audio)\/[a-z0-9.+-]+$/.test(type) || type === 'image/svg+xml') bad('Content-Type must be an image, video or audio type (not SVG)');
-  if (Number(req.headers.get('content-length')) > MAX_MEDIA) fail(413, 'too_large', 'Files can be at most 100 MB');
+  const length = Number(req.headers.get('content-length'));
+  if (length > MAX_MEDIA) fail(413, 'too_large', 'Files can be at most 100 MB');
   if (!req.body) bad('Send the file as the request body');
+  const key = mediaKey(me, mediaId);
+  const old = await env.MEDIA.head(key);
+  if (!me.legacy) {
+    const lib = await env.DB.prepare('SELECT media_bytes AS used FROM libraries WHERE id = ?').bind(me.library).first<{ used: number }>();
+    if ((lib?.used ?? 0) - (old?.size ?? 0) + (length || 0) > MAX_LIBRARY_MEDIA) {
+      fail(413, 'media_full', 'This library has reached its 1 GB of pictures, video and audio.');
+    }
+  }
+  let obj: R2Object;
   try {
-    await env.MEDIA.put(mediaId, req.body, { httpMetadata: { contentType: type } });
+    obj = await env.MEDIA.put(key, req.body, { httpMetadata: { contentType: type } });
   } catch (e) {
     // R2 needs the length up front; a chunked upload without Content-Length lands here.
     if (!req.headers.has('content-length')) bad('Send Content-Length with the file');
     throw e;
   }
+  await env.DB.prepare('UPDATE libraries SET media_bytes = MAX(0, media_bytes + ?) WHERE id = ?').bind(obj.size - (old?.size ?? 0), me.library).run();
   return json({ path: `/v1/media/${mediaId}` });
 }
 
-async function getMedia(env: Env, mediaId: string) {
+async function getMedia(env: Env, me: Me, mediaId: string) {
   id(mediaId, 'media id');
-  const obj = await env.MEDIA.get(mediaId);
+  // The legacy library's files were stored at bare keys, before libraries had prefixes.
+  const obj = (await env.MEDIA.get(mediaKey(me, mediaId))) ?? (me.legacy ? await env.MEDIA.get(mediaId) : null);
   if (!obj) return fail(404, 'not_found', 'No such file');
   return new Response(obj.body, {
     headers: {
@@ -487,8 +534,8 @@ function base(partial: Partial<Item>): Item {
  * within its family (text stays text, web stays web), and never retypes a note or
  * a shared file, which it has nothing to judge by.
  */
-async function decide(env: Env, item: Item, fallback: Verdict, fixed = item.type === 'note' || (!item.url && !item.text)): Promise<Verdict> {
-  const v = await jev(env, item);
+async function decide(env: Env, me: Me, item: Item, fallback: Verdict, fixed = item.type === 'note' || (!item.url && !item.text)): Promise<Verdict> {
+  const v = (await jevAllowed(env, me)) ? await jev(env, item, me.library) : null;
   if (!v) return fallback;
   const text = TEXT_TYPES.includes(item.type);
   const fits = (t: ItemType) => TEXT_TYPES.includes(t) === text;
@@ -497,12 +544,26 @@ async function decide(env: Env, item: Item, fallback: Verdict, fixed = item.type
   return { type, tags: v.tags, classification: { ...v.classification, ask } };
 }
 
-const findSaved = (env: Env, url: string) =>
-  env.DB.prepare(
-    `SELECT data FROM items WHERE url = ? AND deleted IS NULL AND type NOT IN ('quote', 'note', 'code', 'colour') LIMIT 1`,
-  ).bind(url).first<{ data: string }>();
+/** Counts one Jev call against today's caps, or says no (the rules classify instead). Nothing counts without a key. */
+async function jevAllowed(env: Env, me: Me): Promise<boolean> {
+  if (!env.TYPESAFE_API_KEY) return false;
+  const day = Math.floor(Date.now() / DAY);
+  const used = await env.DB.prepare('SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN library = ?1 THEN n END), 0) AS mine FROM jev_usage WHERE day = ?2')
+    .bind(me.library, day).first<{ total: number; mine: number }>();
+  if (used!.total >= JEV_PER_DAY || (!me.legacy && used!.mine >= JEV_PER_LIBRARY)) return false;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM jev_usage WHERE day < ?').bind(day - 7),
+    env.DB.prepare('INSERT INTO jev_usage (library, day, n) VALUES (?, ?, 1) ON CONFLICT (library, day) DO UPDATE SET n = n + 1').bind(me.library, day),
+  ]);
+  return true;
+}
 
-async function save(req: Request, env: Env) {
+const findSaved = (env: Env, me: Me, url: string) =>
+  env.DB.prepare(
+    `SELECT data FROM items WHERE library = ? AND url = ? AND deleted IS NULL AND type NOT IN ('quote', 'note', 'code', 'colour') LIMIT 1`,
+  ).bind(me.library, url).first<{ data: string }>();
+
+async function save(req: Request, env: Env, me: Me) {
   const b = await body(req);
   const url = web(b.url, 'url');
   const imageUrl = web(b.imageUrl, 'imageUrl');
@@ -516,7 +577,7 @@ async function save(req: Request, env: Env) {
   let fixed: boolean | undefined;
   if (imageUrl || url) {
     const clean = cleanUrl((imageUrl ?? url)!);
-    const dup = await findSaved(env, clean);
+    const dup = await findSaved(env, me, clean);
     if (dup) return json({ status: 'duplicate', item: JSON.parse(dup.data) });
     if (imageUrl) {
       // shortcut: keeps the remote image URL; signed CDN links can expire. Clients that
@@ -554,10 +615,11 @@ async function save(req: Request, env: Env) {
     return bad('Send url, text or imageUrl');
   }
 
+  await room(env, me, 'items', [item]);
   item.type = fallback.type;
-  const v = await decide(env, item, fallback, fixed);
+  const v = await decide(env, me, item, fallback, fixed);
   Object.assign(item, { type: v.type, tags: v.tags, filedTo: v.classification.board?.id ?? null });
-  await writeRows(env, 'items', [item]);
+  await writeRows(env, me.library, 'items', [item]);
   return json({ status: 'saved', item, classification: v.classification });
 }
 
@@ -571,33 +633,33 @@ async function unfurlRoute(req: Request, env: Env) {
   }
 }
 
-async function reclassify(env: Env, itemId: string) {
-  const done = await classifyItem(env, id(itemId, 'id'), true);
+async function reclassify(env: Env, me: Me, itemId: string) {
+  const done = await classifyItem(env, me, id(itemId, 'id'), true);
   if (!done) return fail(404, 'not_found', 'No such item');
   return json(done);
 }
 
-const onBoard = async (env: Env, boardId: string, itemId: string) => {
-  const row = await env.DB.prepare('SELECT data FROM boards WHERE id = ?').bind(boardId).first<{ data: string }>();
+const onBoard = async (env: Env, me: Me, boardId: string, itemId: string) => {
+  const row = await env.DB.prepare('SELECT data FROM boards WHERE library = ? AND id = ?').bind(me.library, boardId).first<{ data: string }>();
   return !!row && (JSON.parse(row.data) as Board).items.includes(itemId);
 };
 
 /** Classifies a stored item again and writes it back: always when asked for (`always`), else only when its type or
  *  tags change, so a sync doesn't send unchanged items back round. Null when it's gone. */
-async function classifyItem(env: Env, itemId: string, always = false): Promise<{ item: Item; classification: Classification } | null> {
-  const row = await env.DB.prepare('SELECT data FROM items WHERE id = ?').bind(itemId).first<{ data: string }>();
+async function classifyItem(env: Env, me: Me, itemId: string, always = false): Promise<{ item: Item; classification: Classification } | null> {
+  const row = await env.DB.prepare('SELECT data FROM items WHERE library = ? AND id = ?').bind(me.library, itemId).first<{ data: string }>();
   if (!row) return null;
   const item = JSON.parse(row.data) as Item;
   // Without Jev the rules can't do better than at save time (they no longer have the
   // page's og:type or the file's MIME type), so the type stays and the rule tags are re-added.
   const keep: Classification = { engine: 'rules', confidence: null, ask: null, board: null };
-  const v = await decide(env, item, { type: item.type, tags: tagsFor(item.title, item.text, item.url), classification: keep });
+  const v = await decide(env, me, item, { type: item.type, tags: tagsFor(item.title, item.text, item.url), classification: keep });
   // Tags already on the item may be the user's own, so they stay.
   const tags = [...new Set([...item.tags, ...v.tags])];
   const board = v.classification.board?.id ?? null;
-  const filedTo = board && !(await onBoard(env, board, item.id)) ? board : (item.filedTo ?? null);
+  const filedTo = board && !(await onBoard(env, me, board, item.id)) ? board : (item.filedTo ?? null);
   if (!always && v.type === item.type && tags.length === item.tags.length && filedTo === (item.filedTo ?? null)) return { item, classification: v.classification };
   const next: Item = { ...item, type: v.type, tags, filedTo, updated: Math.max(Date.now(), item.updated + 1) };
-  await writeRows(env, 'items', [next]);
+  await writeRows(env, me.library, 'items', [next]);
   return { item: next, classification: v.classification };
 }

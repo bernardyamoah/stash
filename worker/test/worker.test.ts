@@ -1,5 +1,6 @@
-// Runs the Worker inside workerd with local D1 and R2 (Miniflare). The tests
-// share one library and run in order: each builds on the devices made above it.
+// Runs the Worker inside workerd with local D1 and R2 (Miniflare). The tests share
+// one database and run in order: each builds on the devices made above it. Library A
+// is the one key1 and key2 belong to; the last block adds others and checks isolation.
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env, type Item } from '../src/index';
@@ -64,7 +65,7 @@ describe('library and devices', () => {
     expect((await call('POST', '/v1/library', { body: { kind: 'phone' } })).status).toBe(400);
   });
 
-  it('creates the library once and stores only the key hash', async () => {
+  it('creates a library and stores only the key hash', async () => {
     const r = await call('POST', '/v1/library', { body: { deviceName: 'Pixel', kind: 'phone' } });
     expect(r.status).toBe(201);
     expect(r.data.deviceKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -76,9 +77,11 @@ describe('library and devices', () => {
     expect(row!.key_hash).toBe(await sha256(key1));
     expect(JSON.stringify(row)).not.toContain(key1);
 
-    const again = await call('POST', '/v1/library', { body: { deviceName: 'Intruder', kind: 'desktop' } });
-    expect(again.status).toBe(409);
-    expect(again.data.error).toBe('library_exists');
+    // Starting fresh again makes a second, separate library (no more 409).
+    const again = await call('POST', '/v1/library', { body: { deviceName: 'Other', kind: 'desktop' } });
+    expect(again.status).toBe(201);
+    const libs = await env.DB.prepare('SELECT library FROM devices WHERE id IN (?, ?)').bind(id1, again.data.deviceId).all<{ library: string }>();
+    expect(new Set(libs.results.map((r) => r.library)).size).toBe(2);
   });
 
   it('requires a valid device key everywhere else', async () => {
@@ -139,9 +142,9 @@ describe('library and devices', () => {
   });
 
   it('lets a device in with the recovery code until a new one replaces it', async () => {
-    const lib = await env.DB.prepare('SELECT recovery_hash AS h FROM library').first<{ h: string }>();
+    const lib = await env.DB.prepare('SELECT recovery_hash AS h FROM libraries WHERE id = (SELECT library FROM devices WHERE id = ?)')
+      .bind(id1).first<{ h: string }>();
     expect(lib!.h).toBe(await sha256(recovery.replace(/-/g, '')));
-    // A refused second library call never touched it.
     const claim = (code: string) => call('POST', '/v1/pair/claim', { body: { code, deviceName: 'Rescued', kind: 'desktop' } });
     const a = await claim(recovery.toLowerCase());
     expect(a.status).toBe(200);
@@ -606,5 +609,174 @@ describe('forgetting devices', () => {
     const last = await call('DELETE', `/v1/devices/${id1}`, { key: key1 });
     expect(last.status).toBe(409);
     expect(last.data.error).toBe('last_device');
+  });
+});
+
+describe('one library per person', () => {
+  let n = 0;
+  /** A new library from its own IP, so the per-IP limit never gets in the way. */
+  const newLibrary = async (deviceName = 'Phone') => {
+    const r = await call('POST', '/v1/library', { headers: { 'cf-connecting-ip': `192.0.2.${++n}` }, body: { deviceName, kind: 'phone' } });
+    expect(r.status).toBe(201);
+    return r.data as { deviceKey: string; deviceId: string; recoveryCode: string };
+  };
+  const libraryOf = async (deviceId: string) =>
+    (await env.DB.prepare('SELECT library FROM devices WHERE id = ?').bind(deviceId).first<{ library: string }>())!.library;
+  const names = async (key: string) => (await call('GET', '/v1/devices', { key })).data.devices.map((d: { name: string }) => d.name);
+
+  it('keeps items and boards apart, even under the same ids', async () => {
+    const b = await newLibrary();
+    const now = Date.now();
+    const start = await head();
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('same', { title: 'A', created: now, updated: now })] } });
+    // B pushes a newer row under A's id: it lands in B's library and A's row is untouched.
+    const pushed = await call('POST', '/v1/items', { key: b.deviceKey, body: { items: [item('same', { title: 'B', created: now, updated: now + 5 })] } });
+    expect(pushed.status).toBe(200);
+    const aItems = (await call('GET', `/v1/items?since=${start}`, { key: key1 })).data.items as Item[];
+    const bItems = (await call('GET', '/v1/items', { key: b.deviceKey })).data.items as Item[];
+    expect(aItems.find((i) => i.id === 'same')!.title).toBe('A');
+    expect(bItems.map((i) => [i.id, i.title])).toEqual([['same', 'B']]);
+
+    // A's boards (made above) never reach B.
+    expect((await call('GET', '/v1/boards', { key: b.deviceKey })).data.boards).toEqual([]);
+    expect((await call('GET', '/v1/boards', { key: key1 })).data.boards.length).toBeGreaterThan(0);
+  });
+
+  it('keeps media apart under the same id', async () => {
+    const b = await newLibrary();
+    const put = (key: string, body: string) => call('PUT', '/v1/media/iso1', { key, raw: body, headers: { 'content-type': 'image/png', 'content-length': String(body.length) } });
+    expect((await put(key1, 'aaa')).status).toBe(200);
+    expect((await call('GET', '/v1/media/iso1', { key: b.deviceKey })).status).toBe(404);
+    expect((await put(b.deviceKey, 'bbbb')).status).toBe(200);
+    expect((await call('GET', '/v1/media/iso1', { key: key1 })).text).toBe('aaa');
+    expect((await call('GET', '/v1/media/iso1', { key: b.deviceKey })).text).toBe('bbbb');
+    const used = await env.DB.prepare('SELECT media_bytes AS n FROM libraries WHERE id = ?').bind(await libraryOf(b.deviceId)).first<{ n: number }>();
+    expect(used!.n).toBe(4);
+    // Overwriting counts the difference, not both files.
+    await put(b.deviceKey, 'cc');
+    expect((await env.DB.prepare('SELECT media_bytes AS n FROM libraries WHERE id = ?').bind(await libraryOf(b.deviceId)).first<{ n: number }>())!.n).toBe(2);
+  });
+
+  it("can't list, forget or reclassify another library's things, or match its saves", async () => {
+    const b = await newLibrary('Bravo phone');
+    expect(await names(b.deviceKey)).toEqual(['Bravo phone']);
+    expect(await names(key1)).not.toContain('Bravo phone');
+    const del = await call('DELETE', `/v1/devices/${id1}`, { key: b.deviceKey });
+    expect(del.status).toBe(404);
+    expect((await call('GET', '/v1/items', { key: key1 })).status).toBe(200);
+    expect((await call('POST', '/v1/items/sync1/classify', { key: b.deviceKey })).status).toBe(404);
+
+    const img = { imageUrl: 'https://cdn.example.com/iso.png' };
+    expect((await call('POST', '/v1/save', { key: key1, body: img })).data.status).toBe('saved');
+    expect((await call('POST', '/v1/save', { key: key1, body: img })).data.status).toBe('duplicate');
+    expect((await call('POST', '/v1/save', { key: b.deviceKey, body: img })).data.status).toBe('saved');
+  });
+
+  it('pairing and recovery codes join the library that made them', async () => {
+    const b = await newLibrary('Bravo phone');
+    const code = (await call('POST', '/v1/pair', { key: b.deviceKey })).data.code;
+    const paired = await call('POST', '/v1/pair/claim', { headers: { 'cf-connecting-ip': '192.0.2.200' }, body: { code, deviceName: 'Bravo Mac', kind: 'desktop' } });
+    expect(paired.status).toBe(200);
+    const rescued = await call('POST', '/v1/pair/claim', { headers: { 'cf-connecting-ip': '192.0.2.200' }, body: { code: b.recoveryCode, deviceName: 'Bravo rescued', kind: 'desktop' } });
+    expect(rescued.status).toBe(200);
+    expect(await names(b.deviceKey)).toEqual(['Bravo phone', 'Bravo Mac', 'Bravo rescued']);
+    expect(await names(key1)).not.toContain('Bravo Mac');
+    expect(await libraryOf(rescued.data.deviceId)).toBe(await libraryOf(b.deviceId));
+    // A's recovery code still lets a device into A only.
+    const intoA = await call('POST', '/v1/pair/claim', { headers: { 'cf-connecting-ip': '192.0.2.200' }, body: { code: recovery, deviceName: 'Alpha rescued', kind: 'desktop' } });
+    expect(await libraryOf(intoA.data.deviceId)).toBe(await libraryOf(id1));
+    await call('DELETE', `/v1/devices/${intoA.data.deviceId}`, { key: key1 });
+  });
+
+  it("asks Jev with this library's tags and boards only", async () => {
+    const b = await newLibrary();
+    const now = Date.now();
+    await call('POST', '/v1/boards', { key: b.deviceKey, body: { boards: [{ id: 'bravo-board', name: 'Bravo', description: null, created: now, updated: now, deleted: null, items: [] }] } });
+    await call('POST', '/v1/items', { key: b.deviceKey, body: { items: [item('tagged', { tags: ['bravo-only'] })] } });
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('alpha-tagged', { tags: ['alpha-only'], updated: now })] } });
+    let sent = '';
+    web({ 'https://api.typesafe.ai/v1/systemone': async (req) => { sent = await req.text(); return Response.json({ answers: {} }); } });
+    await call('POST', '/v1/save', { key: b.deviceKey, body: { text: 'A quote to file' }, env: { TYPESAFE_API_KEY: 'ts-test-secret-key' } });
+    expect(sent).toContain('bravo only');
+    expect(sent).toContain('bravo-board');
+    expect(sent).not.toContain('alpha only');
+    expect(sent).not.toContain('Pricing pages'); // A's board
+  });
+
+  it('reads bare-key media for the legacy library only', async () => {
+    const b = await newLibrary();
+    const c = await newLibrary();
+    await env.DB.prepare('UPDATE libraries SET legacy = 1 WHERE id = ?').bind(await libraryOf(b.deviceId)).run();
+    await env.MEDIA.put('oldfile', 'from before libraries', { httpMetadata: { contentType: 'image/png' } });
+    expect((await call('GET', '/v1/media/oldfile', { key: b.deviceKey })).text).toBe('from before libraries');
+    expect((await call('GET', '/v1/media/oldfile', { key: c.deviceKey })).status).toBe(404);
+  });
+});
+
+describe('limits', () => {
+  const make = (ip: string) => call('POST', '/v1/library', { headers: { 'cf-connecting-ip': ip }, body: { deviceName: 'Phone', kind: 'phone' } });
+
+  it('makes at most 3 libraries per IP per day, and 200 in all', async () => {
+    for (let i = 0; i < 3; i++) expect((await make('198.51.100.50')).status).toBe(201);
+    const fourth = await make('198.51.100.50');
+    expect(fourth.status).toBe(429);
+    expect(fourth.data.error).toBe('too_many_libraries');
+    expect((await make('198.51.100.51')).status).toBe(201);
+
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) INSERT INTO library_creations (ip, at) SELECT 'filler-' || i, ? FROM n`,
+    ).bind(Date.now()).run();
+    expect((await make('198.51.100.52')).status).toBe(429);
+    await env.DB.prepare("DELETE FROM library_creations WHERE ip LIKE 'filler-%'").run();
+  });
+
+  it('refuses new rows past the cap but lets edits and deletes through', async () => {
+    const lib = (await make('198.51.100.60')).data;
+    const library = (await env.DB.prepare('SELECT library FROM devices WHERE id = ?').bind(lib.deviceId).first<{ library: string }>())!.library;
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000)
+       INSERT INTO items (library, id, seq, data) SELECT ?, 'f' || i, 50000000 + i, '{"updated":1}' FROM n`,
+    ).bind(library).run();
+    const add = await call('POST', '/v1/items', { key: lib.deviceKey, body: { items: [item('one-more')] } });
+    expect(add.status).toBe(413);
+    expect(add.data.error).toBe('library_full');
+    expect((await call('POST', '/v1/items', { key: lib.deviceKey, body: { items: [item('f1', { updated: 2000, deleted: 2000 })] } })).status).toBe(200);
+    expect((await call('POST', '/v1/save', { key: lib.deviceKey, body: { text: 'one more' } })).status).toBe(413);
+    // The legacy library has no cap.
+    await env.DB.prepare('UPDATE libraries SET legacy = 1 WHERE id = ?').bind(library).run();
+    expect((await call('POST', '/v1/items', { key: lib.deviceKey, body: { items: [item('one-more')] } })).status).toBe(200);
+  });
+
+  it('caps media at 1 GB per library', async () => {
+    const lib = (await make('198.51.100.61')).data;
+    await env.DB.prepare('UPDATE libraries SET media_bytes = ? WHERE id = (SELECT library FROM devices WHERE id = ?)').bind(1024 ** 3 - 2, lib.deviceId).run();
+    const put = (body: string) => call('PUT', '/v1/media/big', { key: lib.deviceKey, raw: body, headers: { 'content-type': 'image/png', 'content-length': String(body.length) } });
+    const over = await put('abc');
+    expect(over.status).toBe(413);
+    expect(over.data.error).toBe('media_full');
+    expect((await put('ab')).status).toBe(200);
+  });
+
+  it('falls back to the rules past the daily Jev caps', async () => {
+    const lib = (await make('198.51.100.62')).data;
+    const library = (await env.DB.prepare('SELECT library FROM devices WHERE id = ?').bind(lib.deviceId).first<{ library: string }>())!.library;
+    const day = Math.floor(Date.now() / 86_400_000);
+    let calls = 0;
+    web({ 'https://api.typesafe.ai/v1/systemone': () => { calls++; return Response.json({ answers: { type: { type: 'choice', choice: 'quote', confidence: 0.9 } } }); } });
+    const jevEnv = { TYPESAFE_API_KEY: 'ts-test-secret-key' };
+    const save = () => call('POST', '/v1/save', { key: lib.deviceKey, body: { text: `Words ${Math.random()}` }, env: jevEnv });
+
+    expect((await save()).data.classification.engine).toBe('jev');
+    expect(calls).toBe(1);
+    await env.DB.prepare('UPDATE jev_usage SET n = 100 WHERE library = ? AND day = ?').bind(library, day).run();
+    expect((await save()).data.classification.engine).toBe('rules');
+    expect(calls).toBe(1);
+
+    // All libraries together: 2,000 a day.
+    const other = (await make('198.51.100.63')).data;
+    await env.DB.prepare("INSERT INTO jev_usage (library, day, n) VALUES ('filler', ?, 1900)").bind(day).run();
+    expect((await call('POST', '/v1/save', { key: other.deviceKey, body: { text: 'more words' }, env: jevEnv })).data.classification.engine).toBe('rules');
+    expect(calls).toBe(1);
+    await env.DB.prepare("DELETE FROM jev_usage WHERE library = 'filler'").run();
   });
 });
