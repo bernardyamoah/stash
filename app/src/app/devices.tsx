@@ -3,12 +3,13 @@
 // button connects this phone instead. Forget asks first, in a sheet. Values only, no explainers.
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { CloudCheck, CloudOff, Laptop, Pencil, Puzzle, QrCode, Smartphone } from 'lucide-react-native';
+import { CloudCheck, CloudOff, Pencil, QrCode, Smartphone } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldSheet } from '../organise/BoardSheets';
 import { ago, deviceModel, deviceName, syncLine } from '../settings/Pairing';
+import { KIND_ICON } from '../settings/PairKit';
 import { forgetDevice, listDevices, renameDevice, usePairing } from '../sync';
 import { radius, type as ty, useColors } from '../theme';
 import { Dialog } from '../ui/Dialog';
@@ -20,7 +21,6 @@ import { ListRow } from '../ui/m3/List';
 import { TextButton } from '../ui/m3/TextButton';
 
 type Device = Awaited<ReturnType<typeof listDevices>>[number];
-const KIND_ICON: Record<string, typeof Smartphone> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
 
 export default function DevicesScreen() {
   const c = useColors();

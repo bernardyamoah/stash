@@ -164,7 +164,7 @@ export function HowSheet({ visible, onClose }: { visible: boolean; onClose: () =
 }
 
 export type Device = Awaited<ReturnType<typeof listDevices>>[number];
-const KIND_ICON: Record<string, LucideIcon> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
+export const KIND_ICON: Record<string, LucideIcon> = { phone: Smartphone, desktop: Laptop, extension: Puzzle };
 
 /** A23's device: its icon and name in a hairline box. */
 export function DeviceChip({ device }: { device: Pick<Device, 'name' | 'kind'> }) {

@@ -1,8 +1,9 @@
 // D09 settings. Adding and connecting devices is Pairing v2 (Devices.tsx); Join below is kept for
 // stash://pair links, which carry their own library address. Sync comes from src/sync's exports only.
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Laptop, type LucideIcon, QrCode, Unplug } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { CodeBoxes, ago } from '../settings/Pairing';
+import { KIND_ICON } from '../settings/PairKit';
 import { libraryCounts } from '../settings/prefs';
 import { claimCode, createLibrary, forgetDevice, listDevices, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
@@ -105,14 +106,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
           {paired ? (
             <>
               {(devices ?? []).map((d) => (
-                <Row key={d.id} title={d.current ? `${d.name} (this Mac)` : d.name} sub={`${d.kind === 'phone' ? 'Phone' : 'Computer'} · seen ${ago(d.lastSeen)}`}>
+                <Row key={d.id} icon={KIND_ICON[d.kind] ?? Laptop} title={d.name} sub={d.current ? 'This computer' : ago(d.lastSeen)}>
                   {d.current ? null : <button className="btn btn-quiet press" style={{ height: 32 }} onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
                 </Row>
               ))}
-              <Row title="Add a device" sub="The new device scans it (or types it).">
+              <Row icon={QrCode} strong title="Add a device" sub="The new device scans it (or types it).">
                 <button className="btn btn-primary press" onClick={onPair}>Show code</button>
               </Row>
-              <Row title="Disconnect this Mac">
+              <Row icon={Unplug} title="Disconnect this Mac">
                 <button className="btn btn-danger press" style={{ height: 32 }} onClick={() => setLeaving(true)}>Disconnect</button>
               </Row>
             </>
@@ -227,8 +228,10 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   return <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label strong">{label}</span><div className="group">{children}</div></section>;
 }
 
-function Row({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
-  return <div className="srow"><span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
+/** D09: device rows lead with an 18px icon, secondary; the action row's is primary (`strong`). */
+function Row({ title, sub, icon: Icon, strong, children }: { title: string; sub?: React.ReactNode; icon?: LucideIcon; strong?: boolean; children?: React.ReactNode }) {
+  const c = useColors();
+  return <div className="srow">{Icon ? <Icon size={18} color={strong ? c.textPrimary : c.textSecondary} strokeWidth={1.75} style={{ flexShrink: 0 }} /> : null}<span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
 }
 
 /** Join a library with a code from a paired device, or start one here. Also used by stash://pair links. */
