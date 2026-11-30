@@ -7,6 +7,9 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.toml' },
+      // AI and Vectorize only exist remotely; without this the pool opens a remote proxy
+      // session, which needs CLOUDFLARE_API_TOKEN. Tests fake both (test/ai.test.ts).
+      remoteBindings: false,
       miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations'), AI_OFF: '1' } },
     }),
   ],
