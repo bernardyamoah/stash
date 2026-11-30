@@ -4,23 +4,24 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, CircleCheck, PenLine, Plus, Rotate
 import { BrandMark, Collapse, Stage, type Act } from '../kit'
 import { IMG, ImageCard, SRC } from '../cards'
 import { Stagger } from '../marks'
-import { ArticleChip, BoardTile, BOARDS, Chip, QuickSaveSheet, SavedRow } from '../sheet'
+import { ArticleChip, BoardTile, BOARDS, Chip, R0, Receipt, SavedRow, type R } from '../sheet'
 
 // ── Share sheet (8 s) ──────────────────────────────────────────────────────
 
-type Sh = { step: number; system: boolean; out: boolean }
-const SH: Sh = { step: 0, system: true, out: false }
+type Sh = R & { system: boolean; out: boolean }
+const SH: Sh = { ...R0, system: true, out: false }
 const shareScript = async (a: Act<Sh>) => {
   await a.wait(600)
   await a.click('share-stash') // Stash in the system share sheet
-  a.put({ system: false, step: 1 })
-  await a.wait(700)
-  a.put({ step: 2 })
-  await a.wait(800)
-  await a.click('board-motion')
-  a.put({ step: 3 })
-  await a.wait(400)
-  a.put({ step: 4 })
+  a.put({ system: false, up: true })
+  await a.wait(250)
+  a.put({ saved: true }) // saved before the sheet settles: the thumbnail lands on its stack
+  await a.wait(900)
+  await a.click('part-board') // Board opens the sorting part
+  a.put({ open: true })
+  await a.wait(600)
+  await a.click('row-motion')
+  a.put({ picked: true })
   await a.wait(3600) // hold the result
   a.put({ out: true }) // the only cut: fade out, back to the start, fade in
   await a.wait(320)
@@ -31,7 +32,7 @@ const shareScript = async (a: Act<Sh>) => {
 
 export function ShareDemo() {
   return (
-    <Stage<Sh> width={386} height={432} initial={SH} poster={{ ...SH, step: 3, system: false }} script={shareScript} play="loop"
+    <Stage<Sh> width={386} height={432} initial={SH} poster={{ ...SH, system: false, up: true, saved: true, open: true, picked: true }} script={shareScript} play="loop"
       cursor={{ at: { x: 330, y: 400 }, style: 'touch', still: true }} className="demo demo-share">
       {(s) => (
         <div className="scene" data-out={s.out || undefined}><div className="share-phone">
@@ -48,7 +49,8 @@ export function ShareDemo() {
                 <span><i className="app-icon"><BrandMark brand="google-drive" size={26} tile={false} /></i>Drive</span>
               </div>
             </div>
-            <QuickSaveSheet step={s.step} />
+            <div className="rscrim" data-on={s.up || undefined} />
+            <Receipt s={s} />
           </div>
         </div></div>
       )}

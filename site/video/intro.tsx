@@ -2,7 +2,7 @@
 import { Globe } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArticleCard, CodeCard, IMG, ImageCard, LinkCard, NoteCard, PostCard, QuoteCard, SRC, VideoCard } from '../src/cards'
-import { MacGrid, Share, Sidebar } from '../src/demos/Hero'
+import { MacGrid, Share, Sidebar, TopBar } from '../src/demos/Hero'
 import { Stage, type Act } from '../src/kit'
 import { R0, Receipt, SystemShare, type R } from './receipt'
 import { PairStill } from '../src/demos/Stills'
@@ -86,8 +86,8 @@ const heroScript = async (a: Act<H>) => {
 export const MacHero = () => (
   <Stage<H> width={1312} height={640} initial={{ ...R0, landed: false }} script={heroScript} play="once" cursor={{ at: { x: 1180, y: 600 }, style: 'touch' }} className="demo demo-hero">
     {(s) => <div className="scene">
-      <div className="mac"><span className="lights"><i /><i /><i /></span><Sidebar /><MacGrid landed={s.landed} /></div>
-      <div className="sat"><Share step={s.up ? 1 : 0} /><div className="vscrim" data-on={s.up || undefined} /><Receipt s={s} /></div>
+      <div className="mac"><TopBar count={s.landed ? 35 : 34} /><Sidebar /><MacGrid landed={s.landed} /></div>
+      <div className="sat"><Share up={s.up} /><div className="rscrim" data-on={s.up || undefined} /><Receipt s={s} /></div>
     </div>}
   </Stage>
 )
@@ -113,7 +113,7 @@ export const PhoneShare = () => (
     {(s) => <div className="vphone">
       <div className="tiktok" data-dim><img src="/img/notebook.webp" alt="" /></div>
       <SystemShare up={s.sys} />
-      <div className="vscrim" data-on={s.up || undefined} />
+      <div className="rscrim" data-on={s.up || undefined} />
       <Receipt s={s} />
     </div>}
   </Stage>

@@ -6,7 +6,7 @@ import { useRef, useState } from 'react'
 const FILMS = [
   { id: 'intro', label: 'Intro', length: '0:23' },
   { id: 'share', label: 'Share sheet', length: '0:15' },
-  { id: 'boards', label: 'Boards', length: '0:15' },
+  { id: 'boards', label: 'Boards', length: '0:14' },
   { id: 'shared', label: 'Shared boards', length: '0:18' },
   { id: 'activity', label: 'Activity', length: '0:12' },
   { id: 'macapp', label: 'Mac app', length: '0:21' },

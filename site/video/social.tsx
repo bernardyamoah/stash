@@ -66,7 +66,7 @@ export const sFind = v([
 export const sTogether = v([
   { beats: 15, render: (t) => <>
     <Hook t={t} lines={[[0, 'A moodboard\nwith friends.\nNo sign-up.'], [3.6, 'Every card says\nwho added it.']]} />
-    <TakeCrop name="join" from={0.6} t={t} box={{ x: 24, y: 330, w: 492, h: 560 }} crops={[[0, { x: 640, y: 180, w: 640 }], [3.3, { x: 470, y: 110, w: 900 }]]} />
+    <TakeCrop name="join" from={0.6} t={t} box={{ x: 24, y: 330, w: 492, h: 560 }} crops={[[0, { x: 640, y: 180, w: 640 }], [3.3, { x: 436, y: 50, w: 910 }]]} />
   </> },
   end,
 ])
@@ -75,7 +75,7 @@ export const sTogether = v([
 export const sPing = v([
   { beats: 10, render: (t) => <>
     <Hook t={t} lines={[[0, 'Know the moment\na friend adds\nto your board.']]} />
-    <TakeCrop name="activity" from={2.6} until={6.3} t={t} box={{ x: 24, y: 330, w: 492, h: 520 }} crops={[[0, { x: 0, y: 220, w: 520 }], [1.3, { x: 720, y: 140, w: 820 }]]} />
+    <TakeCrop name="activity" from={1.4} until={5.6} t={t} box={{ x: 24, y: 330, w: 492, h: 520 }} crops={[[0, { x: 1150, y: 0, w: 770 }], [2.0, { x: 640, y: 130, w: 820 }]]} />
   </> },
   end,
 ])

@@ -26,10 +26,10 @@ const film = (name: string, frames: number, lines: [number, string][]): Scene =>
 const end = (line: string): Scene => ({ beats: 5, render: (t) => <Outro t={t} line={line} /> })
 
 // Frame counts come from film.mjs's output (cap/<name>/).
-export const F = { boards: 368, shared: 198, join: 235, activity: 267, macapp: 555 }
+export const F = { boards: 329, shared: 198, join: 239, activity: 267, macapp: 555 }
 
 export const boards: Video = { scenes: [
-  film('boards', F.boards, [[0, 'Pick a few saves.'], [5.3, 'Put them on a board.'], [9.6, 'Boards are yours to make.']]),
+  film('boards', F.boards, [[0, 'Pick a few saves.'], [3.6, 'Put them on a board.'], [8.0, 'Boards are yours to make.']]),
   end('Boards, on phone, Mac and web.'),
 ] }
 
@@ -45,7 +45,7 @@ export const activity: Video = { scenes: [
 ] }
 
 export const macapp: Video = { scenes: [
-  film('macapp', F.macapp, [[0, 'A rail and a panel.'], [5.2, '⌘K searches everything.'], [8.0, 'Float any card above your work.']]),
+  film('macapp', F.macapp, [[0, 'A sidebar that folds away.'], [5.2, '⌘K searches everything.'], [8.0, 'Float any card above your work.']]),
   end('Stash for Mac.'),
 ] }
 

@@ -1,30 +1,25 @@
-// Hero: the Mac app (sidebar C) at real size, cut at the fold, with the phone's quick-save sheet over
-// its right edge. Story (COPY.md Animated panels 1): the sheet rises over a dimmed TikTok, Saved
-// ticks in, Motion gets its check, the bar counts down and the sheet drops away; the TikTok lands at
-// the top of the Mac grid and the cards below make room. Compact: the same beats inside the phone,
-// ending on the phone's own grid with the new card on top (W02).
-import { ChevronDown, LayoutGrid, List, PanelLeft, Plus, Search } from 'lucide-react'
+// Hero: the Mac app (chrome E, stash.pen W01 hero) at real size, cut at the fold, with the phone's
+// quick-save sheet (Receipt) over its right edge. Story (COPY.md Animated panels 1): the sheet rises over
+// a dimmed TikTok and saves on its own, Done sends it away, and the TikTok lands at the top of All items
+// while the cards below make room. Compact: the same beats inside the phone, ending on the phone's own
+// grid with the new card on top (W02).
+import { Bell, ChevronDown, Cloud, Gift, LayoutGrid, List, ListChecks, PanelLeft, Plus, Search, Settings, Trash2 } from 'lucide-react'
 import { Collapse, Phone, Stage, type Act } from '../kit'
 import { IMG, PostCard, SRC, ScreenCard, VideoCard } from '../cards'
-import { Stagger } from '../marks'
-import { QuickSaveSheet } from '../sheet'
+import { R0, Receipt, type R } from '../sheet'
 
-type S = { step: number; landed: boolean; home: boolean; out: boolean }
-const START: S = { step: 0, landed: false, home: false, out: false }
-const POSTER: S = { step: 3, landed: false, home: false, out: false }
+type S = R & { landed: boolean; home: boolean; out: boolean }
+const START: S = { ...R0, landed: false, home: false, out: false }
+const POSTER: S = { ...START, up: true, saved: true }
 
 const script = async (a: Act<S>) => {
   await a.wait(700)
-  a.put({ step: 1 }) // shared from TikTok: the sheet rises over the dimmed video
-  await a.wait(700)
-  a.put({ step: 2 }) // Saved ticks in
-  await a.wait(900)
-  await a.click('board-motion')
-  a.put({ step: 3 }) // Motion takes its check
-  await a.wait(500)
-  a.put({ step: 4 }) // the 3-second bar runs out
-  await a.wait(3100)
-  a.put({ step: 5 }) // the sheet drops away
+  a.put({ up: true }) // shared from TikTok: the sheet rises over the dimmed video
+  await a.wait(300)
+  a.put({ saved: true }) // saved before the sheet settles: the thumbnail lands on its stack
+  await a.wait(1600)
+  await a.click('done')
+  a.put({ up: false }) // the sheet drops away
   await a.wait(500)
   if (a.layout === 'compact') a.put({ home: true })
   await a.wait(a.layout === 'compact' ? 450 : 0)
@@ -37,49 +32,57 @@ const script = async (a: Act<S>) => {
   await a.wait(360)
 }
 
-const BOARDS: [string, string][] = [
-  ['Onboarding', '/img/payments.webp'], ['Paywalls', '/img/paywall.webp'], ['Typography', '/img/poster.webp'],
-  ['Settings screens and preferences', '/img/finance.webp'], ['Brand refs', '/img/bangor.webp'], ['Motion', '/img/motion.webp'],
-  ['Empty states', '/img/stickers.webp'], ['Dark mode', '/img/desk.webp'], ['Landing pages', '/img/dashboard.webp'],
-  ['Charts', '/img/food.webp'], ['Icons', '/img/tv.webp'],
+const BOARDS: [string, string[], boolean?][] = [
+  ['Onboarding', ['payments', 'finance', 'paywall', 'poster']], ['Paywalls', ['paywall', 'finance', 'payments', 'desk']],
+  ['Typography', ['poster', 'tv', 'bangor', 'notebook']], ['Studio refs', ['motion', 'notebook', 'building', 'stickers'], true],
+  ['Motion', ['motion', 'desk', 'food', 'dashboard']], ['Brand refs', ['bangor', 'stickers', 'poster', 'food']],
 ]
-const CHIPS = ['All', 'Images', 'Videos', 'Posts', 'Articles', 'Links', 'Text', 'Code']
 
-const NewCard = () => <VideoCard img={IMG.notebook} ratio="4 / 5" title="Spacing rules I keep coming back to" src={SRC.tiktok('now')} length="0:32" />
+const Mosaic = ({ imgs }: { imgs: string[] }) => <span className="mosaic">{imgs.map((n, i) => <img key={i} src={`/img/${n}.webp`} alt="" />)}</span>
 
-export function Sidebar() {
+/** Chrome E's one bar across the window: toggle, title and count, search in the middle, then the actions. */
+export function TopBar({ count }: { count: number }) {
   return (
-    <div className="mac-side">
-      <div className="mac-side-toggle"><PanelLeft size={18} strokeWidth={1.75} /></div>
-      <div className="mac-brand"><span className="wordmark"><Stagger size={22} />Stash</span><Plus size={18} strokeWidth={1.75} /></div>
-      <div className="mac-tiles">
-        <div className="mac-tile">
-          <span className="mosaic">{['payments', 'finance', 'poster', 'motion'].map((n) => <img key={n} src={`/img/${n}.webp`} alt="" />)}</span>
-          All items
-        </div>
-        <div className="mac-tile"><span className="clip-icon"><i /><i /><i /></span><span className="clip-dot" />Clipboard</div>
-      </div>
-      <div className="mac-rows">
-        {BOARDS.map(([name, img]) => (
-          <div key={name} className="mac-row" data-on={name === 'Paywalls' || undefined}><img src={img} alt="" /><span>{name}</span></div>
-        ))}
-      </div>
+    <div className="mac-bar">
+      <span className="lights"><i /><i /><i /></span>
+      <span className="mac-toggle"><PanelLeft size={18} strokeWidth={1.75} /></span>
+      <span className="mac-place"><b>All items</b><span>{count}</span></span>
+      <span className="mac-search"><Search size={15} strokeWidth={1.75} />Search<span className="kbd">⌘K</span></span>
+      <span className="mac-actions">
+        <span className="mac-sort">Newest<ChevronDown size={14} strokeWidth={1.75} /></span>
+        <span className="seg"><span data-on><LayoutGrid size={15} strokeWidth={1.75} /></span><span><List size={15} strokeWidth={1.75} /></span></span>
+        <span className="mac-sort"><ListChecks size={15} strokeWidth={1.75} />Select</span>
+        <Bell size={16} strokeWidth={1.75} />
+        <span className="mac-btn ink"><Plus size={15} strokeWidth={2} />Add</span>
+      </span>
     </div>
   )
 }
 
+export function Sidebar() {
+  return (
+    <div className="mac-side">
+      <div className="mac-tiles">
+        <span className="mac-tile" data-on><Mosaic imgs={['payments', 'motion', 'poster', 'desk']} /></span>
+        <span className="mac-tile"><span className="clip-icon"><i /><i /><i /></span><span className="clip-dot" /></span>
+        <span className="mac-tile"><Trash2 size={17} strokeWidth={1.75} /></span>
+      </div>
+      <div className="mac-boards-head">Boards<Plus size={16} strokeWidth={1.75} /></div>
+      <div className="mac-rows">
+        {BOARDS.map(([name, imgs, shared]) => (
+          <div key={name} className="mac-row"><Mosaic imgs={imgs} /><span>{name}</span>{shared ? <span className="mac-faces"><i>A</i><i>K</i></span> : null}</div>
+        ))}
+      </div>
+      <div className="mac-foot"><Cloud size={16} strokeWidth={1.75} /><Gift size={16} strokeWidth={1.75} /><Settings size={16} strokeWidth={1.75} /></div>
+    </div>
+  )
+}
+
+const NewCard = () => <VideoCard img={IMG.notebook} ratio="4 / 5" title="Spacing rules I keep coming back to" src={SRC.tiktok('now')} length="0:32" />
+
 export function MacGrid({ landed }: { landed: boolean }) {
   return (
     <div className="mac-main">
-      <div className="mac-top">
-        <div className="mac-search"><Search size={16} strokeWidth={1.75} />Search your stash<span className="kbd">⌘K</span></div>
-        <span className="spacer" />
-        <div className="seg"><span data-on><LayoutGrid size={16} strokeWidth={1.75} /></span><span><List size={16} strokeWidth={1.75} /></span></div>
-        <div className="mac-btn">Newest<ChevronDown size={14} strokeWidth={1.75} /></div>
-        <div className="mac-btn ink"><Plus size={16} strokeWidth={2} />Add</div>
-      </div>
-      <div className="mac-head"><span className="mac-title">Paywalls</span><span className="mac-count">{landed ? 37 : 36} items</span></div>
-      <div className="fchips">{CHIPS.map((c, i) => <span key={c} className="fchip" data-on={i === 0 || undefined}>{c}</span>)}</div>
       <div className="mason">
         <div className="col">
           <Collapse open={landed} reveal="drop"><div className="landing"><NewCard /></div></Collapse>
@@ -94,9 +97,9 @@ export function MacGrid({ landed }: { landed: boolean }) {
 }
 
 /** The phone screen: the TikTok being shared, dimmed under the sheet. */
-export function Share({ step }: { step: number }) {
+export function Share({ up }: { up: boolean }) {
   return (
-    <div className="tiktok" data-dim={(step >= 1 && step < 5) || undefined}>
+    <div className="tiktok" data-dim={up || undefined}>
       <img src="/img/notebook.webp" alt="" />
       <div className="tiktok-caption"><b>@studio.mono</b><span>Spacing rules I keep coming back to</span></div>
     </div>
@@ -126,21 +129,23 @@ export default function HeroDemo() {
       {(s, _rect, layout) => <div className="scene" data-out={s.out || undefined}>{layout === 'compact' ? (
         <Phone width={326} frame="android" className="hero-phone">
           <div className="phone-screen">
-            <div className="layer" data-off={s.home || undefined}><Share step={s.step} /></div>
+            <div className="layer" data-off={s.home || undefined}><Share up={s.up} /></div>
             <div className="layer" data-off={!s.home || undefined}><PhoneHome landed={s.landed} /></div>
-            <QuickSaveSheet step={s.step >= 5 ? 0 : s.step} />
+            <div className="rscrim" data-on={s.up || undefined} />
+            <Receipt s={s} />
           </div>
         </Phone>
       ) : (
         <>
           <div className="mac">
-            <span className="lights"><i /><i /><i /></span>
+            <TopBar count={s.landed ? 35 : 34} />
             <Sidebar />
             <MacGrid landed={s.landed} />
           </div>
           <div className="sat">
-            <Share step={s.step} />
-            <QuickSaveSheet step={s.step >= 5 ? 0 : s.step} />
+            <Share up={s.up} />
+            <div className="rscrim" data-on={s.up || undefined} />
+            <Receipt s={s} />
           </div>
         </>
       )}</div>}

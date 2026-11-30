@@ -15,12 +15,12 @@ There are no accounts. Your devices pair once, by QR code or an 8-character code
 <table>
   <tr>
     <td align="center"><a href="https://stash.bernardyamoah.com/films/share.mp4"><img src="docs/films/share.jpg" width="260" alt="Sharing a TikTok to Stash on Android"></a><br>Share sheet, 0:15</td>
-    <td align="center"><a href="https://stash.bernardyamoah.com/films/boards.mp4"><img src="docs/films/boards.jpg" width="260" alt="Selecting saves and putting them on a new board"></a><br>Boards, 0:15</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/boards.mp4"><img src="docs/films/boards.jpg" width="260" alt="Selecting saves and putting them on a new board"></a><br>Boards, 0:14</td>
     <td align="center"><a href="https://stash.bernardyamoah.com/films/shared.mp4"><img src="docs/films/shared.jpg" width="260" alt="Sharing a board: a link, joining with a name, names on every card"></a><br>Shared boards, 0:18</td>
   </tr>
   <tr>
     <td align="center"><a href="https://stash.bernardyamoah.com/films/activity.mp4"><img src="docs/films/activity.jpg" width="260" alt="A friend adds to a board and Activity shows it"></a><br>Activity, 0:12</td>
-    <td align="center"><a href="https://stash.bernardyamoah.com/films/macapp.mp4"><img src="docs/films/macapp.jpg" width="260" alt="The Mac app: rail and panel, search, floating frames"></a><br>Mac app, 0:21</td>
+    <td align="center"><a href="https://stash.bernardyamoah.com/films/macapp.mp4"><img src="docs/films/macapp.jpg" width="260" alt="The Mac app: the sidebar folding away, search, floating frames"></a><br>Mac app, 0:21</td>
     <td></td>
   </tr>
 </table>
