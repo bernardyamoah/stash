@@ -62,10 +62,10 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         <UpdateGroup />
 
         <Group label="Clipboard">
-          <Row title="Save what I copy" sub="Links, text and images you copy land in Clipboard. Passwords are never kept.">
+          <Row title="Save what I copy">
             <Toggle label="Save what I copy" on={capture.on} onChange={(on) => cap({ ...capture, on })} />
           </Row>
-          <Row title="Only links and images" sub="Skip copied text.">
+          <Row title="Only links and images">
             <Toggle label="Only links and images" on={capture.linksOnly} onChange={(linksOnly) => cap({ ...capture, linksOnly })} />
           </Row>
           {tauri ? (
@@ -76,16 +76,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </Group>
 
         <Group label="Shortcut">
-          <Row title="Open Stash from the menu bar" sub="Works from any app."><span className="kbd" style={{ fontSize: 13 }}>⌥ ⇧ Space</span></Row>
-          {tauri ? <>
-            <Row title="Show or hide floating frames"><span className="kbd" style={{ fontSize: 13 }}>⌃ ⌥ ⌘ F</span></Row>
-            <Row title="Click-through for the frame under the pointer"><span className="kbd" style={{ fontSize: 13 }}>⌃ ⌥ ⌘ L</span></Row>
-          </> : null}
+          <Row title="Open Stash from the menu bar"><Keys keys={['⌥', '⇧', 'Space']} /></Row>
         </Group>
 
         {tauri ? (
           <Group label="Floating frames">
-            <Row title="How floating works"><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onDemo}>Play</button></Row>
+            <Row title="Show or hide all"><Keys keys={['⌃', '⌥', '⌘', 'F']} /></Row>
+            <Row title="Lock the one under the pointer"><Keys keys={['⌃', '⌥', '⌘', 'L']} /></Row>
+            <Row title="How floating works"><button className="btn btn-quiet press" onClick={onDemo}>Play</button></Row>
           </Group>
         ) : null}
 
@@ -107,14 +105,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
             <>
               {(devices ?? []).map((d) => (
                 <Row key={d.id} icon={KIND_ICON[d.kind] ?? Laptop} title={d.name} sub={d.current ? 'This computer' : ago(d.lastSeen)}>
-                  {d.current ? null : <button className="btn btn-quiet press" style={{ height: 32 }} onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
+                  {d.current ? null : <button className="btn btn-quiet press" onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
                 </Row>
               ))}
-              <Row icon={QrCode} strong title="Add a device" sub="The new device scans it (or types it).">
+              <Row icon={QrCode} strong title="Add a device">
                 <button className="btn btn-primary press" onClick={onPair}>Show code</button>
               </Row>
               <Row icon={Unplug} title="Disconnect this Mac">
-                <button className="btn btn-danger press" style={{ height: 32 }} onClick={() => setLeaving(true)}>Disconnect</button>
+                <button className="btn btn-danger press" onClick={() => setLeaving(true)}>Disconnect</button>
               </Row>
             </>
           ) : (
@@ -125,7 +123,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo }: { onTrash: () =
         </Group>
 
         <Group label="Library">
-          <Row title="Trash" sub="Each item goes 30 days after you trash it."><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onTrash}>Open</button></Row>
+          <Row title="Trash" sub="Kept 30 days"><button className="btn btn-quiet press" onClick={onTrash}>Open</button></Row>
         </Group>
         <div className="group">
           <button className="srow linkrow" onClick={() => setAbout(true)}>
@@ -227,6 +225,9 @@ function UpdateGroup() {
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label strong">{label}</span><div className="group">{children}</div></section>;
 }
+
+/** A shortcut as keycaps, one per key. */
+const Keys = ({ keys }: { keys: string[] }) => <span className="keys" aria-label={keys.join(' ')}>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>;
 
 /** D09: device rows lead with an 18px icon, secondary; the action row's is primary (`strong`). */
 function Row({ title, sub, icon: Icon, strong, children }: { title: string; sub?: React.ReactNode; icon?: LucideIcon; strong?: boolean; children?: React.ReactNode }) {

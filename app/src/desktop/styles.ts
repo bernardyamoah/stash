@@ -19,8 +19,10 @@ export const tokens = (c: Colors) =>
 // so each carries :root to win.
 const dark = String.raw`
 :root .app,:root .app[data-shell=true]{background:#08080B}
-:root .toggle:not([aria-checked=true]){background:color-mix(in srgb,var(--text-tertiary) 55%,var(--surface))}
-:root .seg button[aria-checked=true],:root .seg .on span{background:var(--border)}
+:root .seg button[aria-checked=true],:root .seg .on span{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}
+:root .toggle:not([aria-checked=true]){background:color-mix(in srgb,var(--text-tertiary) 80%,var(--surface))}
+:root .srow .btn-quiet,:root .srow .btn-danger,:root .keys kbd{background:var(--border)}
+@media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
 :root .dialog{box-shadow:0 0 0 1px var(--border),var(--modal)}
@@ -286,6 +288,12 @@ img{-webkit-user-drag:none}
 .srow{min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
 .srow:last-child{border-bottom:0}
 .srow .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+/* Row actions are filled, so their edge (not their label) meets the row's right padding like toggles and keys do. */
+.srow .btn-quiet,.srow .btn-danger{height:32px;padding:0 12px;background:var(--sunken);transition:transform 160ms var(--ease-out),background-color 150ms ease}
+.srow .btn-quiet{color:var(--text-primary)}
+@media (hover:hover) and (pointer:fine){.srow .btn-quiet:hover,.srow .btn-danger:hover{background:var(--border)}}
+.keys{display:inline-flex;gap:4px;flex:none}
+.keys kbd{min-width:24px;height:24px;padding:0 7px;border-radius:6px;background:var(--sunken);display:grid;place-items:center;font:12px/16px var(--w450);color:var(--text-secondary)}
 .linkrow{width:100%;transition:background-color 150ms ease}
 @media (hover:hover) and (pointer:fine){.linkrow:hover{background:var(--sunken)}}
 .backlink{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;height:28px;font:14px/18px var(--w450);color:var(--text-secondary);transition:color 150ms ease}
