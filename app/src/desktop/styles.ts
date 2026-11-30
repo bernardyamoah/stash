@@ -626,6 +626,7 @@ a.btn.btn-primary{color:var(--on-ink)}
 .sb-fan>span{position:absolute;width:84px;height:112px;border-radius:12px;overflow:hidden;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--media-outline)}
 .sb-fan>span img{width:100%;height:100%;object-fit:cover;display:block}
 .sb-fan-0{left:0;top:18px;rotate:-6deg}.sb-fan-1{left:46px;top:0}.sb-fan-2{left:92px;top:18px;rotate:6deg}
+.sb-illo{display:flex;justify-content:center;margin:8px 0 4px}
 .sb-who{display:flex;align-items:center;justify-content:center;gap:8px;font:13px/16px var(--w400)}
 .sb-activity{max-width:640px;margin:0 auto;padding:0 32px 32px;display:flex;flex-direction:column}
 .sb-activity .head{padding-left:0;padding-right:0}

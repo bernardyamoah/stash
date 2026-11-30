@@ -15,6 +15,7 @@ import { libraryUrl } from '../sync';
 import { type Preview, join, myName, preview, sharedMedia } from '../sync/shared';
 import { radius, type as ty, useColors } from '../theme';
 import { IconButton } from '../ui/m3/IconButton';
+import { IlloBoard } from '../ui/Illo';
 
 const TILT = [-6, 0, 6];
 
@@ -47,7 +48,8 @@ export default function Join() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <View style={styles.top}><IconButton icon={X} label="Not now" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></View>
       <View style={styles.body}>
-        <View style={styles.fan}>
+        {/* A board with no pictures yet shows the board illustration, not three blank cards. */}
+        {p && !p.covers.length ? <View style={styles.illo}><IlloBoard /></View> : <View style={styles.fan}>
           {[0, 1, 2].map((i) => {
             const uri = sharedMedia(p?.covers[i] ?? null, { base, code });
             return (
@@ -57,7 +59,7 @@ export default function Join() {
               </View>
             );
           })}
-        </View>
+        </View>}
         <Text style={[ty.display, { color: c.textPrimary, textAlign: 'center' }]}>{p?.board.name ?? ' '}</Text>
         {p ? (
           <View style={styles.who}>
@@ -85,6 +87,7 @@ const styles = StyleSheet.create({
   top: { height: 56, paddingHorizontal: 4, justifyContent: 'center' },
   body: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
   fan: { width: 200, height: 168, marginBottom: 28 },
+  illo: { marginBottom: 20 },
   thumb: { position: 'absolute', width: 96, height: 128, borderRadius: radius.card, overflow: 'hidden' },
   who: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, paddingBottom: 32 },
   field: { alignSelf: 'stretch', gap: 8 },

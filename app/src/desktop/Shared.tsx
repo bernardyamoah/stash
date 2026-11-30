@@ -14,6 +14,7 @@ import {
 } from '../sync/shared';
 import { useColors } from '../theme';
 import { useLive } from './data';
+import { IlloBoard } from '../ui/Illo';
 import { toast } from './toast';
 import { Close, Confirm, Dialog, IconButton, Menu } from './ui';
 
@@ -194,9 +195,12 @@ export function JoinDialog({ base, code, onClose, onJoined }: { base: string; co
       <Close>Not now</Close>
       <Button data-variant="solid" disabled={!p || !name.trim() || busy} onClick={go}>Join</Button>
     </>}>
-      <div className="sb-fan" aria-hidden>
-        {[0, 1, 2].map((i) => { const u = sharedMedia(p?.covers[i] ?? null, { base, code }); return <span key={i} className={`sb-fan-${i}`}>{u ? <img src={u} alt="" /> : null}</span>; })}
-      </div>
+      {/* A board with no pictures yet shows the board illustration, not three blank cards. */}
+      {p && !p.covers.length ? <div className="sb-illo" aria-hidden><IlloBoard /></div> : (
+        <div className="sb-fan" aria-hidden>
+          {[0, 1, 2].map((i) => { const u = sharedMedia(p?.covers[i] ?? null, { base, code }); return <span key={i} className={`sb-fan-${i}`}>{u ? <img src={u} alt="" /> : null}</span>; })}
+        </div>
+      )}
       <h2 className="display sb-center">{p?.board.name ?? ' '}</h2>
       {p ? <div className="sb-who"><Faces names={p.people} ring="var(--surface-raised)" /><span className="sb-muted">{p.people.length > 3 ? `${p.people.slice(0, 2).join(', ')} and ${p.people.length - 2} more` : p.people.join(', ').replace(/, ([^,]*)$/, ' and $1')}</span></div> : null}
       {error ? <p className="sb-danger sb-center">{error}</p> : null}
