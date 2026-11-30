@@ -1,12 +1,23 @@
 // What's new, newest first (stash.pen "What's new variants"). Every release adds its entry here, written with
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. See AGENTS.md, "Every release".
-import { Bell, BookOpen, KeyRound, type LucideIcon, MessageSquare, SlidersHorizontal, SquarePlus, UserPlus, Users } from 'lucide-react-native';
+import { Bell, BookOpen, KeyRound, type LucideIcon, MessageSquare, QrCode, SlidersHorizontal, SquarePlus, UserPlus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number } };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.4.16',
+    date: '30 Nov',
+    notes: [
+      {
+        title: 'People, redone', line: "See the board's pictures and everyone in it. Share the invite in one tap.", icon: Users,
+        picture: { light: require('../../assets/whatsnew/people.png'), dark: require('../../assets/whatsnew/people-dark.png') },
+      },
+      { title: 'Links open Stash', line: 'Tap or scan an invite and it opens right in the app.', icon: QrCode },
+    ],
+  },
   {
     version: '0.4.15',
     date: '30 Nov',
