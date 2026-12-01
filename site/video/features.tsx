@@ -64,3 +64,4 @@ export const share: Video = { scenes: [
 // What's new clips (app/assets/whatsnew): one feature each, no end card, played muted on a loop.
 export const wnMeaning: Video = { scenes: [film('meaning', 233, [[0, 'Type what you remember.'], [4.3, 'The closest come first, with why.']])] }
 export const wnActivity: Video = { scenes: [film('activity2', 264, [[0, 'Activity, board by board.'], [4.2, 'Who added what, at a glance.']])] }
+export const wnCommand: Video = { scenes: [film('meaning', 118, [[0, '⌘K jumps anywhere.'], [2.4, 'And finds the closest saves as you type.']])] }

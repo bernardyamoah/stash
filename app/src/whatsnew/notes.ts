@@ -2,12 +2,20 @@
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. A feature gets a short video instead (`video`, made with /brag or /stageshow,
 // muted and looping, bundled from assets/whatsnew so it plays offline); it wins over the picture. See AGENTS.md, "Every release".
-import { AppWindow, Bell, BookOpen, ImageUp, KeyRound, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
+import { AppWindow, Bell, Command, BookOpen, ImageUp, KeyRound, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number }; video?: number };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.4.20',
+    date: '1 Dec',
+    notes: [
+      { title: 'Activity by board', line: 'See what each friend added, board by board, with invites up top.', icon: Bell, video: require('../../assets/whatsnew/activity-boards.mp4') },
+      { title: 'A quicker ⌘K', line: 'Jump anywhere, and see the saves closest to what you type.', icon: Command, video: require('../../assets/whatsnew/command.mp4') },
+    ],
+  },
   {
     version: '0.4.19',
     date: '1 Dec',
