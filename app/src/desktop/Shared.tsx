@@ -10,11 +10,12 @@ import { timeAgo } from '../sources';
 import { SyncError } from '../sync/engine';
 import {
   type Activity, type SharedBoard, type SharedItem, activity, declineInvite, deleteShared, invitePerson, inviteLink, join, leave,
-  markActivityRead, myName, newInviteLink, people, preview, removeMember, shareBoard, sharedItems, sharedMedia, turnOffLink, type Preview,
+  markActivityRead, myName, newInviteLink, people, preview, removeMember, shareBoard, sharedBoard, sharedItems, sharedMedia, turnOffLink, type Preview,
 } from '../sync/shared';
 import { useColors } from '../theme';
 import { useLive } from './data';
 import { IlloBoard } from '../ui/Illo';
+import { type Pic, activityBlocks } from '../shared/activityBlocks';
 import { toast } from './toast';
 import { Close, Confirm, Dialog, IconButton, Menu } from './ui';
 
@@ -216,26 +217,41 @@ export const activityLine = (a: Activity) =>
       : `${a.who} added ${a.count === 1 ? 'a save' : plural(a.count, 'save')} to ${a.boardName}`;
 
 /** D36: invites first, then Today and Earlier. Leaving the place reads everything but invites. */
-export function ActivityView({ openBoard, openJoin }: { openBoard: (id: string) => void; openJoin: (base: string, code: string) => void }) {
+// Activity, A · By board (stash.pen "Mac · A on chrome E+", picked 1 Dec 2026): invites lead, then each board with
+// news from the last day (who did what, and a mosaic of what they added), then Earlier as quiet rows. Empty: the
+// board illustration and a quiet way to share a board.
+function Mosaic({ pics }: { pics: Pic[] }) {
+  const cell = (p: Pic, i: number) => {
+    const u = sharedMedia(p.uri);
+    return <span key={`${p.uri}${i}`} className="pic">{u ? <img src={u} alt="" /> : null}<span className="who"><Face name={p.who} size={22} ring="#FFFFFF" /></span></span>;
+  };
+  if (pics.length < 3) return <div className="sb-mosaic" style={{ height: pics.length === 1 ? 260 : 220 }}>{pics.map(cell)}</div>;
+  const side = pics.slice(1, 5);
+  const cols = side.length > 2 ? [side.slice(0, 2), side.slice(2)] : [side];
+  return (
+    <div className="sb-mosaic" style={{ height: 260 }}>
+      {cell(pics[0], 0)}
+      {cols.map((col, k) => <span key={k} className="sb-col2">{col.map((p, i) => cell(p, k * 2 + i + 1))}</span>)}
+    </div>
+  );
+}
+
+export function ActivityView({ openBoard, openJoin, onShare }: { openBoard: (id: string) => void; openJoin: (base: string, code: string) => void; onShare?: () => void }) {
+  const c = useColors();
   const list = useLive(activity);
   useEffect(() => () => markActivityRead(), []);
-  const today = new Date().setHours(0, 0, 0, 0);
-  const invites = list.filter((a) => a.kind === 'invite');
-  const now = list.filter((a) => a.kind !== 'invite' && a.at >= today);
-  const earlier = list.filter((a) => a.kind !== 'invite' && a.at < today);
-  const event = (a: Activity) => (
-    <button key={a.id} className="sb-event press" onClick={() => a.board && openBoard(a.board)}>
-      <Face name={a.who ?? '?'} />
-      <span className="sb-grow sb-col">
-        <span className="sb-line"><span className={a.read ? 'sb-muted sb-grow' : 'strong sb-grow'}>{activityLine(a)}</span><span className="label">{timeAgo(a.at)}</span></span>
-        {a.thumbs.length ? <span className="sb-thumbs">{a.thumbs.map((t) => { const u = sharedMedia(t); return <span key={t}>{u ? <img src={u} alt="" /> : null}</span>; })}</span> : null}
-      </span>
-    </button>
-  );
+  const { invites, blocks, earlier } = useMemo(() => activityBlocks(list), [list]);
+  if (!list.length) {
+    return (
+      <div className="sb-activity sb-activity-empty">
+        <div className="sb-illo" aria-hidden><IlloBoard /></div>
+        <span className="strong sb-empty-line">Nothing from friends yet</span>
+        {onShare ? <Button onClick={onShare}><UserPlus size={15} color={c.textPrimary} strokeWidth={1.75} />Share a board</Button> : null}
+      </div>
+    );
+  }
   return (
     <div className="sb-activity">
-      <div className="head"><div className="row-line"><span className="display">Activity</span></div></div>
-      {invites.length ? <span className="side-label">Invites</span> : null}
       {invites.map((a) => (
         <div key={a.id} className="sb-invite">
           <Face name={a.who ?? '?'} size={44} />
@@ -244,11 +260,28 @@ export function ActivityView({ openBoard, openJoin }: { openBoard: (id: string) 
           {a.invite?.code ? <Button data-variant="solid" onClick={() => openJoin(a.invite!.base, a.invite!.code!)}>Join</Button> : null}
         </div>
       ))}
-      {now.length ? <span className="side-label">Today</span> : null}
-      {now.map(event)}
+      {blocks.map((b) => {
+        const cover = sharedMedia(sharedBoard(b.board)?.covers[0] ?? b.pics[0]?.uri ?? null);
+        return (
+          <button key={b.board} className="sb-block press" onClick={() => openBoard(b.board)}>
+            <span className="sb-block-head">
+              <span className="cover">{cover ? <img src={cover} alt="" /> : null}</span>
+              <span className="strong">{b.name}</span>
+              <span className="sb-muted sb-grow ellipsis">{b.who}</span>
+              <span className="sb-muted">Open board</span>
+            </span>
+            {b.pics.length ? <Mosaic pics={b.pics} /> : null}
+          </button>
+        );
+      })}
       {earlier.length ? <span className="side-label">Earlier</span> : null}
-      {earlier.map(event)}
-      {!list.length ? <p className="sb-muted sb-center">Nothing yet</p> : null}
+      {earlier.map((a) => (
+        <button key={a.id} className="sb-event press" onClick={() => a.board && openBoard(a.board)}>
+          <Face name={a.who ?? '?'} size={26} />
+          <span className="sb-muted sb-grow">{activityLine(a)}</span>
+          <span className="label">{timeAgo(a.at)}</span>
+        </button>
+      ))}
     </div>
   );
 }

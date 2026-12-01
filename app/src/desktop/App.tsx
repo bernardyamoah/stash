@@ -799,7 +799,7 @@ export function DesktopApp() {
           : view.kind === 'settings' || view.kind === 'apps' || view.kind === 'activity' ? (
             <>
               <div className="topgap" data-tauri-drag-region />
-              {view.kind === 'activity' ? <div className="scroll" style={{ flex: 1 }}><ActivityView openBoard={(id) => go({ kind: 'shared', id })} openJoin={(base, code) => setJoining({ base, code })} /></div>
+              {view.kind === 'activity' ? <div className="scroll" style={{ flex: 1 }}><ActivityView openBoard={(id) => go({ kind: 'shared', id })} openJoin={(base, code) => setJoining({ base, code })} onShare={boards[0] ? () => setSharing({ id: boards[0].id, name: boards[0].name }) : undefined} /></div>
                 : view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
                 : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} onDemo={() => setDemo(true)} onWhatsNew={openWhatsNew} />}
             </>
