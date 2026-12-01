@@ -45,9 +45,13 @@ export function DetailPanel({ id, open, instant, actions }: { id: string | null;
   const swap = wasOpen.current && open;
   useEffect(() => { wasOpen.current = open; });
   return (
-    <aside className="panel" data-open={open} data-instant={instant} aria-hidden={!open} aria-label="Item">
-      {shownItem ? <Body key={shownItem.id} item={shownItem} actions={actions} swap={swap} /> : null}
-    </aside>
+    <>
+      {/* The grid behind the sheet blurs and dims; a click on it closes the sheet. */}
+      <div className="panel-veil" data-open={open} data-instant={instant} aria-hidden onClick={() => actions.close()} />
+      <aside className="panel" data-open={open} data-instant={instant} aria-hidden={!open} aria-label="Item">
+        {shownItem ? <Body key={shownItem.id} item={shownItem} actions={actions} swap={swap} /> : null}
+      </aside>
+    </>
   );
 }
 

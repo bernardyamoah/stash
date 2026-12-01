@@ -32,6 +32,7 @@ const dark = String.raw`
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
+:root .panel-veil{background:rgb(0 0 0/.2)}
 :root .cmd-preview .board-chip,:root .cmd-keys kbd{background:var(--border)}
 :root .filed-row+.filed-row{border-top-color:color-mix(in srgb,var(--text-tertiary) 30%,var(--sunken))}
 :root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
@@ -279,6 +280,11 @@ img{-webkit-user-drag:none}
   transform:translateX(100%);visibility:hidden;transition:transform 220ms var(--ease-drawer) var(--lag),visibility 0s calc(220ms + var(--lag));box-shadow:-12px 0 32px rgb(13 13 18/.16)}
 .panel[data-open=true]{transform:none;visibility:visible;transition:transform 280ms var(--ease-drawer) var(--lag),visibility 0s}
 .panel[data-instant=true]{transition:none}
+.panel-veil{position:absolute;inset:0;z-index:20;background:rgb(13 13 18/.08);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;visibility:hidden;
+  transition:opacity 220ms var(--ease-out),visibility 0s 220ms}
+.panel-veil[data-open=true]{opacity:1;visibility:visible;transition:opacity 280ms var(--ease-out),visibility 0s}
+.panel-veil[data-instant=true]{transition:none}
+@media (prefers-reduced-motion:reduce){.panel-veil{transition-duration:0s}}
 .panel-bar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
 .panel-body{flex:1;overflow-y:auto;padding:8px 20px 32px;display:flex;flex-direction:column;gap:16px}
 /* E+ sheet (after Synara's right dock): flat tabs, a title row of actions, facts on a 96pt label column. */
