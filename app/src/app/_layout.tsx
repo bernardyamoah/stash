@@ -13,6 +13,7 @@ import { refreshXArticles } from '../save';
 import { checkForUpdate } from '../update/store';
 import { APK } from '../update/UpdateRow';
 import { startNotifications } from '../notify';
+import { PostHogRoot } from '../analytics/PostHogRoot';
 
 export default function RootLayout() {
   const c = useColors();
@@ -34,23 +35,25 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-          {/* Card to detail: the spec's reduced-motion crossfade until shared transitions are stable (motion-spec 2.6). */}
-          <Stack.Screen name="item/[id]" options={{ animation: 'fade' }} />
-          {/* Pairing v2: the scanner's tick hands over to A23 in place. */}
-          <Stack.Screen name="pair/connected" options={{ animation: 'fade', gestureEnabled: false }} />
-          <Stack.Screen
-            name="sheet"
-            options={{
-              presentation: 'formSheet',
-              sheetAllowedDetents: 'fitToContents',
-              sheetGrabberVisible: true,
-              sheetCornerRadius: 28,
-              contentStyle: { backgroundColor: c.surface },
-            }}
-          />
-        </Stack>
-        <SnackHost />
+        <PostHogRoot>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+            {/* Card to detail: the spec's reduced-motion crossfade until shared transitions are stable (motion-spec 2.6). */}
+            <Stack.Screen name="item/[id]" options={{ animation: 'fade' }} />
+            {/* Pairing v2: the scanner's tick hands over to A23 in place. */}
+            <Stack.Screen name="pair/connected" options={{ animation: 'fade', gestureEnabled: false }} />
+            <Stack.Screen
+              name="sheet"
+              options={{
+                presentation: 'formSheet',
+                sheetAllowedDetents: 'fitToContents',
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 28,
+                contentStyle: { backgroundColor: c.surface },
+              }}
+            />
+          </Stack>
+          <SnackHost />
+        </PostHogRoot>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

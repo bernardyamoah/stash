@@ -8,6 +8,7 @@ import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-nati
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tagsFor } from '../classify';
+import { posthog } from '../analytics/posthog';
 import { addToBoard, insertItem, newId } from '../db';
 import { saveShare } from '../save';
 import { radius, t, type as ty, useColors } from '../theme';
@@ -50,6 +51,9 @@ export function AddSheet({ visible, onClose, boardId }: { visible: boolean; onCl
     onClose();
     done
       .then((r) => {
+        if (r.kind === 'saved' || r.kind === 'offline') {
+          posthog?.capture('link_saved', { added_to_board: Boolean(boardId), saved_offline: r.kind === 'offline' });
+        }
         if (r.kind !== 'duplicate') return;
         if (boardId) addToBoard(boardId, [r.item.id]);
         snack({ text: 'Already saved', action: { label: 'View', onPress: () => openItem(r.item) } });
@@ -114,6 +118,7 @@ function NoteEditor({ visible, onClose, boardId }: { visible: boolean; onClose: 
       media: null, file: null, duration: null, w: null, h: null, icon: null, thumb: null, readMin: null, tags, note: null, created: Date.now(), deleted: null,
     });
     if (boardId) addToBoard(boardId, [id]);
+    posthog?.capture('note_created', { added_to_board: Boolean(boardId), tag_count: tags.length });
     setText('');
     setTags([]);
     onClose();

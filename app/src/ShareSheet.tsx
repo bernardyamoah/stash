@@ -16,6 +16,7 @@ import Animated, {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import StashShare, { type SharePayload } from '../modules/stash-share';
+import { posthog } from './analytics/posthog';
 import { AddTag } from './capture/AddTag';
 import { BoardRow } from './capture/BoardRow';
 import { readClip, saveClip, savedAs, sharing } from './capture/clipboard';
@@ -72,7 +73,13 @@ async function saveCapture(p: SharePayload | null): Promise<SaveResult | 'secret
 function Capture() {
   const [job] = useState<Job>(() => {
     const share = StashShare.readShare();
-    return { share, saved: share.then(saveCapture) };
+    const saved = share.then(saveCapture).then((result) => {
+      if (result && result !== 'secret' && (result.kind === 'saved' || result.kind === 'offline')) {
+        posthog?.capture('shared_content_saved', { saved_offline: result.kind === 'offline' });
+      }
+      return result;
+    });
+    return { share, saved };
   });
   const [sheet, setSheet] = useState<{ item?: Item } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);

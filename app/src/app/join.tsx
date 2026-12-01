@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { posthog } from '../analytics/posthog';
 import { Button, Field } from '../organise/BoardSheets';
 import { Faces } from '../shared/Faces';
 import { askToNotify } from '../notify';
@@ -36,6 +37,7 @@ export default function Join() {
     setBusy(true);
     try {
       const id = await join(base, code, name);
+      posthog?.capture('shared_board_joined');
       void askToNotify();
       router.replace(`/shared/${id}`);
     } catch (e) {

@@ -6,6 +6,7 @@ import { Storage } from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { db, newId, notify, subscribe as onLocalWrite } from '../db';
+import { posthogLogger } from '../analytics/posthog';
 import { pref } from '../settings/prefs';
 import {
   type Deps, type Filed, type Table, MEDIA, SyncError, backoff, fetchMedia, isMediaType, normalizeUrl, request, syncOnce,
@@ -270,15 +271,29 @@ async function round() {
   if (!key || !base) return;
   const d = deps(base, key);
   try {
-    await syncOnce(d);
+    const result = await syncOnce(d);
     Storage.setItemSync(K.last, String(Date.now()));
     error = null;
     failures = 0;
     emit();
+    if (result.pushed || result.pulled || result.filed) {
+      posthogLogger.info('sync completed', {
+        sync_pushed: result.pushed,
+        sync_pulled: result.pulled,
+        sync_filed: result.filed,
+        sync_device_kind: KIND,
+      });
+    }
   } catch (e) {
     if (snapshot.state === 'unpaired') return; // a 401 already forgot the key
     failures++;
     error = e instanceof SyncError ? e.message : 'Sync failed';
+    posthogLogger.warn('sync failed', {
+      sync_failure_code: e instanceof SyncError ? e.code : 'unknown',
+      sync_failure_status: e instanceof SyncError ? e.status : 0,
+      sync_failure_count: failures,
+      sync_device_kind: KIND,
+    });
     emit();
     return;
   }

@@ -17,6 +17,7 @@ import {
 } from '../../settings/PairKit';
 import { deviceName } from '../../settings/Pairing';
 import { parsePairLink } from '../../settings/pairlink';
+import { posthog } from '../../analytics/posthog';
 import { readInvite } from '../../sync/shared';
 import { claimCode } from '../../sync';
 import { useColors } from '../../theme';
@@ -59,6 +60,7 @@ export default function Scan() {
     setState('busy');
     try {
       await claimCode(link.url, link.code, deviceName());
+      posthog?.capture('device_paired', { pairing_method: 'qr_scan' });
       StashShare.haptic('confirm'); // lands with the tick
       setState('done');
       setTimeout(() => router.replace('/pair/connected'), 700);

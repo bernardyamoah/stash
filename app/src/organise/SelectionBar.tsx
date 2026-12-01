@@ -5,6 +5,7 @@ import { FolderPlus, Share2, Tag, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Share, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { posthog } from '../analytics/posthog';
 import { slug } from '../capture/text';
 import { type Board, addToBoard, createBoard, getItem, restoreItems, trashItems } from '../db';
 import { cssEase, font, useColors } from '../theme';
@@ -25,7 +26,9 @@ export function SelectionBar() {
   const open = (s: 'board' | 'tag') => { setCount(selection.ids.length); setOpened((n) => n + 1); setSheet(s); };
 
   const added = (boards: Board[]) => {
+    const itemCount = selection.ids.length;
     for (const b of boards) addToBoard(b.id, selection.ids);
+    posthog?.capture('items_added_to_board', { board_count: boards.length, item_count: itemCount });
     close();
     selection.end();
     snack({ text: boards.length === 1 ? `Added to ${boards[0].name}` : `Added to ${plural(boards.length, 'board')}` });
@@ -42,6 +45,7 @@ export function SelectionBar() {
   const remove = () => {
     const ids = selection.ids;
     trashItems(ids);
+    posthog?.capture('items_trashed', { item_count: ids.length });
     selection.end();
     snack({ text: `${plural(ids.length, 'item')} moved to Trash`, undo: () => restoreItems(ids) });
   };
@@ -73,7 +77,7 @@ export function SelectionBar() {
         label="Board name"
         action="Create"
         onClose={close}
-        onSubmit={(name) => { const id = createBoard(name); added([{ id, name, description: null, created: Date.now(), count: 0, covers: [] }]); }}
+        onSubmit={(name) => { const id = createBoard(name); posthog?.capture('board_created', { initial_item_count: selection.ids.length }); added([{ id, name, description: null, created: Date.now(), count: 0, covers: [] }]); }}
       />
       <FieldSheet
         key={`tag${opened}`}
@@ -85,7 +89,9 @@ export function SelectionBar() {
         onSubmit={(raw) => {
           const tag = slug(raw);
           if (!tag) return;
+          const itemCount = selection.ids.length;
           tagItems(selection.ids, tag);
+          posthog?.capture('items_tagged', { item_count: itemCount });
           close();
           selection.end();
           snack({ text: `Added #${tag}` });
