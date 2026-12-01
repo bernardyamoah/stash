@@ -632,6 +632,11 @@ a.btn.btn-primary{color:var(--on-ink)}
 .closest-row .pic{display:block;aspect-ratio:1.45;border-radius:14px;overflow:hidden;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--border)}
 .closest-row img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .closest-row .words{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;max-height:60px;margin:14px;font:14px/20px var(--w400);color:var(--text-primary);overflow:hidden}
+.closest-row .skel{display:flex;flex-direction:column;gap:10px;animation:skel 1.2s ease-in-out infinite alternate}
+.closest-row .skel .pic{box-shadow:none}
+.closest-row .skel .bar{height:10px;border-radius:5px;background:var(--sunken)}
+@keyframes skel{from{opacity:1}to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.closest-row .skel{animation:none}}
 .closest-row .why{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Tooltips: the ink label, 125ms grow, instant within a group. */
 [data-slot=tooltip-content]{z-index:70;padding:5px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font:12px/16px var(--w450);white-space:nowrap;pointer-events:none;transform-origin:var(--transform-origin);transition:opacity 125ms var(--ease-out),scale 125ms var(--ease-out)}

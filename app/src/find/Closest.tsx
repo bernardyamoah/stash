@@ -1,6 +1,8 @@
 // Search B (stash.pen "AI search variants · phone", B · Closest, with why): the three saves nearest in meaning,
 // each with what the AI saw in it as the reason, then "Also matching" over the masonry below.
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import type { Item } from '../db';
 import { syncedMedia } from '../sync';
 import { type as ty, useColors } from '../theme';
@@ -42,4 +44,28 @@ const styles = StyleSheet.create({
   cell: { flex: 1, gap: 6 },
   pic: { aspectRatio: 0.83 },
   words: { borderRadius: 14, padding: 10 },
+  bar: { height: 10, borderRadius: 5 },
 });
+
+/** Search B states: while the library finds the closest saves, three tiles hold their place, pulsing on opacity only. */
+export function ClosestSkeleton({ more }: { more: boolean }) {
+  const c = useColors();
+  const o = useSharedValue(1);
+  useEffect(() => { o.set(withRepeat(withTiming(0.55, { duration: 1200, easing: Easing.inOut(Easing.ease), reduceMotion: ReduceMotion.System }), -1, true)); }, []);
+  const pulse = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return (
+    <View accessibilityLabel="Finding the closest saves">
+      <ListSubheader title="Closest" />
+      <Animated.View style={[styles.row, pulse]}>
+        {[0, 1, 2].map((k) => (
+          <View key={k} style={styles.cell}>
+            <View style={[styles.pic, { backgroundColor: c.sunken, borderRadius: 14 }]} />
+            <View style={[styles.bar, { backgroundColor: c.sunken }]} />
+            <View style={[styles.bar, { backgroundColor: c.sunken, width: `${45 + k * 12}%` }]} />
+          </View>
+        ))}
+      </Animated.View>
+      {more ? <ListSubheader title="Also matching" /> : null}
+    </View>
+  );
+}

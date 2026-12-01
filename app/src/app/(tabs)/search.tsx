@@ -14,7 +14,7 @@ import { SelectedCount, selectAll, selection, useSelectableGrid, useSelecting } 
 import {
   type FilterKey, type Filters, type Option, addRecent, filterOptions, find, recentSearches, topTags, useLibraryVersion, useMeaning,
 } from '../../find/query';
-import { Closest } from '../../find/Closest';
+import { Closest, ClosestSkeleton } from '../../find/Closest';
 import { ease, font, radius, t, type as ty, useColors } from '../../theme';
 import { Grid, openItem } from '../../ui/Grid';
 import { EmptyState } from '../../ui/Illo';
@@ -55,7 +55,7 @@ export default function SearchScreen() {
   const options = useMemo(() => filterOptions(library), [library]);
   const tags = useMemo(() => topTags(library), [library]);
   const results = useMemo(() => find(query, filters), [query, filters, live]);
-  const ranked = useMeaning(query, filters, results);
+  const { ranked, loading: finding } = useMeaning(query, filters, results);
 
   const show = (focus: boolean) => { setAutoFocus(focus); setOpen(true); if (focus) input.current?.focus(); };
   const close = () => { Keyboard.dismiss(); setQ(''); setFilters({}); setOpen(false); bar.scrollY.set(0); };
@@ -161,13 +161,16 @@ export default function SearchScreen() {
                 >
                   {ranked ? (
                     <Grid items={ranked.rest} bottom={dockInset} {...sel} header={<Closest items={ranked.closest} more={!!ranked.rest.length} onPress={openResult} />} />
+                  ) : finding ? (
+                    // Search B states: word matches show at once while three tiles hold Closest's place.
+                    <Grid items={results} bottom={dockInset} {...sel} header={<ClosestSkeleton more={!!results.length} />} />
                   ) : results.length ? (
                     <Grid items={results} bottom={dockInset} {...sel} />
                   ) : (
                     <View style={styles.none}>
                       <EmptyState
                         kind="search"
-                        line={query.trim() ? `Nothing matches “${query.trim()}”.` : 'Nothing matches these filters.'}
+                        line={query.trim() ? `Nothing close to “${query.trim()}”` : 'Nothing matches these filters.'}
                         action={filtered ? { label: 'Clear filters', onPress: () => setFilters({}) } : undefined}
                       />
                     </View>

@@ -206,7 +206,7 @@ export function DesktopApp() {
     return sortItems(allItems(), sort);
   }, [view, query, filters, sort, searching]);
   // Search B (stash.pen "Mac · B on chrome E"): the three closest in meaning lead, the rest follow in the grid.
-  const ranked = useMeaning(searching ? query : '', filters, searching ? items : null);
+  const { ranked, loading: finding } = useMeaning(searching ? query : '', filters, searching ? items : null);
   const library = useLive(allItems);
   // The accent dot: clips saved since Clipboard was last opened.
   // The rail's All items shows the four newest pictures, live.
@@ -830,8 +830,15 @@ export function DesktopApp() {
                       </div>
                       {ranked.rest.length ? <h3 className="label">Also matching</h3> : null}
                     </section>
+                  ) : finding ? (
+                    // Search B states: word matches show at once while three tiles hold Closest's place.
+                    <section className="closest" aria-busy="true" aria-label="Finding the closest saves">
+                      <h3 className="label">Closest</h3>
+                      <div className="closest-row">{[0, 1, 2].map((k) => <span key={k} className="skel"><span className="pic" /><span className="bar" style={{ width: `${55 + k * 12}%` }} /></span>)}</div>
+                      {items.length ? <h3 className="label">Also matching</h3> : null}
+                    </section>
                   ) : null}
-                  {(ranked ? ranked.rest : items).length === 0 ? (ranked ? null : empty)
+                  {(ranked ? ranked.rest : items).length === 0 ? (ranked || finding ? null : empty)
                     : mode === 'list' ? <ListView items={ranked ? ranked.rest : items} openId={panelOpen ? openId : null} selected={selected} handlers={handlers} />
                     : <Masonry items={ranked ? ranked.rest : items} openId={panelOpen ? openId : null} selected={selected} entering={entering} handlers={handlers} />}
                 </div>

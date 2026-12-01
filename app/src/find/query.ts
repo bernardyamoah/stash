@@ -74,12 +74,13 @@ export function useLibraryVersion() {
 const CLOSE = 0.62;
 const NEAR = 0.55;
 
+const askable = (q: string) => { const t = q.trim(); return !!t && !t.startsWith('#') && isPaired(); };
+
 /** The library's saves nearest in meaning, best first. null when it can't answer: unpaired, offline, a #tag, or the AI resting. */
 async function meaning(q: string): Promise<{ id: string; score: number }[] | null> {
-  const text = q.trim();
-  if (!text || text.startsWith('#') || !isPaired()) return null;
+  if (!askable(q)) return null;
   try {
-    return (await call<{ results: { id: string; score: number }[] }>('/v1/search', { method: 'POST', body: { q: text } })).results;
+    return (await call<{ results: { id: string; score: number }[] }>('/v1/search', { method: 'POST', body: { q: q.trim() } })).results;
   } catch {
     return null;
   }
@@ -87,21 +88,23 @@ async function meaning(q: string): Promise<{ id: string; score: number }[] | nul
 
 export type Ranked = { closest: Item[]; rest: Item[] };
 
-/** Closest (up to three saves near in meaning) and the rest (other near ones, then word matches). null until the
- *  library answers, or when nothing is close: the word results stand alone then. */
-export function useMeaning(q: string, f: Filters, words: Item[] | null): Ranked | null {
-  const [hits, setHits] = useState<{ q: string; list: { id: string; score: number }[] } | null>(null);
+/** ranked: Closest (up to three saves near in meaning) and the rest (other near ones, then word matches), or null
+ *  when nothing is close and the word results stand alone. loading: the library hasn't answered for this query yet
+ *  (search B states: three skeleton tiles hold Closest's place meanwhile). */
+export function useMeaning(q: string, f: Filters, words: Item[] | null): { ranked: Ranked | null; loading: boolean } {
+  const [hits, setHits] = useState<{ q: string; list: { id: string; score: number }[] | null } | null>(null);
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => void meaning(q).then((list) => { if (live) setHits(list ? { q, list } : null); }), 350);
+    const t = setTimeout(() => void meaning(q).then((list) => { if (live) setHits({ q, list }); }), 350);
     return () => { live = false; clearTimeout(t); };
   }, [q]);
-  if (!hits || hits.q !== q || !words) return null;
-  const pick = (min: number) => applyFilters(hits.list.filter((h) => h.score >= min).map((h) => getItem(h.id)).filter((i): i is Item => !!i && !i.deleted), f);
+  if (!words) return { ranked: null, loading: false };
+  if (!hits || hits.q !== q) return { ranked: null, loading: askable(q) };
+  if (!hits.list) return { ranked: null, loading: false };
+  const pick = (min: number) => applyFilters(hits.list!.filter((h) => h.score >= min).map((h) => getItem(h.id)).filter((i): i is Item => !!i && !i.deleted), f);
   const closest = pick(CLOSE).slice(0, 3);
-  if (!closest.length) return null;
+  if (!closest.length) return { ranked: null, loading: false };
   const shown = new Set(closest.map((i) => i.id));
   const rest = [...pick(NEAR), ...words].filter((i) => !shown.has(i.id) && (shown.add(i.id), true));
-  return { closest, rest };
+  return { ranked: { closest, rest }, loading: false };
 }
-
