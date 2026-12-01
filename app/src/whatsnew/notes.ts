@@ -21,7 +21,7 @@ export const RELEASES: Release[] = [
     version: '0.4.18',
     date: '30 Nov',
     notes: [
-      { title: 'Search by meaning', line: 'Type what you remember. Stash finds the closest saves and says why.', icon: Search },
+      { title: 'Search by meaning', line: 'Type what you remember. Stash finds the closest saves and says why.', icon: Search, video: require('../../assets/whatsnew/search-meaning.mp4') },
       { title: 'A calmer Mac window', line: 'A slim top bar, with your library on one floating card.', icon: AppWindow, video: require('../../assets/whatsnew/mac-window.mp4') },
       { title: 'Details, tidied up', line: 'Step through saves with the arrows. Facts line up and the note folds away.', icon: PanelRight },
     ],
