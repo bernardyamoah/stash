@@ -2,9 +2,9 @@
 // (copy/DESIGN.md, Desktop). Android keeps _layout.tsx; no phone route renders on web.
 import { loadAsync } from 'expo-font';
 import { openDatabaseAsync } from 'expo-sqlite';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import '../desktop/appearance'; // before theme.ts loads
-import { windowLabel } from '../desktop/tauri';
+import { tauri, windowLabel } from '../desktop/tauri';
 
 const FONTS = {
   'SchibstedGrotesk-400': require('../../assets/fonts/SchibstedGrotesk-400.ttf'),
@@ -62,7 +62,22 @@ async function warm(name: string, reserve: number) {
     .catch(() => {});
 }
 
+// Umami for the browser build only: the Tauri desktop app (and its tray/frame windows, which share this
+// bundle) stays untracked. The script follows route changes on its own. Swap the id for a dedicated
+// "Stash app" website to split the web app from the marketing page.
+const UMAMI_WEBSITE_ID = '37381ee6-018b-4245-a148-6f3131305833';
+
 export default function WebRoot() {
+  useEffect(() => {
+    if (tauri || document.querySelector('script[data-umami]')) return;
+    const s = document.createElement('script');
+    s.defer = true;
+    s.src = 'https://umami.bernardyamoah.com/script.js';
+    s.dataset.websiteId = UMAMI_WEBSITE_ID;
+    s.dataset.doNotTrack = 'true';
+    s.dataset.umami = '';
+    document.head.appendChild(s);
+  }, []);
   return (
     <Suspense fallback={null}>
       <Root />
