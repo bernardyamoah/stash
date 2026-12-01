@@ -16,7 +16,7 @@ export default function DownloadPage() {
         <header className="dl-head" data-enter-group>
           <div>
             <h1>Download Stash.</h1>
-            <p className="lead">{release ? `Version ${release.version}. ` : ''}Free and open source. Every file comes from GitHub Releases.</p>
+            <p className="lead">{release ? `Version ${release.version}, downloaded ${release.downloads.toLocaleString('en')} times. ` : ''}Free and open source. Every file comes from GitHub Releases.</p>
           </div>
           <div className="dl-links">
             <a className="quiet-link" href={release?.url ?? `${RELEASES}/latest`}><NotebookText size={16} strokeWidth={1.75} />Release notes</a>

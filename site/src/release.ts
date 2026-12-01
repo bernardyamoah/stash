@@ -19,13 +19,14 @@ export type AssetKey = keyof typeof ASSETS
 
 export const assetUrl = (k: AssetKey) => `${RELEASES}/latest/download/${ASSETS[k]}`
 
-export type Release = { version: string; url: string; sizes: Partial<Record<AssetKey, number>> }
+/** downloads: every asset of every release, GitHub's own count (the README badges read the same). */
+export type Release = { version: string; url: string; sizes: Partial<Record<AssetKey, number>>; downloads: number }
 
 let cached: Promise<Release | null> | null = null
 function load(): Promise<Release | null> {
-  cached ??= fetch('https://api.github.com/repos/bernardyamoah/stash/releases?per_page=5', { headers: { Accept: 'application/vnd.github+json' } })
+  cached ??= fetch('https://api.github.com/repos/bernardyamoah/stash/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
     .then((r) => (r.ok ? r.json() : []))
-    .then((list: { tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean; assets?: { name: string; size: number }[] }[]) => {
+    .then((list: { tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean; assets?: { name: string; size: number; download_count?: number }[] }[]) => {
       const j = list.find((r) => !r.draft && !r.prerelease)
       if (!j?.tag_name) return null
       const sizes: Release['sizes'] = {}
@@ -33,7 +34,8 @@ function load(): Promise<Release | null> {
         const a = j.assets?.find((x) => x.name === name)
         if (a) sizes[k] = a.size
       }
-      return { version: j.tag_name.replace(/^v/, ''), url: j.html_url ?? `${RELEASES}/latest`, sizes }
+      const downloads = list.reduce((n, r) => n + (r.assets ?? []).reduce((m, a) => m + (a.download_count ?? 0), 0), 0)
+      return { version: j.tag_name.replace(/^v/, ''), url: j.html_url ?? `${RELEASES}/latest`, sizes, downloads }
     })
     .catch(() => null)
   return cached
