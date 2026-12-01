@@ -97,7 +97,7 @@ export default function SettingsScreen() {
 
         <ListDivider />
         <ListSubheader title="Saving" />
-        <ListRow icon={Clipboard} title="Offer what I copied" toggle={{ value: offer, onValueChange: (v) => setPref('offerClipboard', v) }} />
+        <ListRow icon={Clipboard} title="Ask to save what I copy" toggle={{ value: offer, onValueChange: (v) => setPref('offerClipboard', v) }} />
         <ListRow icon={Shapes} title="Sort new saves" toggle={{ value: sort, onValueChange: (v) => setPref('sortSaves', v) }} />
         {paired ? (
           <ListRow icon={LayoutGrid} title="File new saves into boards" toggle={{ value: file, onValueChange: (v) => setPref('fileSaves', v) }} />

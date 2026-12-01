@@ -23,7 +23,7 @@ export function ClipboardRow() {
   const c = useColors();
   const reduced = useReducedMotion();
   const [clip, setClip] = useState<Clip | null>(null);
-  const offer = usePref('offerClipboard'); // Settings > "Offer what I copied"
+  const offer = usePref('offerClipboard'); // Settings > "Ask to save what I copy"
 
   useEffect(() => {
     if (!offer) return setClip(null);

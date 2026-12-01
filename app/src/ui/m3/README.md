@@ -151,7 +151,7 @@ rows in `<View style={{ marginHorizontal: -16 }}>`.
 
 ```tsx
 <ListSubheader title="Saving" />
-<ListRow icon={Clipboard} title="Offer what I copied" supporting="When you open Stash" toggle={{ value: offer, onValueChange: setOffer }} />
+<ListRow icon={Clipboard} title="Ask to save what I copy" supporting="When you open Stash" toggle={{ value: offer, onValueChange: setOffer }} />
 <ListDivider />
 <ListRow icon={SunMoon} title="Theme" value="Auto" chevron onPress={openTheme} />
 <ListRow leading={<ListThumb uri={cover} />} title="Paywalls" supporting="18 items" height={72} trailing={<Check />} onPress={toggle} />
