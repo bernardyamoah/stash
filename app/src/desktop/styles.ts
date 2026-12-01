@@ -308,6 +308,10 @@ img{-webkit-user-drag:none}
 .psection-head{display:inline-flex;align-items:center;gap:4px;font:14px/20px var(--w600);align-self:flex-start}
 /* Only when another card replaces the content in an open panel; on open it rides in with the panel. */
 .panel-body.swap{animation:fade 150ms ease}
+.panel-body.swap.from-below{animation:step-in 240ms var(--ease-out) both;--from:14px}
+.panel-body.swap.from-above{animation:step-in 240ms var(--ease-out) both;--from:-14px}
+@keyframes step-in{from{opacity:0;transform:translateY(var(--from));filter:blur(4px)}}
+@media (prefers-reduced-motion:reduce){.panel-body.swap.from-below,.panel-body.swap.from-above{animation:fade 150ms ease}}
 .hero{border-radius:10px;overflow:hidden;background:var(--sunken);position:relative;display:grid;place-items:center}
 .hero img,.hero video,.hero iframe{width:100%;height:100%;display:block;object-fit:contain;border:0}
 .hero::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}

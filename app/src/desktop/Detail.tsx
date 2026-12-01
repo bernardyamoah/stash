@@ -55,9 +55,13 @@ export function DetailPanel({ id, open, instant, actions }: { id: string | null;
   );
 }
 
+// Which way the last ↑/↓ went, read once by the next Body: down brings the next save up from below, up from above.
+let stepped: -1 | 0 | 1 = 0;
+
 function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swap: boolean }) {
   const c = useColors();
   const [fade] = useState(swap); // decided once, at mount: a later re-render never fades it again
+  const [dir] = useState(() => { const d = stepped; stepped = 0; return d; });
   const boards = useLive(() => itemBoards(item.id), [item.id]);
   const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[] } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -124,12 +128,12 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
           {seen ? <button role="tab" className="ptab press" aria-selected={tab === 'seen'} onClick={() => setTab('seen')}>Seen by Stash</button> : null}
         </span>
         <span style={{ display: 'flex', gap: 2 }}>
-          <IconButton label="Previous" onClick={() => prev?.()}>{icon(ChevronUp, 16, prev ? c.textSecondary : c.textTertiary)}</IconButton>
-          <IconButton label="Next" onClick={() => next?.()}>{icon(ChevronDown, 16, next ? c.textSecondary : c.textTertiary)}</IconButton>
+          <IconButton label="Previous" onClick={() => { if (prev) { stepped = -1; prev(); } }}>{icon(ChevronUp, 16, prev ? c.textSecondary : c.textTertiary)}</IconButton>
+          <IconButton label="Next" onClick={() => { if (next) { stepped = 1; next(); } }}>{icon(ChevronDown, 16, next ? c.textSecondary : c.textTertiary)}</IconButton>
           <IconButton label="Close" hint="escape" onClick={actions.close}>{icon(X, 16, c.textSecondary)}</IconButton>
         </span>
       </div>
-      <div className={fade ? 'panel-body swap' : 'panel-body'}>
+      <div className={fade ? `panel-body swap${dir ? (dir > 0 ? ' from-below' : ' from-above') : ''}` : 'panel-body'}>
         {tab === 'seen' ? (
           <div className="facts-list">
             {item.seen ? fact(Shapes, 'Seen', <span style={{ userSelect: 'text' }}>{item.seen}</span>) : null}
