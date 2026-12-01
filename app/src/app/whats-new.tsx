@@ -1,6 +1,7 @@
 // B · One at a time (stash.pen "What's new variants · phone", picked 30 Nov 2026): full screen, one note per page
 // with its picture. Swipe or Next; Done on the last. Opened from the Home card and About › What's new.
 import { Image } from 'expo-image';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
@@ -50,7 +51,8 @@ export default function WhatsNewScreen() {
           return (
             <View style={[styles.page, { width }]}>
               <View style={[styles.picture, { backgroundColor: c.sunken }]}>
-                {n.picture
+                {n.video ? <NoteVideo source={n.video} />
+                  : n.picture
                   ? <Image source={dark ? n.picture.dark : n.picture.light} style={styles.fill} contentFit="contain" />
                   : <Icon size={48} color={c.textSecondary} strokeWidth={1.5} />}
               </View>
@@ -70,6 +72,12 @@ export default function WhatsNewScreen() {
       </View>
     </View>
   );
+}
+
+/** A note's video: muted, looping, no controls, filling the picture box. */
+function NoteVideo({ source }: { source: number }) {
+  const player = useVideoPlayer(source, (p) => { p.muted = true; p.loop = true; p.play(); });
+  return <VideoView player={player} style={styles.fill} contentFit="contain" nativeControls={false} surfaceType="textureView" />;
 }
 
 const styles = StyleSheet.create({

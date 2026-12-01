@@ -2,6 +2,7 @@
 // Mac: C · Rail button, opening B · One at a time. The gift button always sits in the rail; a cobalt dot marks it
 // after an update until it's opened; the dialog steps through the release's notes, one picture each.
 // Web: B · Its own page. It replaces the library once after an update; About › What's new opens it again.
+import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { ChevronLeft, Gift } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -41,6 +42,11 @@ export function useShowPageOnce(installed: string | null) {
   return installed && !tauri ? unseen : null;
 }
 
+/** A note's video: muted and looping, from the app's own assets (same origin, so the desktop's isolation allows it). */
+function NoteVideo({ source }: { source: number }) {
+  return <video src={Asset.fromModule(source).uri} autoPlay muted loop playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} />;
+}
+
 export function WhatsNewDialog({ release, onClose }: { release: Release; onClose: () => void }) {
   const c = useColors();
   const [i, setI] = useState(0);
@@ -57,7 +63,8 @@ export function WhatsNewDialog({ release, onClose }: { release: Release; onClose
       <button className="btn btn-primary press" autoFocus onClick={() => (last ? setOpen(false) : setI(i + 1))}>{last ? 'Done' : 'Next'}</button>
     </>}>
       <div className="wn-picture" key={`p${i}`}>
-        {note.picture
+        {note.video ? <NoteVideo source={note.video} />
+          : note.picture
           ? <Image source={c.bg === '#0D0D12' ? note.picture.dark : note.picture.light} style={{ width: '100%', height: '100%' }} contentFit="contain" />
           : <Icon size={40} color={c.textSecondary} strokeWidth={1.5} />}
       </div>
@@ -87,10 +94,12 @@ export function WhatsNewPage({ installed, onBack }: { installed: string; onBack:
               {r.version === installed ? <span className="wn-chip">Installed</span> : null}
             </span>
             <div className="group">
-              {r.notes.map(({ title, line, icon: Icon }) => (
+              {r.notes.map(({ title, line, icon: Icon, video }) => (
                 <div key={title} className="srow wn-row">
                   <Icon size={16} color={c.textSecondary} strokeWidth={1.75} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span className="grow"><span className="strong" style={{ fontSize: 14 }}>{title}</span><span className="label" style={{ fontSize: 13 }}>{line}</span></span>
+                  <span className="grow"><span className="strong" style={{ fontSize: 14 }}>{title}</span><span className="label" style={{ fontSize: 13 }}>{line}</span>
+                    {video ? <span className="wn-video"><NoteVideo source={video} /></span> : null}
+                  </span>
                 </div>
               ))}
             </div>

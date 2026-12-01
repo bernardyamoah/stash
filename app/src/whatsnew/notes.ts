@@ -1,9 +1,10 @@
 // What's new, newest first (stash.pen "What's new variants"). Every release adds its entry here, written with
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
-// assets/whatsnew, light and dark. See AGENTS.md, "Every release".
+// assets/whatsnew, light and dark. A feature gets a short video instead (`video`, made with /brag or /stageshow,
+// muted and looping, bundled from assets/whatsnew so it plays offline); it wins over the picture. See AGENTS.md, "Every release".
 import { AppWindow, Bell, BookOpen, ImageUp, KeyRound, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
 
-export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number } };
+export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number }; video?: number };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
@@ -21,7 +22,7 @@ export const RELEASES: Release[] = [
     date: '30 Nov',
     notes: [
       { title: 'Search by meaning', line: 'Type what you remember. Stash finds the closest saves and says why.', icon: Search },
-      { title: 'A calmer Mac window', line: 'A slim top bar, with your library on one floating card.', icon: AppWindow },
+      { title: 'A calmer Mac window', line: 'A slim top bar, with your library on one floating card.', icon: AppWindow, video: require('../../assets/whatsnew/mac-window.mp4') },
       { title: 'Details, tidied up', line: 'Step through saves with the arrows. Facts line up and the note folds away.', icon: PanelRight },
     ],
   },
@@ -50,6 +51,7 @@ export const RELEASES: Release[] = [
       {
         title: 'Share a board', line: 'Send a link and friends join with just a name. Each card says who added it.', icon: Users,
         picture: { light: require('../../assets/whatsnew/shared-boards.png'), dark: require('../../assets/whatsnew/shared-boards-dark.png') },
+        video: require('../../assets/whatsnew/share-board.mp4'),
       },
       {
         title: 'Know when friends add', line: 'Get a notification when someone adds to a board or invites you.', icon: Bell,

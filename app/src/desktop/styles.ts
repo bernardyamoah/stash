@@ -379,6 +379,8 @@ img{-webkit-user-drag:none}
 /* What's new (WhatsNew.tsx): the Mac's one-at-a-time dialog and the web's page. A step swaps picture and text
    with a short fade and 4px rise; reduced motion keeps the fade only. */
 .wn-dialog{width:520px}
+.group .wn-row{align-items:flex-start}
+.wn-video{display:block;margin-top:10px;max-width:520px;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:var(--sunken)}
 .wn-picture{height:260px;border-radius:12px;background:var(--sunken);display:grid;place-items:center;overflow:hidden;animation:wn-in 200ms var(--ease-out) both}
 .wn-text{display:flex;flex-direction:column;gap:4px;animation:wn-in 200ms var(--ease-out) both}
 .wn-text .title{color:var(--text-primary)}
