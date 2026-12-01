@@ -32,7 +32,7 @@ const dark = String.raw`
 @media (hover:hover) and (pointer:fine){:root .srow .btn-quiet:hover,:root .srow .btn-danger:hover{background:color-mix(in srgb,var(--text-tertiary) 40%,var(--surface))}}
 :root .pick{background:color-mix(in srgb,var(--surface) 85%,transparent);box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.2)}
 :root .scrim{background:rgba(0,0,0,.5)}
-:root .cmd-preview .board-chip{background:var(--border)}
+:root .cmd-preview .board-chip,:root .cmd-keys kbd{background:var(--border)}
 :root .filed-row+.filed-row{border-top-color:color-mix(in srgb,var(--text-tertiary) 30%,var(--sunken))}
 :root .filed .tag,:root .filed .board-chip,:root .filed .field{background:var(--border)}
 :root .cmd-row[data-highlighted],:root .qchip{background:var(--border)}
@@ -489,25 +489,41 @@ a.btn.btn-primary{color:var(--on-ink)}
 }
 .cmd>[data-slot=command]{display:contents}
 .cmd-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.cmd-types{display:flex;gap:6px;padding:10px 12px 4px;flex:none}
-.cmd-types .chip[data-checked]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
-.cmd-body{display:flex;min-height:0}
-.cmd-preview{flex:1;min-width:0;align-self:flex-start;margin:6px 6px 6px 0;border-radius:12px;background:var(--sunken);padding:16px;display:flex;flex-direction:column;gap:12px}
-.cmd-shot{height:250px;border-radius:10px;overflow:hidden;background:var(--surface);position:relative;display:grid;place-items:center}
-.cmd-shot img{width:100%;height:100%;object-fit:contain;display:block}
+.cmd-types{flex:none}
+.cmd-types [data-slot=segmented-control-item]{height:24px;padding:0 9px;font:12px/16px var(--w450)}
+/* The body keeps one height while typing, so the dialog never jumps as groups come and go. */
+.cmd-body{display:flex;height:min(400px,56vh)}
+.cmd-stage{flex:1;min-width:0;display:flex;padding:8px 8px 8px 0}
+.cmd-preview,.cmd-none{flex:1;min-width:0;border-radius:12px;background:var(--sunken);padding:16px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.cmd-none{align-items:center;justify-content:center;gap:10px;font:13px/18px var(--w400);color:var(--text-secondary)}
+.cmd-shot{height:236px;flex:none;border-radius:10px;overflow:hidden;background:var(--surface);position:relative;display:grid;place-items:center}
+.cmd-shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .cmd-shot span{align-self:start;padding:16px;font:15px/22px var(--w400);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:9;-webkit-box-orient:vertical;overflow:hidden}
 .cmd-shot::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
-.cmd-preview .board-chip{height:28px;border:0;background:var(--surface)}
-.cmd-preview .board-chip .thumb{width:20px;height:20px}
-@media (max-width:860px){.cmd-preview{display:none}.cmd .cmd-list{width:auto;flex:1}}
-.cmd-field{display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;border-bottom:1px solid var(--border);flex:none}
-.cmd-field input{flex:1;min-width:0;background:none;border:0;outline:none;font:16px/22px var(--w400);color:var(--text-primary);caret-color:var(--accent)}
-.cmd-list{width:380px;flex:none;max-height:min(420px,56vh);overflow-y:auto;padding:6px;display:flex;flex-direction:column}
-.cmd-row{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:9px;width:100%;font:14px/19px var(--w400);color:var(--text-primary);text-align:left}
+.cmd-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cmd-why{font:13px/18px var(--w400);color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.cmd-preview .board-chip{height:26px;border:0;background:var(--surface)}
+.cmd-preview .board-chip .thumb{width:18px;height:18px}
+@media (max-width:860px){.cmd-stage{display:none}.cmd .cmd-list{width:auto;flex:1}.cmd-types{display:none}}
+.cmd-field{display:flex;align-items:center;gap:12px;height:56px;padding:0 14px 0 18px;border-bottom:1px solid var(--border);flex:none}
+.cmd-field input{flex:1;min-width:0;background:none;border:0;outline:none;font:17px/22px var(--w400);color:var(--text-primary);caret-color:var(--accent)}
+.cmd-list{width:356px;flex:none;overflow-y:auto;padding:8px;display:flex;flex-direction:column;scroll-padding:8px}
+.cmd-group{display:flex;flex-direction:column;gap:2px}
+.cmd-group-label{height:28px;flex:none;display:flex;align-items:flex-end;padding:0 10px 5px;font:11.5px/14px var(--w450);color:var(--text-tertiary)}
+.cmd-row{height:36px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:9px;width:100%;font:13.5px/18px var(--w400);color:var(--text-primary);text-align:left}
+.cmd-row[data-sub]{height:48px}
 .cmd-row[data-highlighted]{background:var(--sunken)}
-.cmd-row .grow,.search .grow{flex:1;min-width:0}
-.cmd-row .lthumb{width:28px;height:28px;border-radius:6px;flex:none}
-.cmd-icon{width:28px;height:28px;display:grid;place-items:center;flex:none}
+.cmd-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cmd-text .label{font-size:12px}
+.search .grow{flex:1;min-width:0}
+.cmd-row .lthumb{width:32px;height:32px;border-radius:6px;flex:none}
+.cmd-row .lthumb::after{content:'';position:absolute;inset:0;border-radius:6px;box-shadow:inset 0 0 0 .5px var(--media-outline)}
+.cmd-icon{width:20px;height:20px;display:grid;place-items:center;flex:none}
+.cmd-row[data-sub] .cmd-icon{width:32px}
+.cmd-keys{display:flex;align-items:center;gap:18px;height:40px;padding:0 16px;border-top:1px solid var(--border);flex:none;font:12px/16px var(--w400);color:var(--text-tertiary)}
+.cmd-keys>span{display:inline-flex;align-items:center;gap:6px}
+.cmd-keys .grow{flex:1}
+.cmd-keys kbd{min-width:20px;height:20px;padding:0 6px;border-radius:5px;background:var(--sunken);box-shadow:inset 0 0 0 .5px var(--border);display:grid;place-items:center;font:11px/14px var(--w450);color:var(--text-secondary)}
 .qchip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:14px;background:var(--sunken);font:14px/19px var(--w450);color:var(--text-primary);flex:none}
 .qchip button{width:20px;height:20px;border-radius:10px;display:grid;place-items:center}
 .pair-body{display:flex;flex-direction:column;align-items:center;gap:14px}
