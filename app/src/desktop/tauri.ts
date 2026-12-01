@@ -17,6 +17,7 @@ type TauriGlobal = {
 };
 
 export const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
+const WINDOWS = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
 
 /** Which Stash web view this is: main, tray (the menu-bar popover), frame-N or snap (frames.rs). */
 export const windowLabel = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } })
@@ -64,7 +65,8 @@ if (tauri?.http) {
   const pageFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    // The app's own stash-media files (http://stash-media.localhost on Windows) stay with the page.
+    // *.localhost stays with the page: on Windows Tauri's own IPC is fetch('http://ipc.localhost/…'), and sending it
+    // to the HTTP plugin (itself an IPC call) recursed until WebView2 ran out of memory. stash-media files too.
     const remote = /^https?:/i.test(url) && new URL(url, location.href).origin !== location.origin && !/\.localhost$/.test(new URL(url, location.href).hostname);
     return remote ? tauri.http.fetch(input, init) : pageFetch(input, init);
   };
@@ -72,5 +74,9 @@ if (tauri?.http) {
 
 /** The shell's page is isolated with COEP require-corp (WebKit has no credentialless), so remote
  *  images come through its stash-media proxy (desktop/src-tauri/src/lib.rs). */
-export const img = (uri: string | null) =>
-  tauri && uri && /^https?:\/\//i.test(uri) ? `stash-media://localhost/r?u=${encodeURIComponent(uri)}` : uri;
+export const img = (uri: string | null) => {
+  if (!tauri || !uri) return uri;
+  const u = /^https?:\/\//i.test(uri) ? `stash-media://localhost/r?u=${encodeURIComponent(uri)}` : uri;
+  // WebView2 serves custom schemes as http://<scheme>.localhost; stored paths keep the macOS form.
+  return WINDOWS ? u.replace(/^stash-media:\/\/localhost\//, 'http://stash-media.localhost/') : u;
+};
