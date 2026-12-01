@@ -62,7 +62,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
 
     case 'video':
       return (
-        <Block press={press} caption={<Caption title={item.title} meta={inner} c={c} />}>
+        <Block press={press} caption={<Caption title={item.title ?? item.seen ?? null} meta={inner} c={c} />}>
           <View>
             <Media uri={item.media} thumb={item.thumb} c={c} style={{ aspectRatio: 1 / videoRatio(item) }} />
             <View style={styles.play}><Play size={12} color="#FFFFFF" fill="#FFFFFF" strokeWidth={1.75} /></View>
@@ -93,7 +93,7 @@ function CardBody({ item, width, onRetry, onPress, onLongPress }: CardProps) {
 
     case 'design':
       return (
-        <Block press={press} caption={<Caption title={item.title} meta={inner} c={c} />}>
+        <Block press={press} caption={<Caption title={item.title ?? item.seen ?? null} meta={inner} c={c} />}>
           <View style={[styles.block, { backgroundColor: c.sunken, paddingVertical: 16, alignItems: 'center' }]}>
             <Media uri={item.media} thumb={item.thumb} c={c} r={16} style={{ width: width * 0.79, aspectRatio: 1 / ratio(item, 2.17, 1, 2.4) }} />
           </View>

@@ -135,7 +135,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
           <>
             <Hero item={item} v={v} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, userSelect: 'text' }}>
-              {!textual && item.title ? <div className="ptitle">{item.title}</div> : null}
+              {!textual && (item.title ?? item.seen) ? <div className="ptitle">{item.title ?? item.seen}</div> : null}
               <div className="label" style={{ fontSize: 13, lineHeight: '18px' }}>{[...new Set([subtitle || s.label, TYPE_LABEL[item.type]].filter(Boolean))].join(' · ')}</div>
             </div>
             <div className="pactions">
@@ -283,7 +283,15 @@ function NoteField({ item }: { item: Item }) {
   useEffect(() => save, []);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const el = ref.current!; el.style.height = '0'; el.style.height = `${el.scrollHeight}px`; }, [text]);
-  return <textarea ref={ref} className="field note" placeholder="Add a note" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} rows={1} />;
+  // An empty note offers what the AI saw, greyed out; Keep makes it the note, typing replaces it.
+  const offer = !text && item.seen ? item.seen : null;
+  const keep = () => { setText(offer!); latest.current = offer!; save(); };
+  return (
+    <div className="note-wrap">
+      <textarea ref={ref} className="field note" placeholder={offer ?? 'Add a note'} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} rows={1} />
+      {offer ? <button className="btn press note-keep" onClick={keep}>Keep</button> : null}
+    </div>
+  );
 }
 
 export type { Anchor };

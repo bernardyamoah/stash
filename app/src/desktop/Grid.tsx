@@ -226,7 +226,7 @@ const ListRow = memo(function ListRow({ item, open, selected, handlers }: { item
   const v = shown(item);
   const s = describeSource(item.source, item.type);
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: item.id, data: { item, width: 260 }, disabled: item.status !== 'ready' });
-  const title = item.title ?? item.text?.split('\n')[0] ?? item.url?.replace(/^https?:\/\/(www\.)?/, '') ?? TYPE_LABEL[item.type];
+  const title = item.title ?? item.seen ?? item.text?.split('\n')[0] ?? item.url?.replace(/^https?:\/\/(www\.)?/, '') ?? TYPE_LABEL[item.type];
   return (
     <div
       ref={setNodeRef}

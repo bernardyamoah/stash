@@ -27,7 +27,7 @@ const recs = new Map<string, Rec>();
 let colors: Colors | null = null;
 let changed = () => {};
 
-export const titleOf = (i: Item) => i.title ?? i.text?.split('\n')[0] ?? i.url?.replace(/^https?:\/\/(www\.)?/, '') ?? 'Saved';
+export const titleOf = (i: Item) => i.title ?? i.seen ?? i.text?.split('\n')[0] ?? i.url?.replace(/^https?:\/\/(www\.)?/, '') ?? 'Saved';
 const boardName = (board: string) => (board === ALL ? 'All items' : getBoard(board)?.name ?? 'Board');
 /** The board's cards in its current sort: what ← and → step through. */
 const list = (board: string) => sortItems((board === ALL ? allItems() : boardItems(board)).filter((i) => i.status === 'ready'), pref.get('sort', 'newest') as Sort);

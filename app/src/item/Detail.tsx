@@ -25,6 +25,7 @@ import { AppBar, BAR_SMALL, useAppBarScroll } from '../ui/m3/AppBar';
 import { BottomAppBar } from '../ui/m3/BottomAppBar';
 import { IconButton } from '../ui/m3/IconButton';
 import { ListRow } from '../ui/m3/List';
+import { Press } from '../ui/Press';
 import { snack } from '../ui/Snackbar';
 import { Hero } from './Hero';
 import { MenuList, Popover, type MenuItem } from './Popover';
@@ -70,7 +71,7 @@ function Detail({ item }: { item: Item }) {
   const shareText = item.url ?? item.text;
   const copyText = item.url ?? item.text;
   const textual = ['quote', 'note', 'code', 'colour', 'post'].includes(item.type);
-  const title = textual ? null : item.title;
+  const title = textual ? null : (item.title ?? item.seen ?? null);
   const subtitle = item.type === 'post' ? null
     : [item.author, item.handle, item.type === 'article' && item.readMin ? `${item.readMin} min read` : null].filter(Boolean).join(' · ');
 
@@ -202,20 +203,30 @@ function NoteField({ item, onFocus }: { item: Item; onFocus: (on: boolean) => vo
     if (note !== (getItem(item.id)?.note ?? null)) updateItem(item.id, { note });
   };
   useEffect(() => save, []);
+  // An empty note offers what the AI saw, greyed out; Keep makes it the note, typing replaces it.
+  const offer = !text && item.seen ? item.seen : null;
+  const keep = () => { setText(offer!); latest.current = offer!; save(); };
   return (
+    <View style={styles.noteLine}>
     <TextInput
       multiline
       value={text}
       onChangeText={setText}
       onFocus={() => onFocus(true)}
       onBlur={() => { onFocus(false); save(); }}
-      placeholder="Add a note"
-      placeholderTextColor={c.textSecondary}
+      placeholder={offer ?? 'Add a note'}
+      placeholderTextColor={offer ? c.textTertiary : c.textSecondary}
       cursorColor={c.accent}
       selectionColor={c.accent}
       accessibilityLabel="Note"
-      style={[ty.body, styles.note, { color: c.textPrimary }]}
+      style={[ty.body, styles.note, { color: c.textPrimary, flex: 1 }]}
     />
+    {offer ? (
+      <Press onPress={keep} style={[styles.keep, { backgroundColor: c.sunken }]}>
+        <Text style={[ty.cardTitle, { color: c.textPrimary }]}>Keep</Text>
+      </Press>
+    ) : null}
+    </View>
   );
 }
 
@@ -261,6 +272,8 @@ const styles = StyleSheet.create({
   noteRow: { paddingVertical: 16 },
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 8 },
   note: { flex: 1, padding: 0, textAlignVertical: 'top' },
+  noteLine: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  keep: { height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' },
   footer: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 16 },
   input: { height: 52, borderRadius: radius.input, paddingHorizontal: 14, fontFamily: font.w400, fontSize: 15 },
 });

@@ -325,6 +325,10 @@ img{-webkit-user-drag:none}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 /* The info block, "Note first" (30 Nov 2026): the note as body, then where it's filed in one tonal block. */
 .panel .note{font:14px/21px var(--w400)}
+.note-wrap{display:flex;align-items:flex-start;gap:10px}
+.note-wrap .note{flex:1}
+.note-wrap .note::placeholder{color:var(--text-tertiary)}
+.note-keep{flex:none;height:26px;padding:0 10px;border-radius:13px;background:var(--sunken);font:13px/16px var(--w550)}
 .facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font:13px/18px var(--w400);color:var(--text-secondary)}
 .facts .src{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;color:inherit}
 .filed{border-radius:14px;background:var(--sunken);padding:6px 14px;display:flex;flex-direction:column;font:13px/18px var(--w400)}
