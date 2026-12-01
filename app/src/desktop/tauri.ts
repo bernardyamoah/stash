@@ -64,7 +64,8 @@ if (tauri?.http) {
   const pageFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const remote = /^https?:/i.test(url) && new URL(url, location.href).origin !== location.origin;
+    // The app's own stash-media files (http://stash-media.localhost on Windows) stay with the page.
+    const remote = /^https?:/i.test(url) && new URL(url, location.href).origin !== location.origin && !/\.localhost$/.test(new URL(url, location.href).hostname);
     return remote ? tauri.http.fetch(input, init) : pageFetch(input, init);
   };
 }

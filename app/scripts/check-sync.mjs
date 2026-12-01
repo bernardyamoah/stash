@@ -151,6 +151,18 @@ function fakeDeps(db, pages = {}) {
   return { d, posted, uploads, cursors, asked };
 }
 
+// Web and desktop drops: a data: URL and a stash-media:// file upload like a phone's file:// (they once went up without media).
+{
+  const db = openDb();
+  local.insert(db, { id: 'w1', type: 'image', media: 'data:image/jpeg;base64,AAAA' }, 1000);
+  local.insert(db, { id: 'w2', type: 'image', media: 'stash-media://localhost/a1.png' }, 1001);
+  const f = fakeDeps(db);
+  await E.pushItems(f.d);
+  assert.deepEqual(f.uploads.map((u) => u.uri), ['data:image/jpeg;base64,AAAA', 'stash-media://localhost/a1.png']);
+  const sent = Object.fromEntries(f.posted.items.map((x) => [x.id, x]));
+  assert.ok(sent.w1.media?.startsWith('/v1/media/') && sent.w2.media?.startsWith('/v1/media/'));
+}
+
 {
   const db = openDb();
   local.insert(db, { id: 'i1', type: 'image', media: 'file:///m/i1.img' }, 1000);

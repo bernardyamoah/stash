@@ -193,6 +193,28 @@ export function onFiled(l: (f: Filed[]) => void) {
   return () => void filedListeners.delete(l);
 }
 
+/** Web and the desktop app: the page can fetch its own copies (data: URLs, stash-media://), so the bytes go up by fetch. */
+async function uploadFetched(uri: string, url: string, auth: Record<string, string>, mime: string): Promise<'ok' | 'missing' | 'refused'> {
+  // Windows' WebView2 serves custom schemes as http://<scheme>.localhost (desktop/src-tauri/src/lib.rs write_media).
+  const local = /Windows/.test(navigator.userAgent) ? uri.replace(/^stash-media:\/\/localhost\//, 'http://stash-media.localhost/') : uri;
+  let blob: Blob;
+  try {
+    const got = await fetch(local);
+    if (!got.ok) return 'missing';
+    blob = await got.blob();
+  } catch {
+    return 'missing';
+  }
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'PUT', headers: { ...auth, 'Content-Type': isMediaType(blob.type) ? blob.type : mime }, body: new Uint8Array(await blob.arrayBuffer()) });
+  } catch {
+    throw new SyncError(0, 'offline', "Can't reach the library");
+  }
+  if (r.status === 401 || r.status >= 500) throw new SyncError(r.status, 'upload', `Upload failed (${r.status})`);
+  return r.status < 300 ? 'ok' : 'refused';
+}
+
 function deps(base: string, key: string): Deps {
   const auth = { Authorization: `Bearer ${key}` };
   return {
@@ -209,6 +231,7 @@ function deps(base: string, key: string): Deps {
     media: {
       exists: (uri) => { try { return new File(uri).exists; } catch { return false; } },
       async upload(uri, id, mime) {
+        if (Platform.OS === 'web') return uploadFetched(uri, `${base}${MEDIA}${id}`, auth, mime);
         const file = new File(uri);
         if (!file.exists) return 'missing';
         let r;

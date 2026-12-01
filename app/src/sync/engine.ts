@@ -185,7 +185,8 @@ export function batches<T>(rows: T[], maxCount = 500, maxChars = 1_500_000): T[]
 async function serverRef(d: Deps, ref: Value, field: 'media' | 'file', type: Value): Promise<string | null> {
   if (typeof ref !== 'string' || !ref) return null;
   if (ref.startsWith(MEDIA)) return ID.test(ref.slice(MEDIA.length)) ? ref : null;
-  if (!ref.startsWith('file://')) return web(ref);
+  // Local copies: a phone file, a web drop kept inline (data:), a desktop drop in the app's media folder.
+  if (!/^(file|data|stash-media):/.test(ref)) return web(ref);
   const known = d.db.getFirstSync<{ path: string }>('SELECT path FROM sync_media WHERE uri = ?', ref);
   if (known) return known.path;
   const id = d.newId();

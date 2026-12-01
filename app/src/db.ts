@@ -89,6 +89,10 @@ const MIGRATIONS = [
   // Search by meaning: the AI's notes on an item arrive with pulls and feed word search and the detail rows.
   `ALTER TABLE items ADD COLUMN seen TEXT;
    ALTER TABLE items ADD COLUMN seenText TEXT;`,
+  // Web and desktop drops used to sync without their picture (only file:// was uploaded). Push them again:
+  // a newer updated so the library takes the row, dirty so the next sync uploads the file.
+  `UPDATE items SET updated = updated + 1, dirty = 1
+   WHERE media LIKE 'data:%' OR media LIKE 'stash-media:%' OR file LIKE 'stash-media:%';`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
