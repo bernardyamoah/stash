@@ -40,6 +40,7 @@ import type { Release } from '../whatsnew/notes';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
+import { type Dir, nextCard } from './nav';
 import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, onFullscreen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
@@ -422,6 +423,52 @@ export function DesktopApp() {
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [commanding, reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection, floatItem]);
+
+  // ── Arrow keys move a focus ring over the cards; Space opens the detail panel and Space again
+  // closes it. With the panel open it follows the ring. The ring is a data attribute set on the
+  // card directly, so moving it re-renders nothing. ──
+  const ring = useRef<string | null>(null);
+  useEffect(() => {
+    const DIRS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    const mark = (id: string | null) => {
+      document.querySelectorAll('[data-focus]').forEach((n) => n.removeAttribute('data-focus'));
+      ring.current = id;
+      const n = id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`) : null;
+      if (!n) return;
+      n.setAttribute('data-focus', 'true');
+      n.scrollIntoView({ block: 'nearest' });
+      if (n.tabIndex >= 0) n.focus({ preventScroll: true }); // list rows take real focus
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || commanding || reading) return;
+      const dir = DIRS[e.key];
+      if (!dir && e.key !== ' ') return;
+      // Only from the page itself or a card: never from a field, a button, a menu or a dialog.
+      const a = document.activeElement;
+      if (a && a !== document.body && !(a instanceof HTMLElement && a.closest('[data-card]') && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      const from = ring.current ?? (panelOpen ? openId : null);
+      if (dir) {
+        const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')].map((n) => { const r = n.getBoundingClientRect(); return { id: n.dataset.card!, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+        if (!cards.length) return;
+        e.preventDefault();
+        const to = nextCard(cards, from, dir);
+        if (!to) return;
+        mark(to);
+        if (panelOpen) showItem(to);
+        return;
+      }
+      if (!from || view.kind === 'trash' || view.kind === 'shared') return; // Space would restore, or leave the app
+      const item = getItem(from);
+      if (!item || item.status !== 'ready') return;
+      e.preventDefault();
+      if (panelOpen && openId === from) closePanel(true);
+      else { clearSelection(); showItem(from); }
+    };
+    const clear = () => mark(null);
+    addEventListener('keydown', key);
+    addEventListener('pointerdown', clear);
+    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', clear); };
+  }, [commanding, reading, panelOpen, openId, view.kind, showItem, closePanel, clearSelection]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
   const shell = useRef({ library, clipAt: 0 });

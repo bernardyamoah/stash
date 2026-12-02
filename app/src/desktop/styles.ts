@@ -249,6 +249,7 @@ img{-webkit-user-drag:none}
 @media (hover:hover) and (pointer:fine){.dcard[data-ready=true]:hover>div>div[tabindex]::after{opacity:1}}
 .dcard>div>div[tabindex]{outline:2px solid transparent;outline-offset:0;transition:outline-color 120ms var(--ease-out)}
 .dcard[data-selected=true]>div>div[tabindex],.dcard[data-open=true]>div>div[tabindex]{outline-color:var(--accent)}
+.dcard[data-focus]>div>div[tabindex]{outline-color:var(--accent);outline-offset:3px}
 .pick{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:11px;background:rgb(255 255 255/.85);box-shadow:inset 0 0 0 1.5px rgb(13 13 18/.25);opacity:0;pointer-events:none;transition:opacity 150ms var(--ease-out)}
 /* The blur only while the circle shows: a hidden backdrop-filter on every card still costs WebKit a
    layer per card, re-filtered whenever the grid moves. */
@@ -265,6 +266,7 @@ img{-webkit-user-drag:none}
 .lthumb{width:48px;height:40px;border-radius:8px;background:var(--sunken);overflow:hidden;position:relative;display:grid;place-items:center}
 .lthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lrow[data-selected=true]{background:var(--accent-soft)}
+.lrow[data-focus]{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* Search filter column (D06) */
 .filters{width:200px;flex:none;padding:4px 0 32px 32px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
