@@ -9,18 +9,18 @@ import { Button } from '@ui-sdk/react/button';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import {
   ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ListFilter, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
-  PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
+  PanelRightOpen, Pencil, PictureInPicture2, Pin, PinOff, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { FILTERS } from '../classify';
 import {
-  type Board, type Item, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
+  type Board, type Item, setBoardCover, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
   newId, purgeItems, removeFromBoard, restoreItems, trashItems, trashedItems, updateBoard,
 } from '../db';
 import { type Filters, addRecent, filterOptions, find, topTags, useMeaning } from '../find/query';
 import { why } from '../find/Closest';
-import { plural, purgeExpired } from '../organise/data';
+import { plural, purgeExpired, tagLine } from '../organise/data';
 import { describeSource, timeAgo } from '../sources';
 import { onFiled, startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
@@ -40,6 +40,7 @@ import type { Release } from '../whatsnew/notes';
 import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
+import { type Dir, nextCard } from './nav';
 import { sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, onFullscreen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
@@ -61,6 +62,11 @@ type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
 const SINCE: Record<DateRange, number> = { any: Infinity, today: DAY, week: 7 * DAY, month: 31 * DAY };
 const STAGGER = [0, 40, 75, 105, 130];
+/** The card menu's cover entry on a board: pin this card's picture as the board's, or let go of it. */
+const coverEntry = (boardId: string, item: Item): MenuEntry => getBoard(boardId)?.cover === item.id
+  ? { label: 'Use latest pictures', icon: PinOff, onSelect: () => { setBoardCover(boardId, null); toast('Board cover reset'); } }
+  : { label: 'Set as board cover', icon: Pin, onSelect: () => { setBoardCover(boardId, item.id); toast('Board cover set'); } };
+
 /** A card's media block in the grid (its thumbnail in the list): where its floating frame grows from. */
 const mediaRect = (id: string) => {
   const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
@@ -245,7 +251,7 @@ export function DesktopApp() {
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
   useEffect(() => { purgeExpired(); void refreshXArticles(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
-  useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`, {
+  useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}${tagLine(f[0].itemId)}` : `Filed ${plural(f.length, 'save')}`, {
     action: { label: 'Undo', onClick: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])) },
   })), []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -379,6 +385,7 @@ export function DesktopApp() {
       ...(one && item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(one && copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: () => { navigator.clipboard.writeText(copyText).catch(() => {}); } }] : []),
       { label: one ? 'Add to board…' : `Add to board (${ids.length})…`, icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
+      ...(view.kind === 'board' && one && shown(item).media ? [coverEntry(view.id, item)] : []),
       ...(view.kind === 'board' ? [{ label: 'Remove from board', icon: FolderMinus, onSelect: () => removeFromBoard(view.id, ids) }] : []),
       ...(one ? [{ label: 'Select', icon: CheckSquare, onSelect: () => toggle(item, false) }] : []),
       'sep',
@@ -422,6 +429,52 @@ export function DesktopApp() {
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [commanding, reading, panelOpen, selected, picking, view.kind, openId, closePanel, trash, clearSelection, floatItem]);
+
+  // ── Arrow keys move a focus ring over the cards; Space opens the detail panel and Space again
+  // closes it. With the panel open it follows the ring. The ring is a data attribute set on the
+  // card directly, so moving it re-renders nothing. ──
+  const ring = useRef<string | null>(null);
+  useEffect(() => {
+    const DIRS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    const mark = (id: string | null) => {
+      document.querySelectorAll('[data-focus]').forEach((n) => n.removeAttribute('data-focus'));
+      ring.current = id;
+      const n = id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`) : null;
+      if (!n) return;
+      n.setAttribute('data-focus', 'true');
+      n.scrollIntoView({ block: 'nearest' });
+      if (n.tabIndex >= 0) n.focus({ preventScroll: true }); // list rows take real focus
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || commanding || reading) return;
+      const dir = DIRS[e.key];
+      if (!dir && e.key !== ' ') return;
+      // Only from the page itself or a card: never from a field, a button, a menu or a dialog.
+      const a = document.activeElement;
+      if (a && a !== document.body && !(a instanceof HTMLElement && a.closest('[data-card]') && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      const from = ring.current ?? (panelOpen ? openId : null);
+      if (dir) {
+        const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')].map((n) => { const r = n.getBoundingClientRect(); return { id: n.dataset.card!, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+        if (!cards.length) return;
+        e.preventDefault();
+        const to = nextCard(cards, from, dir);
+        if (!to) return;
+        mark(to);
+        if (panelOpen) showItem(to);
+        return;
+      }
+      if (!from || view.kind === 'trash' || view.kind === 'shared') return; // Space would restore, or leave the app
+      const item = getItem(from);
+      if (!item || item.status !== 'ready') return;
+      e.preventDefault();
+      if (panelOpen && openId === from) closePanel(true);
+      else { clearSelection(); showItem(from); }
+    };
+    const clear = () => mark(null);
+    addEventListener('keydown', key);
+    addEventListener('pointerdown', clear);
+    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', clear); };
+  }, [commanding, reading, panelOpen, openId, view.kind, showItem, closePanel, clearSelection]);
 
   // ── The shell: clipboard capture, the tray popover, stash:// links ────────
   const shell = useRef({ library, clipAt: 0 });

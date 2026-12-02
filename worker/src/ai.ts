@@ -111,13 +111,11 @@ export async function processItem(env: Env, library: string, legacy: boolean, it
   try {
     let seen = note?.seen ?? null;
     let seenText = note?.seen_text ?? null;
-    let fresh = false;
     if (!seen && item.media && PICTURE_TYPES.includes(item.type)) {
       const url = await picture(env, library, legacy, item.media).catch(() => null);
       if (url) {
         if (!(await spend(env, library, legacy, COST.vision))) return false;
         ({ seen, text: seenText } = await look(env, url));
-        fresh = !!seen;
       }
     }
     const words = [item.title, seen, seenText, item.text?.slice(0, 1500), item.tags.join(' '), item.author, item.source, item.note]
@@ -127,12 +125,12 @@ export async function processItem(env: Env, library: string, legacy: boolean, it
       const values = await embed(env, words);
       await env.VECTORS!.upsert([{ id: vid, values, namespace: library, metadata: { id: item.id } }]);
     }
-    const writes = [save({ seen, seen_text: seenText, done: item.updated, tries: 0 })];
-    // A new description syncs to every device: the item takes the next seq, and pull adds the notes.
-    if (fresh) {
-      writes.push(env.DB.prepare('UPDATE items SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items) WHERE library = ? AND id = ?').bind(library, item.id));
-    }
-    await env.DB.batch(writes);
+    // Finished scanning, with or without a new description: the item takes the next seq, so every device's next
+    // pull brings the notes and the "scanned" state (they ride on the pulled row, see scanState).
+    await env.DB.batch([
+      save({ seen, seen_text: seenText, done: item.updated, tries: 0 }),
+      env.DB.prepare('UPDATE items SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items) WHERE library = ? AND id = ?').bind(library, item.id),
+    ]);
   } catch (e) {
     console.warn('ai: item failed', e instanceof Error ? e.message : 'error');
     await save({ tries: (note?.tries ?? 0) + 1 }).run();
@@ -175,4 +173,42 @@ export async function search(req: Request, env: Env, me: Me) {
   const values = await embed(env, (q as string).trim());
   const r = await env.VECTORS!.query(values, { topK: 20, namespace: me.library, returnMetadata: 'all' });
   return json({ results: r.matches.map((m) => ({ id: String(m.metadata?.id ?? ''), score: Math.round(m.score * 1000) / 1000 })).filter((m) => m.id) });
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+export type ScanState = 'done' | 'pending' | 'failed' | 'unsynced';
+
+/** What a pulled item says about its scan: done at its current version, given up after MAX_TRIES, or still waiting.
+ *  Null when scanning is off or there is nothing to scan (not ready, or in Trash). */
+export function scanState(env: Env, item: Item, note: { done: number | null; tries: number | null } | null): ScanState | null {
+  if (!aiOn(env) || item.status !== 'ready' || item.deleted) return null;
+  if (note?.done != null && note.done >= item.updated) return 'done';
+  return (note?.tries ?? 0) >= MAX_TRIES ? 'failed' : 'pending';
+}
+
+/** POST /v1/scan {ids, now?}: whether each save has been scanned (described and indexed at its current version).
+ *  With now, scans them first, retrying ones that gave up. At most 5 ids, the same as one push. */
+export async function scan(req: Request, env: Env, me: Me) {
+  let b: { ids?: unknown; now?: unknown };
+  try { b = (await req.json()) as typeof b; } catch { bad('Send JSON'); }
+  const ids = b!.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > PER_PUSH || !ids.every((x) => typeof x === 'string' && ID.test(x))) bad(`ids must be 1 to ${PER_PUSH} item ids`);
+  if (!aiOn(env)) fail(503, 'ai_off', 'Scanning is resting');
+  let rested = false;
+  const items: { id: string; state: ScanState; seen: string | null; seenText: string | null }[] = [];
+  for (const id of ids as string[]) {
+    const row = await env.DB.prepare('SELECT data FROM items WHERE library = ? AND id = ?').bind(me.library, id).first<{ data: string }>();
+    if (!row) { items.push({ id, state: 'unsynced', seen: null, seenText: null }); continue; }
+    const item = JSON.parse(row.data) as Item;
+    if (b!.now === true && !rested && item.status === 'ready' && !item.deleted) {
+      await env.DB.prepare('UPDATE ai_notes SET tries = 0 WHERE library = ? AND id = ?').bind(me.library, id).run();
+      rested = !(await processItem(env, me.library, !!me.legacy, item));
+    }
+    const note = await env.DB.prepare('SELECT seen, seen_text, done, tries FROM ai_notes WHERE library = ? AND id = ?').bind(me.library, id).first<Note>();
+    const done = !!note && note.done >= item.updated;
+    // After a scan that ran and still isn't done, it failed (a rested budget is not a failure).
+    const state: ScanState = done ? 'done' : (note && note.tries >= MAX_TRIES) || (b!.now === true && !rested) ? 'failed' : 'pending';
+    items.push({ id, state, seen: note?.seen ?? null, seenText: note?.seen_text ?? null });
+  }
+  return json({ items, rested });
 }

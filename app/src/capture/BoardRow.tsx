@@ -48,7 +48,7 @@ export function BoardRow({ itemId }: { itemId: string | null }) {
     if (!name) return;
     const id = createBoard(name);
     if (itemId) addToBoard(id, [itemId]);
-    setBoards([{ id, name, description: null, created: Date.now(), count: 0, covers: [] }, ...boards]);
+    setBoards([{ id, name, description: null, created: Date.now(), count: 0, covers: [], cover: null }, ...boards]);
     setPicked(new Set(picked).add(id));
   };
 

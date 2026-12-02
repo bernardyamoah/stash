@@ -98,6 +98,8 @@ assert.equal(E.isMediaType('video/mp4'), true);
   assert.equal(E.toServerItem({ ...row, id: 'a b' }, null, null), null);
   assert.deepEqual(E.toServerBoard({ id: 'b1', name: '', description: null, created: 1, updated: 2, deleted: null }, ['ok', 'bad id']).items, ['ok']);
   assert.equal(E.toServerBoard({ id: 'b1', name: '', created: 1, updated: 2 }, []).name, 'Untitled');
+  assert.equal(E.toServerBoard({ id: 'b1', name: 'x', created: 1, updated: 2, cover: 'bad id' }, []).cover, null, 'a cover that is not an id is dropped');
+  assert.equal(E.toServerBoard({ id: 'b1', name: 'x', created: 1, updated: 2 }, []).cover, null);
 }
 
 assert.equal(E.localRef('/v1/media/m1', () => 'file:///mine.jpg'), 'file:///mine.jpg');
@@ -172,6 +174,7 @@ function fakeDeps(db, pages = {}) {
   local.board(db, 'b1', 'Refs', 1004);
   local.add(db, 'b1', 'i2', 1005);
   local.add(db, 'b1', 'i1', 1006);
+  db.runSync("UPDATE boards SET cover = 'i1' WHERE id = 'b1'");
   const f = fakeDeps(db);
   await E.pushItems(f.d);
   await E.pushBoards(f.d);
@@ -186,6 +189,7 @@ function fakeDeps(db, pages = {}) {
   assert.equal(item(db, 'i1').media, 'file:///m/i1.img', 'the local row keeps its file');
   assert.equal(db.getFirstSync('SELECT COUNT(*) AS n FROM items WHERE dirty = 1').n, 0);
   assert.deepEqual(f.posted.boards[0].items, ['i2', 'i1'], 'members oldest first');
+  assert.equal(f.posted.boards[0].cover, 'i1', 'a pinned cover goes up with its board');
   // An edit re-dirties; the next push reuses the upload.
   local.update(db, 'i1', { title: 'New' }, 2000);
   await E.pushItems(f.d);
@@ -202,7 +206,7 @@ function fakeDeps(db, pages = {}) {
       { after: '2', cursor: '4', rows: [remote('i4', 4000, { title: 'theirs, older' }), remote('r1', 3000, { media: '/v1/media/zz', tags: ['x'] })] },
     ],
     boards: [{ after: null, cursor: '7', rows: [
-      { id: 'b2', name: 'From desktop', description: null, created: 1, updated: 3000, deleted: null, items: ['r1', 'unknown', 'i1'] },
+      { id: 'b2', name: 'From desktop', description: null, created: 1, updated: 3000, deleted: null, cover: 'r1', items: ['r1', 'unknown', 'i1'] },
       { id: 'b1', name: 'Refs', description: null, created: 1004, updated: 9000, deleted: 9000, items: [] },
     ] }],
   });
@@ -212,10 +216,17 @@ function fakeDeps(db, pages = {}) {
   assert.equal(g.cursors.items, '4');
   assert.equal(item(db, 'i1').media, 'file:///m/i1.img');
   assert.equal(item(db, 'i4').title, 'mine, newer');
+  // The same version of i1 comes back again with the library's progress on it: scan and sorted land, nothing else moves.
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'pending', sorted: 0 }), true);
+  assert.deepEqual(db.getFirstSync("SELECT scan, sorted, title, dirty FROM items WHERE id = 'i1'"), { scan: 'pending', sorted: 0, title: 'New', dirty: 0 });
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'done', sorted: 1, seen: 'A lake' }), true);
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'done', sorted: 1 }), false, 'nothing new: no change, and the notes it has stay');
+  assert.deepEqual(db.getFirstSync("SELECT scan, sorted, seen FROM items WHERE id = 'i1'"), { scan: 'done', sorted: 1, seen: 'A lake' });
   assert.equal(item(db, 'i4').dirty, 1, 'still ours to push');
   assert.deepEqual([item(db, 'r1').media, item(db, 'r1').dirty, item(db, 'r1').tags], ['/v1/media/zz', 0, '["x"]']);
   await E.pullBoards(g.d);
   assert.deepEqual(members(db, 'b2'), ['r1', 'i1'], 'members this device lacks are left out');
+  assert.equal(db.getFirstSync("SELECT cover FROM boards WHERE id = 'b2'").cover, 'r1', 'a pulled board keeps its pinned cover');
   assert.equal(db.getFirstSync("SELECT deleted FROM boards WHERE id = 'b1'").deleted, 9000);
   assert.deepEqual(members(db, 'b1'), [], 'a board tombstone drops its memberships');
   assert.equal(item(db, 'i2').id, 'i2', 'items outlive their deleted board');

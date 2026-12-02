@@ -77,7 +77,7 @@ export function SelectionBar() {
         label="Board name"
         action="Create"
         onClose={close}
-        onSubmit={(name) => { const id = createBoard(name); posthog?.capture('board_created', { initial_item_count: selection.ids.length }); added([{ id, name, description: null, created: Date.now(), count: 0, covers: [] }]); }}
+        onSubmit={(name) => { const id = createBoard(name); posthog?.capture('board_created', { initial_item_count: selection.ids.length }); added([{ id, name, description: null, created: Date.now(), count: 0, covers: [], cover: null }]); }}
       />
       <FieldSheet
         key={`tag${opened}`}

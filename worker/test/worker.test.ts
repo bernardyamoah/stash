@@ -275,12 +275,16 @@ describe('items and boards', () => {
   });
 
   it('syncs boards the same way', async () => {
-    const board = { id: 'b1', name: 'Paywalls', description: 'Upgrade screens', created: 1000, updated: 1000, deleted: null, items: ['f6'] };
+    const board = { id: 'b1', name: 'Paywalls', description: 'Upgrade screens', created: 1000, updated: 1000, deleted: null, cover: null, items: ['f6'] };
     const w = await call('POST', '/v1/boards', { key: key1, body: { boards: [board] } });
     expect(w.status).toBe(200);
     await call('POST', '/v1/boards', { key: key2, body: { boards: [{ ...board, name: 'Old', updated: 500 }] } });
     const r = await call('GET', '/v1/boards?since=0', { key: key2 });
     expect(r.data.boards).toEqual([board]);
+    // A pinned cover is stored with the board; one that is not an id is refused.
+    await call('POST', '/v1/boards', { key: key1, body: { boards: [{ ...board, cover: 'f6', updated: 2000 }] } });
+    expect((await call('GET', '/v1/boards?since=0', { key: key2 })).data.boards[0].cover).toBe('f6');
+    expect((await call('POST', '/v1/boards', { key: key1, body: { boards: [{ ...board, cover: 'no spaces', updated: 3000 }] } })).status).toBe(400);
     expect(r.data.cursor).toBe(w.data.cursor);
   });
 });
@@ -478,6 +482,12 @@ describe('classifying app saves on sync', () => {
     await call('POST', '/v1/items', { key: key1, body: { items: [item('sync1', { created: now, updated: now + 60_000 })] }, env: jevEnv });
     await call('POST', '/v1/items', { key: key1, body: { items: [item('old1', { created: now - 3 * 86_400_000, updated: now })] }, env: jevEnv });
     expect(calls).toBe(1);
+
+    // A pulled item says whether Jev has sorted it: yes once asked, yes when Jev never will (old), no while it waits.
+    await call('POST', '/v1/items', { key: key1, body: { items: [item('wait1', { url: 'https://wait.test/a', created: now, updated: now })] } });
+    const states = Object.fromEntries((await call('GET', `/v1/items?since=${start}`, { key: key2, env: jevEnv })).data.items.map((i: Item & { sorted?: number }) => [i.id, i.sorted]));
+    expect([states.sync1, states.old1, states.wait1]).toEqual([1, 1, 0]);
+    expect((await call('GET', `/v1/items?since=${start}`, { key: key2 })).data.items[0]).not.toHaveProperty('sorted'); // no Jev key, nothing to say
   });
 
   it('marks a save with the board Jev is sure of, for the device to file it', async () => {

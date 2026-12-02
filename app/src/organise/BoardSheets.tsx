@@ -99,7 +99,7 @@ export function BoardPicker({ visible, count, onClose, onNew, onDone }: PickerPr
   const [picked, setPicked] = useState<string[]>([]);
   // Shared boards first: adding to one sends a copy to everyone in it.
   const [boards] = useState(() => [
-    ...sharedBoards().map((b): Board => ({ id: b.id, name: b.name, description: b.description, created: 0, count: b.count, covers: b.covers.map((u) => sharedMedia(u) ?? '') })),
+    ...sharedBoards().map((b): Board => ({ id: b.id, name: b.name, description: b.description, created: 0, count: b.count, covers: b.covers.map((u) => sharedMedia(u) ?? ''), cover: null })),
     ...allBoards(),
   ]);
 

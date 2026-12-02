@@ -1,6 +1,6 @@
 // Self-check for the no-Worker classification rules. Run: node --experimental-strip-types scripts/check-classify.mjs
 import assert from 'node:assert/strict';
-import { classify, cleanUrl, tagsFor } from '../src/classify.ts';
+import { classify, cleanUrl, tagsFor, urlVariants } from '../src/classify.ts';
 
 const cases = [
   [{ url: 'https://vm.tiktok.com/ZMabc/' }, 'video'],
@@ -31,7 +31,15 @@ assert.deepEqual(tagsFor('3 spacing rules every interface needs'), []);
 assert.deepEqual(tagsFor('Motion and easing for paywall screens'), ['paywall', 'motion']);
 assert.equal(cleanUrl('https://www.tiktok.com/@a/video/1?_r=1&_t=ZS-8'), 'https://www.tiktok.com/@a/video/1');
 assert.equal(cleanUrl('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'https://youtu.be/dQw4w9WgXcQ');
-assert.equal(cleanUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc&t=42'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+assert.equal(cleanUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc&t=42'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42');
+assert.equal(cleanUrl('https://youtu.be/dQw4w9WgXcQ?t=90'), 'https://youtu.be/dQw4w9WgXcQ?t=90');
+assert.equal(cleanUrl('https://example.com/search?s=blue+sofa&utm_medium=x'), 'https://example.com/search?s=blue+sofa');
+assert.equal(cleanUrl('https://twitter.com/jack/status/20?s=20&t=abc'), 'https://twitter.com/jack/status/20');
 assert.equal(cleanUrl('https://x.com/jack/status/20?s=46&t=xyz'), 'https://x.com/jack/status/20');
 assert.equal(cleanUrl('https://example.com/a?id=7&utm_source=nl#top'), 'https://example.com/a?id=7#top');
+for (const u of ['http://example.com/a', 'https://www.example.com/a/', 'https://example.com/a/'])
+  assert.ok(urlVariants(u).includes('https://example.com/a'), u);
+assert.ok(urlVariants('https://example.com').includes('https://example.com/'));
+assert.ok(urlVariants('https://example.com/a/?id=7#top').includes('https://example.com/a?id=7#top'));
+assert.ok(!urlVariants('https://example.com/a').includes('https://example.com/b'));
 console.log(`classify: ${cases.length} cases + cleanUrl ok`);

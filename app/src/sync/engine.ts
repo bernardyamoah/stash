@@ -34,7 +34,7 @@ export type Filed = { itemId: string; boardId: string; boardName: string };
 export type Table = 'items' | 'boards';
 
 export type ServerItem = Omit<Item, 'tags'> & { tags: string[]; updated: number; filedTo?: string | null };
-export type ServerBoard = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
+export type ServerBoard = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; cover?: string | null; items: string[] };
 type Row = Record<string, Value>;
 
 export const MEDIA = '/v1/media/';
@@ -44,7 +44,7 @@ const TYPES = ['image', 'video', 'audio', 'article', 'link', 'design', 'post', '
 const STATUSES = ['processing', 'ready', 'failed'];
 // The phone's local columns (db.ts COLUMNS) plus the sync pair.
 const ITEM_COLS = ['id', 'type', 'status', 'url', 'title', 'text', 'author', 'handle', 'source', 'media', 'file',
-  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty', 'seen', 'seenText'] as const;
+  'duration', 'w', 'h', 'icon', 'thumb', 'readMin', 'tags', 'note', 'created', 'deleted', 'updated', 'dirty', 'seen', 'seenText', 'scan', 'sorted'] as const;
 
 export class SyncError extends Error {
   status: number; // 0 when the library can't be reached
@@ -144,6 +144,7 @@ export function toServerBoard(b: Row, items: string[]): ServerBoard | null {
   return {
     id: b.id, name: cut(b.name, 100) || 'Untitled', description: cut(b.description, 1000),
     created: whole(b.created) ?? 0, updated: whole(b.updated) ?? 0, deleted: whole(b.deleted),
+    cover: typeof b.cover === 'string' && ID.test(b.cover) ? b.cover : null,
     items: items.filter((i) => ID.test(i)).slice(0, 10_000),
   };
 }
@@ -248,10 +249,14 @@ function lookup(d: Deps) {
 
 export function applyItem(d: Deps, it: ServerItem): boolean {
   if (!wins(it, d.db.getFirstSync<{ updated: number }>('SELECT updated FROM items WHERE id = ?', it.id))) {
-    // The AI's notes arrive on an unchanged row (same updated); they land without touching dirty or updated.
-    if (!it.seen && !it.seenText) return false;
-    const r = d.db.runSync('UPDATE items SET seen = ?, seenText = ? WHERE id = ? AND (seen IS NOT ? OR seenText IS NOT ?)',
-      cut(it.seen ?? null, 200), cut(it.seenText ?? null, 300), it.id, cut(it.seen ?? null, 200), cut(it.seenText ?? null, 300));
+    // The AI's notes, and how far scanning and sorting have got, arrive on an unchanged row (same updated); they land
+    // without touching dirty or updated. A row with no notes keeps the notes it has.
+    if (!it.seen && !it.seenText && it.scan == null && it.sorted == null) return false;
+    const [seen, seenText, scan, sorted] = [cut(it.seen ?? null, 200), cut(it.seenText ?? null, 300), it.scan ?? null, it.sorted ?? null];
+    const r = d.db.runSync(
+      `UPDATE items SET seen = COALESCE(?1, seen), seenText = COALESCE(?2, seenText), scan = ?3, sorted = ?4 WHERE id = ?5
+       AND (seen IS NOT COALESCE(?1, seen) OR seenText IS NOT COALESCE(?2, seenText) OR scan IS NOT ?3 OR sorted IS NOT ?4)`,
+      seen, seenText, scan, sorted, it.id);
     return (r as { changes?: number } | undefined)?.changes !== 0;
   }
   // Upsert, never REPLACE: REPLACE deletes first, and the delete would cascade to the item's board memberships.
@@ -288,10 +293,10 @@ export function fileMarked(d: Deps, marks: Map<string, string>): Filed[] {
 export function applyBoard(d: Deps, b: ServerBoard): boolean {
   if (!wins(b, d.db.getFirstSync<{ updated: number }>('SELECT updated FROM boards WHERE id = ?', b.id))) return false;
   d.db.runSync(
-    `INSERT INTO boards (id, name, description, created, updated, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, 0)
+    `INSERT INTO boards (id, name, description, created, updated, deleted, cover, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, created = excluded.created,
-       updated = excluded.updated, deleted = excluded.deleted, dirty = 0`,
-    b.id, b.name, b.description ?? null, b.created, b.updated, b.deleted ?? null,
+       updated = excluded.updated, deleted = excluded.deleted, cover = excluded.cover, dirty = 0`,
+    b.id, b.name, b.description ?? null, b.created, b.updated, b.deleted ?? null, b.cover ?? null,
   );
   const keep = b.deleted ? [] : (b.items ?? []);
   d.db.runSync('DELETE FROM board_items WHERE board_id = ? AND item_id NOT IN (SELECT value FROM json_each(?))', b.id, JSON.stringify(keep));
