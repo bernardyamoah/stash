@@ -307,6 +307,10 @@ export function syncNow(): Promise<void> {
 const hasDirty = () =>
   !!db.getFirstSync<{ d: number }>('SELECT EXISTS(SELECT 1 FROM items WHERE dirty = 1) OR EXISTS(SELECT 1 FROM boards WHERE dirty = 1) AS d')?.d;
 
+/** A save from the last ten minutes that the library has yet to sort or scan. */
+const sorting = () =>
+  !!db.getFirstSync("SELECT 1 FROM items WHERE deleted IS NULL AND status = 'ready' AND created > ? AND (sorted = 0 OR scan = 'pending') LIMIT 1", Date.now() - 10 * 60_000);
+
 let stopCurrent: (() => void) | null = null;
 
 /** Syncs now, when the app comes to the foreground, every 60s while it's open (backing off when offline), and 2s after a local write. */
@@ -315,10 +319,13 @@ export function startSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   const schedule = (ms: number) => { clearTimeout(timer); if (!stopped) timer = setTimeout(tick, ms); };
+  let quick = 0;
   const tick = async () => {
     if (AppState.currentState === 'background') return; // the 'active' listener restarts it
     await syncNow();
-    schedule(failures ? backoff(failures) : 60_000);
+    // A save is sorted and scanned a few seconds after it syncs: look again soon, so its card can say so, then settle.
+    quick = !failures && quick < 10 && sorting() ? quick + 1 : 0;
+    schedule(failures ? backoff(failures) : quick ? 6_000 : 60_000);
   };
   const app = AppState.addEventListener('change', (s) => s === 'active' && schedule(0));
   // Pulled rows and downloads notify too; only a real local change is worth a round.

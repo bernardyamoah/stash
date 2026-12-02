@@ -216,6 +216,12 @@ function fakeDeps(db, pages = {}) {
   assert.equal(g.cursors.items, '4');
   assert.equal(item(db, 'i1').media, 'file:///m/i1.img');
   assert.equal(item(db, 'i4').title, 'mine, newer');
+  // The same version of i1 comes back again with the library's progress on it: scan and sorted land, nothing else moves.
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'pending', sorted: 0 }), true);
+  assert.deepEqual(db.getFirstSync("SELECT scan, sorted, title, dirty FROM items WHERE id = 'i1'"), { scan: 'pending', sorted: 0, title: 'New', dirty: 0 });
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'done', sorted: 1, seen: 'A lake' }), true);
+  assert.equal(E.applyItem(g.d, { ...remote('i1', 2000, { title: 'New', media: '/v1/media/up1' }), scan: 'done', sorted: 1 }), false, 'nothing new: no change, and the notes it has stay');
+  assert.deepEqual(db.getFirstSync("SELECT scan, sorted, seen FROM items WHERE id = 'i1'"), { scan: 'done', sorted: 1, seen: 'A lake' });
   assert.equal(item(db, 'i4').dirty, 1, 'still ours to push');
   assert.deepEqual([item(db, 'r1').media, item(db, 'r1').dirty, item(db, 'r1').tags], ['/v1/media/zz', 0, '["x"]']);
   await E.pullBoards(g.d);

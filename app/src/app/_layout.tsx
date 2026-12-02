@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { removeFromBoard } from '../db';
-import { plural } from '../organise/data';
+import { plural, tagLine } from '../organise/data';
 import { onFiled, startSync, usePairing } from '../sync';
 import { useColors } from '../theme';
 import { SnackHost, snack } from '../ui/Snackbar';
@@ -22,7 +22,7 @@ export default function RootLayout() {
   useEffect(() => startSync(), [paired]);
   useEffect(() => startNotifications(), []);
   useEffect(() => onFiled((f) => snack({
-    text: f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`,
+    text: f.length === 1 ? `Filed in ${f[0].boardName}${tagLine(f[0].itemId)}` : `Filed ${plural(f.length, 'save')}`,
     undo: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])),
   })), []);
   useEffect(() => void refreshXArticles(), []);

@@ -111,13 +111,11 @@ export async function processItem(env: Env, library: string, legacy: boolean, it
   try {
     let seen = note?.seen ?? null;
     let seenText = note?.seen_text ?? null;
-    let fresh = false;
     if (!seen && item.media && PICTURE_TYPES.includes(item.type)) {
       const url = await picture(env, library, legacy, item.media).catch(() => null);
       if (url) {
         if (!(await spend(env, library, legacy, COST.vision))) return false;
         ({ seen, text: seenText } = await look(env, url));
-        fresh = !!seen;
       }
     }
     const words = [item.title, seen, seenText, item.text?.slice(0, 1500), item.tags.join(' '), item.author, item.source, item.note]
@@ -127,12 +125,12 @@ export async function processItem(env: Env, library: string, legacy: boolean, it
       const values = await embed(env, words);
       await env.VECTORS!.upsert([{ id: vid, values, namespace: library, metadata: { id: item.id } }]);
     }
-    const writes = [save({ seen, seen_text: seenText, done: item.updated, tries: 0 })];
-    // A new description syncs to every device: the item takes the next seq, and pull adds the notes.
-    if (fresh) {
-      writes.push(env.DB.prepare('UPDATE items SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items) WHERE library = ? AND id = ?').bind(library, item.id));
-    }
-    await env.DB.batch(writes);
+    // Finished scanning, with or without a new description: the item takes the next seq, so every device's next
+    // pull brings the notes and the "scanned" state (they ride on the pulled row, see scanState).
+    await env.DB.batch([
+      save({ seen, seen_text: seenText, done: item.updated, tries: 0 }),
+      env.DB.prepare('UPDATE items SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items) WHERE library = ? AND id = ?').bind(library, item.id),
+    ]);
   } catch (e) {
     console.warn('ai: item failed', e instanceof Error ? e.message : 'error');
     await save({ tries: (note?.tries ?? 0) + 1 }).run();
@@ -179,6 +177,14 @@ export async function search(req: Request, env: Env, me: Me) {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export type ScanState = 'done' | 'pending' | 'failed' | 'unsynced';
+
+/** What a pulled item says about its scan: done at its current version, given up after MAX_TRIES, or still waiting.
+ *  Null when scanning is off or there is nothing to scan (not ready, or in Trash). */
+export function scanState(env: Env, item: Item, note: { done: number | null; tries: number | null } | null): ScanState | null {
+  if (!aiOn(env) || item.status !== 'ready' || item.deleted) return null;
+  if (note?.done != null && note.done >= item.updated) return 'done';
+  return (note?.tries ?? 0) >= MAX_TRIES ? 'failed' : 'pending';
+}
 
 /** POST /v1/scan {ids, now?}: whether each save has been scanned (described and indexed at its current version).
  *  With now, scans them first, retrying ones that gave up. At most 5 ids, the same as one push. */

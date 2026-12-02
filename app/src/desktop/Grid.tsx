@@ -9,7 +9,7 @@ import { type Item, updateItem } from '../db';
 import { fill } from '../save';
 import { describeSource, timeAgo } from '../sources';
 import { useColors } from '../theme';
-import { Card, SourceMark } from '../ui/Card';
+import { Card, SourceMark, isSorting } from '../ui/Card';
 import { shown } from './data';
 
 export type CardHandlers = {
@@ -249,7 +249,7 @@ const ListRow = memo(function ListRow({ item, open, selected, handlers }: { item
       <span className="ellipsis strong" style={{ fontSize: 14 }}>{title}</span>
       <span className="label ellipsis" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><SourceMark s={s} icon={v.icon} c={c} />{s.label}</span>
       <span className="label">{TYPE_LABEL[item.type]}</span>
-      <span className="label tnum">{timeAgo(item.created)}</span>
+      <span className="label tnum">{timeAgo(item.created)}{isSorting(item) ? <span style={{ color: 'var(--accent)' }}> · Sorting…</span> : null}</span>
     </div>
   );
 });

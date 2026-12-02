@@ -231,6 +231,9 @@ function Caption({ title, meta, c, article }: { title: string | null; meta: Reac
   );
 }
 
+/** New, and the library has yet to sort or scan it (sync/index.ts looks again every few seconds until it has). */
+export const isSorting = (item: Item) => (item.sorted === 0 || item.scan === 'pending') && Date.now() - item.created < 10 * 60_000;
+
 function Meta({ item, c, time, bare }: { item: Item; c: Colors; time?: string; bare?: boolean }) {
   const s = describeSource(item.source, item.type);
   // On a shared board the line names who added it; a save that arrived since the board was opened gets the dot.
@@ -251,6 +254,12 @@ function Meta({ item, c, time, bare }: { item: Item; c: Colors; time?: string; b
       <Text numberOfLines={1} style={[ty.labelStrong, { color: c.textSecondary, flexShrink: 1 }]}>{s.label}</Text>
       <Text style={[ty.label, { color: c.textTertiary }]}>·</Text>
       <Text style={[ty.label, { color: c.textSecondary, flexShrink: 0 }]}>{time ?? timeAgo(item.created)}</Text>
+      {isSorting(item) ? (
+        <>
+          <Text style={[ty.label, { color: c.textTertiary }]}>·</Text>
+          <Text numberOfLines={1} style={[ty.label, { color: c.accent, flexShrink: 0 }]}>Sorting…</Text>
+        </>
+      ) : null}
     </View>
   );
 }

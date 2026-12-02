@@ -71,6 +71,7 @@ describe('search by meaning', () => {
     const cup = pulled.data.items.find((i: Item) => i.id === 'cup');
     expect(cup.seen).toBe('Blue glazed cup on a wooden table');
     expect(cup.seenText).toBeNull();
+    expect(cup.scan).toBe('done'); // the pulled row says it is scanned
     // A client push without the notes doesn't erase them, and the picture isn't described twice.
     await call('POST', '/v1/items', key, { items: [{ ...item('cup', { type: 'image', media: '/v1/media/m1' }), updated: Date.now() + 5 }] });
     expect(visionCalls).toBe(1);

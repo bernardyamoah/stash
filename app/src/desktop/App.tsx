@@ -20,7 +20,7 @@ import {
 } from '../db';
 import { type Filters, addRecent, filterOptions, find, topTags, useMeaning } from '../find/query';
 import { why } from '../find/Closest';
-import { plural, purgeExpired } from '../organise/data';
+import { plural, purgeExpired, tagLine } from '../organise/data';
 import { describeSource, timeAgo } from '../sources';
 import { onFiled, startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
@@ -251,7 +251,7 @@ export function DesktopApp() {
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
   useEffect(() => { purgeExpired(); void refreshXArticles(); void backfillPosters().then(() => backfillThumbs()); return startSync(); }, []);
-  useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}` : `Filed ${plural(f.length, 'save')}`, {
+  useEffect(() => onFiled((f) => toast(f.length === 1 ? `Filed in ${f[0].boardName}${tagLine(f[0].itemId)}` : `Filed ${plural(f.length, 'save')}`, {
     action: { label: 'Undo', onClick: () => f.forEach((x) => removeFromBoard(x.boardId, [x.itemId])) },
   })), []);
   useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps

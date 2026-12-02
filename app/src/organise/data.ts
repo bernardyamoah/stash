@@ -1,8 +1,14 @@
 // Organise-only queries on top of db.ts (screen agents keep db.ts read-only).
-import { db, notify, purgeItems } from '../db';
+import { db, getItem, notify, purgeItems } from '../db';
 
 /** "1 item", "12 items": never "1 items". English only: Hermes ships no Intl.PluralRules. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** " · #paywall #pricing": the tags a save has, up to three, for the end of a "Filed in …" message; empty when it has none. */
+export const tagLine = (id: string) => {
+  const tags = getItem(id)?.tags.slice(0, 3) ?? [];
+  return tags.length ? ` · ${tags.map((t) => `#${t}`).join(' ')}` : '';
+};
 
 /** Adds one tag to many items with a single notify. */
 export function tagItems(ids: string[], tag: string) {

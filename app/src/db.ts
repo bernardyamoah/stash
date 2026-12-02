@@ -32,6 +32,10 @@ export type Item = {
   /** What the library's AI saw in the picture, and the words it read there (worker/src/ai.ts). Pulled, never pushed. */
   seen?: string | null;
   seenText?: string | null;
+  /** Where the library is in scanning and sorting this save, from the last pull (worker/src/ai.ts, index.ts): scan is
+   *  'done' | 'pending' | 'failed'; sorted is 0 while Jev has yet to look at it, 1 once it has (or never will). */
+  scan?: string | null;
+  sorted?: number | null;
 };
 
 /** cover: the item pinned as the board's picture (covers is then just that one), or null for the latest four. */
@@ -96,6 +100,9 @@ const MIGRATIONS = [
    WHERE media LIKE 'data:%' OR media LIKE 'stash-media:%' OR file LIKE 'stash-media:%';`,
   // A board can pin one of its items as its cover. Null keeps the latest four pictures.
   `ALTER TABLE boards ADD COLUMN cover TEXT;`,
+  // Pulled, never pushed: how far scanning and sorting have got for a save, so a card can say it is being sorted.
+  `ALTER TABLE items ADD COLUMN scan TEXT;
+   ALTER TABLE items ADD COLUMN sorted INTEGER;`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');

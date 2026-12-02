@@ -5,7 +5,7 @@ import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Classification, type Verdict, forgetContext, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
 import { sharedRoute } from './shared';
-import { aiBackfill, aiSynced, scan, search } from './ai';
+import { aiBackfill, aiSynced, scan, scanState, search } from './ai';
 
 export interface Env {
   DB: D1Database;
@@ -448,13 +448,21 @@ async function pull(env: Env, me: Me, table: Table, since: string | null) {
   const after = Number(since ?? 0);
   // Items carry the AI's notes (ai_notes), kept apart so a client's push can't erase them.
   const sql = table === 'items'
-    ? `SELECT t.seq, t.data, a.seen, a.seen_text FROM items t LEFT JOIN ai_notes a ON a.library = t.library AND a.id = t.id
+    ? `SELECT t.seq, t.data, a.seen, a.seen_text, a.done, a.tries, c.id AS cid FROM items t
+       LEFT JOIN ai_notes a ON a.library = t.library AND a.id = t.id
+       LEFT JOIN classified c ON c.library = t.library AND c.id = t.id
        WHERE t.library = ? AND t.seq > ? ORDER BY t.seq LIMIT ${PAGE}`
     : `SELECT seq, data FROM boards WHERE library = ? AND seq > ? ORDER BY seq LIMIT ${PAGE}`;
-  const { results } = await env.DB.prepare(sql).bind(me.library, after).all<{ seq: number; data: string; seen?: string | null; seen_text?: string | null }>();
+  const { results } = await env.DB.prepare(sql).bind(me.library, after).all<{ seq: number; data: string; seen?: string | null; seen_text?: string | null; done?: number | null; tries?: number | null; cid?: string | null }>();
   const rows = results.map((r) => {
     const row = JSON.parse(r.data);
     if (r.seen || r.seen_text) Object.assign(row, { seen: r.seen ?? null, seenText: r.seen_text ?? null });
+    if (table === 'items') {
+      // Where each save is in being scanned and sorted, so a device can show it happening. Not stored on the item.
+      const sc = scanState(env, row, { done: r.done ?? null, tries: r.tries ?? null });
+      if (sc) row.scan = sc;
+      if (env.TYPESAFE_API_KEY) row.sorted = wantsJev(row) && !r.cid ? 0 : 1;
+    }
     return row;
   });
   return json({ [table]: rows, cursor: String(results.at(-1)?.seq ?? after) });
@@ -480,10 +488,11 @@ const SYNC_MAX = 20;
 /** App saves reach the Worker by sync, not /v1/save, so Jev classifies each new one here: the first push
  *  that has it ready, once (the `classified` table), and the result syncs back to every device. Items older
  *  than a day (a first sync of a whole library) are left alone, and a push asks Jev about 20 at most. */
+/** Saves Jev looks at after a sync: ready, not a note, with something to read, and not older than a day. */
+const wantsJev = (r: Item) => !r.deleted && r.status === 'ready' && r.type !== 'note' && !!(r.url || r.text) && r.created > Date.now() - SYNC_RECENT;
+
 async function classifySynced(env: Env, me: Me, rows: Item[]) {
-  const fresh = rows
-    .filter((r) => !r.deleted && r.status === 'ready' && r.type !== 'note' && (r.url || r.text) && r.created > Date.now() - SYNC_RECENT)
-    .slice(0, SYNC_MAX);
+  const fresh = rows.filter(wantsJev).slice(0, SYNC_MAX);
   for (const r of fresh) {
     const claim = await env.DB.prepare('INSERT OR IGNORE INTO classified (library, id, at) VALUES (?, ?, ?)').bind(me.library, r.id, Date.now()).run();
     if (!claim.meta.changes) continue;
@@ -491,6 +500,9 @@ async function classifySynced(env: Env, me: Me, rows: Item[]) {
       await classifyItem(env, me, r.id);
     } catch (e) {
       console.warn('jev: sync classify failed', e instanceof Error ? e.name : 'error');
+    } finally {
+      // Sorted either way: the item takes the next seq so devices pull the new state (and any new type and tags).
+      await env.DB.prepare('UPDATE items SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items) WHERE library = ? AND id = ?').bind(me.library, r.id).run();
     }
   }
 }
