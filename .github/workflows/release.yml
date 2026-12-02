@@ -22,6 +22,9 @@ env:
   TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
+  # Read by app/app.config.js into the apps' config. Empty, and analytics off, until the two repository secrets exist.
+  POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+  POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
 
 jobs:
   draft:
