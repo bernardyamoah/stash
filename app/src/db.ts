@@ -147,6 +147,12 @@ export function insertItem(item: Item) {
   notify();
 }
 
+/** What the library's AI saw in a save. Not an edit: it leaves updated and dirty alone, as a pulled note does. */
+export function setSeen(id: string, seen: string | null, seenText: string | null) {
+  db.runSync('UPDATE items SET seen = ?, seenText = ? WHERE id = ?', seen, seenText, id);
+  notify();
+}
+
 export function updateItem(id: string, patch: Partial<Omit<Item, 'id'>>) {
   const keys = Object.keys(patch) as (keyof typeof patch)[];
   if (!keys.length) return;

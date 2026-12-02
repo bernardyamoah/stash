@@ -1,7 +1,7 @@
 // D02 item detail, E+ sheet (picked 30 Nov 2026, after Synara's right dock): a 440px sheet over the grid.
 // It slides in over 280ms and out over 220ms; Esc closes it at once (App sets `instant`).
 // Another card while it's open swaps the content with a 150ms fade (keyed body).
-import { ArrowUpRight, BookOpen, Calendar, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Ellipsis, Hash, LayoutGrid, Link2, PictureInPicture2, Play, Plus, Ruler, Shapes, Trash2, X } from 'lucide-react-native';
+import { ArrowUpRight, BookOpen, Calendar, Check, ScanSearch, ChevronDown, ChevronRight, ChevronUp, Copy, Ellipsis, Hash, LayoutGrid, Link2, PictureInPicture2, Play, Plus, Ruler, Shapes, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { slug } from '../capture/text';
 import { TYPE_LABEL, tagsFor, type ItemType } from '../classify';
@@ -10,6 +10,8 @@ import { embedFor } from '../item/embed';
 import { fullDate } from '../item/parts';
 import { TYPE_ICON } from '../item/TypeSheet';
 import { describeSource } from '../sources';
+import { isPaired } from '../sync';
+import { type Scan, scan } from '../sync/scan';
 import { useColors } from '../theme';
 import { SourceMark } from '../ui/Card';
 import { shown, useLive } from './data';
@@ -104,7 +106,8 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
 
   const [tab, setTab] = useState<'details' | 'seen'>('details');
   const [noteOpen, setNoteOpen] = useState(true);
-  const seen = !!(item.seen || item.seenText);
+  // Paired libraries always get the tab, to say whether Stash has scanned this save; a local one only when there is something seen.
+  const seen = !!(item.seen || item.seenText) || (isPaired() && item.status === 'ready');
   const prev = actions.step(-1);
   const next = actions.step(1);
   const primary = item.type === 'article' && item.url ? { label: 'Read', I: BookOpen, run: () => actions.read(item) }
@@ -136,6 +139,7 @@ function Body({ item, actions, swap }: { item: Item; actions: DetailActions; swa
       <div className={fade ? `panel-body swap${dir ? (dir > 0 ? ' from-below' : ' from-above') : ''}` : 'panel-body'}>
         {tab === 'seen' ? (
           <div className="facts-list">
+            <ScanRow item={item} fact={fact} />
             {item.seen ? fact(Shapes, 'Seen', <span style={{ userSelect: 'text' }}>{item.seen}</span>) : null}
             {item.seenText ? fact(Hash, 'Text', <span style={{ userSelect: 'text' }}>{item.seenText}</span>) : null}
           </div>
@@ -303,3 +307,34 @@ function NoteField({ item }: { item: Item }) {
 }
 
 export type { Anchor };
+
+/** "Seen by Stash": whether the library has scanned this save, and a button to scan it now. */
+function ScanRow({ item, fact }: { item: Item; fact: (I: typeof X, k: string, v: ReactNode, end?: ReactNode) => ReactNode }) {
+  const [res, setRes] = useState<Scan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!isPaired()) return;
+    let live = true;
+    setRes(null); setFailed(false);
+    scan(item.id).then((r) => live && setRes(r)).catch(() => live && setFailed(true));
+    return () => { live = false; };
+  }, [item.id]);
+  if (!isPaired()) return null;
+  const run = () => {
+    setBusy(true); setFailed(false);
+    scan(item.id, true).then(setRes).catch(() => setFailed(true)).finally(() => setBusy(false));
+  };
+  const scanned = res?.state === 'done';
+  const text = failed ? 'Couldn’t reach your library'
+    : !res ? 'Checking…'
+    : res.state === 'off' ? 'Scanning is resting'
+    : scanned ? 'Scanned'
+    : res.state === 'unsynced' ? 'Not synced yet'
+    : res.rested ? 'Today’s scanning is used up. It carries on tomorrow.'
+    : res.state === 'failed' ? 'Couldn’t scan this one' : 'Not scanned yet';
+  const canScan = !!res && res.state !== 'off' && res.state !== 'unsynced' && !scanned && !res.rested;
+  return fact(ScanSearch, 'Stash', text, canScan || failed ? (
+    <button className="btn btn-sunken press" disabled={busy} onClick={run}>{busy ? 'Scanning…' : res?.state === 'failed' || failed ? 'Try again' : 'Scan now'}</button>
+  ) : null);
+}

@@ -92,6 +92,23 @@ describe('search by meaning', () => {
     expect(ids).not.toContain('poster');
   });
 
+  it('says whether a save is scanned, and scans it on request', async () => {
+    const off = { ...aiEnv, AI_OFF: '1' } as typeof env;
+    // pushed while scanning is off, so it waits
+    await call('POST', '/v1/items', key, { items: [item('jar', { title: 'Jar of coins' })] }, off);
+    expect((await call('POST', '/v1/scan', key, { ids: ['jar', 'cup', 'nope'] })).data.items.map((x: { id: string; state: string }) => [x.id, x.state]))
+      .toEqual([['jar', 'pending'], ['cup', 'done'], ['nope', 'unsynced']]);
+    const now = await call('POST', '/v1/scan', key, { ids: ['jar'], now: true });
+    expect(now.data).toMatchObject({ rested: false, items: [{ id: 'jar', state: 'done' }] });
+    expect((await call('POST', '/v1/search', key, { q: 'jar' })).data.results[0].id).toBe('jar');
+    // the scanned notes come back with the answer, and another library cannot ask about this one
+    expect((await call('POST', '/v1/scan', key, { ids: ['cup'] })).data.items[0].seen).toBe('Blue glazed cup on a wooden table');
+    expect((await call('POST', '/v1/scan', other, { ids: ['cup'] })).data.items[0].state).toBe('unsynced');
+    expect((await call('POST', '/v1/scan', key, { ids: [] })).status).toBe(400);
+    expect((await call('POST', '/v1/scan', key, { ids: ['a', 'b', 'c', 'd', 'e', 'f'] })).status).toBe(400);
+    expect((await call('POST', '/v1/scan', key, { ids: ['jar'] }, off)).data.error).toBe('ai_off');
+  });
+
   it('says ai_off when switched off or over budget, so clients use word search', async () => {
     expect((await call('POST', '/v1/search', key, { q: 'cup' }, { ...aiEnv, AI_OFF: '1' } as typeof env)).data.error).toBe('ai_off');
     const day = Math.floor(Date.now() / 86_400_000);

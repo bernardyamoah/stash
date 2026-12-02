@@ -5,7 +5,7 @@ import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
 import { type Classification, type Verdict, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
 import { sharedRoute } from './shared';
-import { aiBackfill, aiSynced, search } from './ai';
+import { aiBackfill, aiSynced, scan, search } from './ai';
 
 export interface Env {
   DB: D1Database;
@@ -145,6 +145,7 @@ async function route(req: Request, env: Env, ctx?: ExecutionContext): Promise<Re
   if (m === 'POST' && path === '/v1/save') return save(req, env, me);
   if (m === 'POST' && path === '/v1/unfurl') return unfurlRoute(req, env);
   if (m === 'POST' && path === '/v1/search') return search(req, env, me);
+  if (m === 'POST' && path === '/v1/scan') return scan(req, env, me);
   return fail(404, 'not_found', 'No such route');
 }
 
