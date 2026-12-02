@@ -2,7 +2,7 @@
 // resolves to its library and every query is scoped to it. The contract is API.md;
 // keep the two in step.
 import { type ItemType, classify, cleanUrl, hostOf, tagsFor } from './classify';
-import { type Classification, type Verdict, jev, rules } from './jev';
+import { type Classification, type Verdict, forgetContext, jev, rules } from './jev';
 import { BlockedUrl, unfurl } from './unfurl';
 import { sharedRoute } from './shared';
 import { aiBackfill, aiSynced, scan, search } from './ai';
@@ -427,6 +427,7 @@ const upsertStmt = (env: Env, library: string, table: Table, row: Item | Board) 
 async function writeRows(env: Env, library: string, table: Table, rows: (Item | Board)[]): Promise<string> {
   const head = env.DB.prepare(`SELECT COALESCE(MAX(seq), 0) AS head FROM ${table} WHERE library = ?`).bind(library);
   const results = await env.DB.batch([...rows.map((r) => upsertStmt(env, library, table, r)), head]);
+  if (table === 'boards') forgetContext(library); // Jev's board list is kept for a minute (jev.ts)
   return String((results.at(-1)!.results[0] as { head: number }).head);
 }
 

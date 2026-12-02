@@ -43,19 +43,37 @@ export function rules(input: { url?: string | null; text?: string | null; ogType
   };
 }
 
+type Context = { vocab: string[]; boards: { id: string; name: string; description: string | null }[] };
+const contexts = new Map<string, { at: number; value: Context }>();
+const CONTEXT_TTL = 60_000;
+
+/** A board was written: the next classification must see it. */
+export const forgetContext = (library: string) => void contexts.delete(library);
+
+/** The tag vocabulary (the seed list plus every tag already in the library) and the library's boards. Both are the
+ *  same for every item in a push and the tag scan reads the whole library, so they are kept for a minute per
+ *  library instead of being read again for each of the (up to 20) items classified after one push. */
+async function context(env: Env, library: string): Promise<Context> {
+  const hit = contexts.get(library);
+  if (hit && Date.now() - hit.at < CONTEXT_TTL) return hit.value;
+  const own = await env.DB.prepare(
+    `SELECT DISTINCT t.value AS tag FROM items, json_each(items.data, '$.tags') t WHERE items.library = ? AND items.deleted IS NULL LIMIT 200`,
+  ).bind(library).all<{ tag: string }>();
+  const boards = (
+    await env.DB.prepare('SELECT data FROM boards WHERE library = ? AND deleted IS NULL LIMIT 200').bind(library).all<{ data: string }>()
+  ).results.map((r) => JSON.parse(r.data) as Context['boards'][number]);
+  const value = { vocab: [...new Set([...Object.keys(TAGS), ...own.results.map((r) => r.tag)])].slice(0, 120), boards };
+  if (contexts.size > 200) contexts.clear(); // a Worker isolate lives a while; this keeps the map from growing
+  contexts.set(library, { at: Date.now(), value });
+  return value;
+}
+
 /** Jev's answer, or null when there is no key or the call fails (the caller then keeps the rules). */
 export async function jev(env: Env, item: Item, library: string): Promise<Verdict | null> {
   const key = env.TYPESAFE_API_KEY;
   if (!key) return null;
 
-  // The vocabulary is the seed list plus every tag already in this library.
-  const own = await env.DB.prepare(
-    `SELECT DISTINCT t.value AS tag FROM items, json_each(items.data, '$.tags') t WHERE items.library = ? AND items.deleted IS NULL LIMIT 200`,
-  ).bind(library).all<{ tag: string }>();
-  const vocab = [...new Set([...Object.keys(TAGS), ...own.results.map((r) => r.tag)])].slice(0, 120);
-  const boards = (
-    await env.DB.prepare('SELECT data FROM boards WHERE library = ? AND deleted IS NULL LIMIT 200').bind(library).all<{ data: string }>()
-  ).results.map((r) => JSON.parse(r.data) as { id: string; name: string; description: string | null });
+  const { vocab, boards } = await context(env, library);
 
   const questions: Record<string, unknown> = {
     type: { type: 'choice', instructions: 'What kind of thing was saved?', criteria: TYPES },
