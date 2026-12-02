@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import PostHog from 'posthog-react-native';
+import { Platform } from 'react-native';
 
 type PostHogExtra = {
   posthogProjectToken?: string;
@@ -21,9 +22,20 @@ if (missingConfigVariable && __DEV__) {
   );
 }
 
-export const posthog = projectToken && host
-  ? new PostHog(projectToken, {
+// On the web (and so in the Mac and Windows apps, which are the web build) PostHog finds no file or async storage
+// and throws while it starts, which blanks the page. localStorage stands in. Analytics must never stop the app from
+// opening, so a failure to start leaves it off.
+const webStorage = typeof localStorage === 'undefined' ? undefined : {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+};
+
+function start() {
+  if (!projectToken || !host) return null;
+  try {
+    return new PostHog(projectToken, {
       host,
+      ...(Platform.OS === 'web' && webStorage ? { customStorage: webStorage } : {}),
       captureAppLifecycleEvents: true,
       logs: {
         serviceName: 'stash',
@@ -36,8 +48,14 @@ export const posthog = projectToken && host
           console: [],
         },
       },
-    })
-  : null;
+    });
+  } catch (e) {
+    console.warn('PostHog could not start; analytics are off', e);
+    return null;
+  }
+}
+
+export const posthog = start();
 
 type LogAttributes = Record<string, string | number | boolean>;
 

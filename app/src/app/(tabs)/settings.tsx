@@ -3,15 +3,16 @@
 // toggle and the Quick Settings tile. Values only, no explainers.
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Clipboard, CloudCheck, CloudOff, HardDrive, Info, LayoutGrid, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
+import { ChartNoAxesColumn, Clipboard, CloudCheck, CloudOff, HardDrive, Info, LayoutGrid, MonitorSmartphone, PanelTop, Shapes, SunMoon, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import StashShare from '../../../modules/stash-share';
+import { isPostHogConfigured } from '../../analytics/posthog';
 import { useLibraryVersion } from '../../find/query';
 import { plural } from '../../organise/data';
 import { deviceName, syncLine } from '../../settings/Pairing';
-import { formatBytes, libraryCounts, setPref, storageUsed, usePref } from '../../settings/prefs';
+import { formatBytes, libraryCounts, setPref, setUsageSharing, storageUsed, usePref } from '../../settings/prefs';
 import { listDevices, usePairing } from '../../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
 import { useDockInset } from '../../ui/BottomNav';
@@ -45,6 +46,7 @@ export default function SettingsScreen() {
   const offer = usePref('offerClipboard');
   const sort = usePref('sortSaves');
   const file = usePref('fileSaves');
+  const usage = usePref('shareUsage');
   const [tile, setTile] = useState(tileOffer);
   const pairing = usePairing();
   const paired = pairing.state === 'paired' ? pairing : null;
@@ -114,6 +116,14 @@ export default function SettingsScreen() {
         <ListSubheader title="Storage" />
         <ListRow icon={HardDrive} title="Used" value={used === null ? undefined : formatBytes(used)} />
         <ListRow icon={Trash2} title="Trash" chevron onPress={() => router.push('/trash')} />
+
+        {isPostHogConfigured ? (
+          <>
+            <ListDivider />
+            <ListSubheader title="Privacy" />
+            <ListRow icon={ChartNoAxesColumn} title="Share anonymous usage" toggle={{ value: usage, onValueChange: setUsageSharing }} />
+          </>
+        ) : null}
 
 
         <ListDivider />

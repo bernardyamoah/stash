@@ -135,6 +135,7 @@ The Release workflow refuses a tag whose version differs from any part (`node sc
 
 ## Notes
 
+- Official builds send anonymous usage counts and crash reports to PostHog (never what you save). Turn it off in Settings, Share anonymous usage. Builds you make yourself send nothing unless you set `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` in `app/.env`.
 - Saves are classified by simple rules on the device. If the Worker has a `TYPESAFE_API_KEY`, it uses TypeSafe's Jev model instead (see `worker/README.md`). Classifying sends the saved content to TypeSafe.
 - Fonts: Schibsted Grotesk and JetBrains Mono, both under the SIL Open Font License (licences are next to the files). Brand logos come from Simple Icons (CC0).
 

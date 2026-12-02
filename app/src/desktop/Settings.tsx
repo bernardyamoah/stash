@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { CodeBoxes, ago } from '../settings/Pairing';
 import { KIND_ICON } from '../settings/PairKit';
 import { ABOUT_LINKS } from '../settings/links';
-import { libraryCounts, setPref, usePref } from '../settings/prefs';
+import { isPostHogConfigured } from '../analytics/posthog';
+import { libraryCounts, setPref, setUsageSharing, usePref } from '../settings/prefs';
 import { claimCode, createLibrary, forgetDevice, listDevices, newRecoveryCode, recoveryMade, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
 import { toast } from './toast';
@@ -47,6 +48,7 @@ export function Settings({ onTrash, onPair, onConnect, onDemo, onWhatsNew }: { o
   const installed = useUpdate().installed;
   const paired = pairing.state === 'paired';
   const fileSaves = usePref('fileSaves');
+  const usage = usePref('shareUsage');
 
   const [made, setMade] = useState<number | null | undefined>(undefined); // undefined: not known yet
   const [recovery, setRecovery] = useState<string | null>(null);
@@ -89,6 +91,14 @@ export function Settings({ onTrash, onPair, onConnect, onDemo, onWhatsNew }: { o
           <Group label="Saving">
             <Row title="File new saves into boards">
               <Toggle label="File new saves into boards" on={fileSaves} onChange={(on) => setPref('fileSaves', on)} />
+            </Row>
+          </Group>
+        ) : null}
+
+        {isPostHogConfigured ? (
+          <Group label="Privacy">
+            <Row title="Share anonymous usage">
+              <Toggle label="Share anonymous usage" on={usage} onChange={setUsageSharing} />
             </Row>
           </Group>
         ) : null}
