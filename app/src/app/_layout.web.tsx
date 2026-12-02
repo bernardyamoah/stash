@@ -5,6 +5,7 @@ import { openDatabaseAsync } from 'expo-sqlite';
 import { lazy, Suspense, useEffect } from 'react';
 import '../desktop/appearance'; // before theme.ts loads
 import { tauri, windowLabel } from '../desktop/tauri';
+import { PostHogRoot } from '../analytics/PostHogRoot';
 
 const FONTS = {
   'SchibstedGrotesk-400': require('../../assets/fonts/SchibstedGrotesk-400.ttf'),
@@ -79,8 +80,10 @@ export default function WebRoot() {
     document.head.appendChild(s);
   }, []);
   return (
-    <Suspense fallback={null}>
-      <Root />
-    </Suspense>
+    <PostHogRoot>
+      <Suspense fallback={null}>
+        <Root />
+      </Suspense>
+    </PostHogRoot>
   );
 }

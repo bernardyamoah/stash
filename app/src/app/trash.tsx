@@ -5,6 +5,7 @@ import { Trash2, Undo2 } from 'lucide-react-native';
 import { useEffect, useState, type ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { posthog } from '../analytics/posthog';
 import { TYPE_LABEL } from '../classify';
 import { type Item, purgeItems, restoreItems, subscribe, trashItems, trashedItems } from '../db';
 import { plural, purgeExpired } from '../organise/data';
@@ -42,11 +43,13 @@ export default function Trash() {
   const restore = (item: Item) => {
     setPicked(null);
     restoreItems([item.id]);
+    posthog?.capture('item_restored', { item_type: item.type });
     snack({ text: 'Restored', undo: () => trashItems([item.id]) });
   };
   const remove = (item: Item) => {
     setPicked(null);
     purgeItems([item.id]);
+    posthog?.capture('items_permanently_deleted', { item_count: 1 });
     snack({ text: 'Deleted' });
   };
 
@@ -81,7 +84,7 @@ export default function Trash() {
         onClose={() => setConfirm(false)}
         actions={[
           { label: 'Cancel', tone: 'quiet', onPress: () => setConfirm(false) },
-          { label: 'Empty Trash', tone: 'danger', onPress: () => { purgeItems(items.map((i) => i.id)); setConfirm(false); } },
+          { label: 'Empty Trash', tone: 'danger', onPress: () => { purgeItems(items.map((i) => i.id)); posthog?.capture('items_permanently_deleted', { item_count: items.length }); setConfirm(false); } },
         ]}
       />
     </View>

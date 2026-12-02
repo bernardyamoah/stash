@@ -8,6 +8,7 @@ import { KeyRound, ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import StashShare from '../../../modules/stash-share';
+import { posthog } from '../../analytics/posthog';
 import { ErrorLine, type Fail, Primary, Quiet, claimFail } from '../../settings/PairKit';
 import { CodeBoxes, deviceName } from '../../settings/Pairing';
 import { claimCode, libraryUrl } from '../../sync';
@@ -28,6 +29,7 @@ export default function TypeCode() {
     setFail(null);
     try {
       await claimCode(libraryUrl(), code, deviceName());
+      posthog?.capture('device_paired', { pairing_method: recovery ? 'recovery_code' : 'manual_code' });
       StashShare.haptic('confirm');
       router.replace('/pair/connected');
     } catch (e) {
