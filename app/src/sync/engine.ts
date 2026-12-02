@@ -34,7 +34,7 @@ export type Filed = { itemId: string; boardId: string; boardName: string };
 export type Table = 'items' | 'boards';
 
 export type ServerItem = Omit<Item, 'tags'> & { tags: string[]; updated: number; filedTo?: string | null };
-export type ServerBoard = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
+export type ServerBoard = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; cover?: string | null; items: string[] };
 type Row = Record<string, Value>;
 
 export const MEDIA = '/v1/media/';
@@ -144,6 +144,7 @@ export function toServerBoard(b: Row, items: string[]): ServerBoard | null {
   return {
     id: b.id, name: cut(b.name, 100) || 'Untitled', description: cut(b.description, 1000),
     created: whole(b.created) ?? 0, updated: whole(b.updated) ?? 0, deleted: whole(b.deleted),
+    cover: typeof b.cover === 'string' && ID.test(b.cover) ? b.cover : null,
     items: items.filter((i) => ID.test(i)).slice(0, 10_000),
   };
 }
@@ -288,10 +289,10 @@ export function fileMarked(d: Deps, marks: Map<string, string>): Filed[] {
 export function applyBoard(d: Deps, b: ServerBoard): boolean {
   if (!wins(b, d.db.getFirstSync<{ updated: number }>('SELECT updated FROM boards WHERE id = ?', b.id))) return false;
   d.db.runSync(
-    `INSERT INTO boards (id, name, description, created, updated, deleted, dirty) VALUES (?, ?, ?, ?, ?, ?, 0)
+    `INSERT INTO boards (id, name, description, created, updated, deleted, cover, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, created = excluded.created,
-       updated = excluded.updated, deleted = excluded.deleted, dirty = 0`,
-    b.id, b.name, b.description ?? null, b.created, b.updated, b.deleted ?? null,
+       updated = excluded.updated, deleted = excluded.deleted, cover = excluded.cover, dirty = 0`,
+    b.id, b.name, b.description ?? null, b.created, b.updated, b.deleted ?? null, b.cover ?? null,
   );
   const keep = b.deleted ? [] : (b.items ?? []);
   d.db.runSync('DELETE FROM board_items WHERE board_id = ? AND item_id NOT IN (SELECT value FROM json_each(?))', b.id, JSON.stringify(keep));

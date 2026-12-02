@@ -9,13 +9,13 @@ import { Button } from '@ui-sdk/react/button';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import {
   ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ListFilter, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
-  PanelRightOpen, Pencil, PictureInPicture2, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
+  PanelRightOpen, Pencil, PictureInPicture2, Pin, PinOff, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { FILTERS } from '../classify';
 import {
-  type Board, type Item, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
+  type Board, type Item, setBoardCover, addToBoard, allBoards, allItems, boardItems, createBoard, deleteBoard, getBoard, getItem, insertItem,
   newId, purgeItems, removeFromBoard, restoreItems, trashItems, trashedItems, updateBoard,
 } from '../db';
 import { type Filters, addRecent, filterOptions, find, topTags, useMeaning } from '../find/query';
@@ -62,6 +62,11 @@ type AllFilters = Filters & { tag?: string; date?: DateRange };
 const DAY = 86_400_000;
 const SINCE: Record<DateRange, number> = { any: Infinity, today: DAY, week: 7 * DAY, month: 31 * DAY };
 const STAGGER = [0, 40, 75, 105, 130];
+/** The card menu's cover entry on a board: pin this card's picture as the board's, or let go of it. */
+const coverEntry = (boardId: string, item: Item): MenuEntry => getBoard(boardId)?.cover === item.id
+  ? { label: 'Use latest pictures', icon: PinOff, onSelect: () => { setBoardCover(boardId, null); toast('Board cover reset'); } }
+  : { label: 'Set as board cover', icon: Pin, onSelect: () => { setBoardCover(boardId, item.id); toast('Board cover set'); } };
+
 /** A card's media block in the grid (its thumbnail in the list): where its floating frame grows from. */
 const mediaRect = (id: string) => {
   const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
@@ -380,6 +385,7 @@ export function DesktopApp() {
       ...(one && item.url ? [{ label: 'Open original', icon: ArrowUpRight, onSelect: () => openUrl(item.url) }] : []),
       ...(one && copyText ? [{ label: item.url ? 'Copy link' : 'Copy', icon: Copy, onSelect: () => { navigator.clipboard.writeText(copyText).catch(() => {}); } }] : []),
       { label: one ? 'Add to board…' : `Add to board (${ids.length})…`, icon: FolderPlus, onSelect: () => boardMenu(ids, at) },
+      ...(view.kind === 'board' && one && shown(item).media ? [coverEntry(view.id, item)] : []),
       ...(view.kind === 'board' ? [{ label: 'Remove from board', icon: FolderMinus, onSelect: () => removeFromBoard(view.id, ids) }] : []),
       ...(one ? [{ label: 'Select', icon: CheckSquare, onSelect: () => toggle(item, false) }] : []),
       'sep',

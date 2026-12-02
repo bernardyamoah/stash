@@ -32,7 +32,7 @@ export type Item = {
   /** What the AI saw in the picture and the words it read there (src/ai.ts). Pull adds them; clients never send them. */
   seen?: string | null; seenText?: string | null;
 };
-type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; items: string[] };
+type Board = { id: string; name: string; description: string | null; created: number; updated: number; deleted: number | null; cover: string | null; items: string[] };
 /** The calling device and its library. legacy: the library from before libraries (bare R2 keys, no per-library caps). */
 export type Me = { id: string; key_hash: string; last_seen: number; library: string; legacy: number };
 
@@ -250,6 +250,7 @@ function cleanBoard(x: unknown, at: string): Board {
     created: time(o.created, `${at}.created`),
     updated: time(o.updated, `${at}.updated`),
     deleted: o.deleted == null ? null : time(o.deleted, `${at}.deleted`),
+    cover: o.cover == null ? null : id(o.cover, `${at}.cover`),
     items: strings(o.items, `${at}.items`, 10_000, id),
   };
 }

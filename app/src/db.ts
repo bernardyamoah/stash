@@ -34,7 +34,8 @@ export type Item = {
   seenText?: string | null;
 };
 
-export type Board = { id: string; name: string; description: string | null; created: number; count: number; covers: string[] };
+/** cover: the item pinned as the board's picture (covers is then just that one), or null for the latest four. */
+export type Board = { id: string; name: string; description: string | null; created: number; count: number; covers: string[]; cover: string | null };
 
 export const db = openDatabaseSync('stash.db');
 
@@ -93,6 +94,8 @@ const MIGRATIONS = [
   // a newer updated so the library takes the row, dirty so the next sync uploads the file.
   `UPDATE items SET updated = updated + 1, dirty = 1
    WHERE media LIKE 'data:%' OR media LIKE 'stash-media:%' OR file LIKE 'stash-media:%';`,
+  // A board can pin one of its items as its cover. Null keeps the latest four pictures.
+  `ALTER TABLE boards ADD COLUMN cover TEXT;`,
 ];
 
 db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -205,19 +208,24 @@ export function searchItems(q: string): Item[] {
 
 export function allBoards(): Board[] {
   const rows = db.getAllSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards WHERE deleted IS NULL ORDER BY created DESC');
-  return rows.map((b) => ({ ...b, ...boardStats(b.id) }));
+  return rows.map((b) => ({ ...b, ...boardStats(b.id, b.cover) }));
 }
 
 export function getBoard(id: string): Board | null {
   const b = db.getFirstSync<Omit<Board, 'covers' | 'count'>>('SELECT * FROM boards WHERE id = ? AND deleted IS NULL', id);
-  return b ? { ...b, ...boardStats(id) } : null;
+  return b ? { ...b, ...boardStats(id, b.cover) } : null;
 }
 
-function boardStats(id: string) {
+function boardStats(id: string, cover: string | null) {
   const count = db.getFirstSync<{ n: number }>(
     'SELECT COUNT(*) AS n FROM board_items bi JOIN items i ON i.id = bi.item_id WHERE bi.board_id = ? AND i.deleted IS NULL', id,
   )?.n ?? 0;
-  // The board tile is a 2x2 of its latest four pictures (brief, Board tile).
+  // A pinned cover shows alone, as long as it is still on the board with a picture; else the tile is a 2x2 of the latest four (brief, Board tile).
+  const pinned = cover ? db.getFirstSync<{ media: string }>(
+    `SELECT i.media FROM board_items bi JOIN items i ON i.id = bi.item_id
+     WHERE bi.board_id = ? AND bi.item_id = ? AND i.deleted IS NULL AND i.media IS NOT NULL`, id, cover,
+  ) : null;
+  if (pinned) return { count, covers: [pinned.media] };
   const covers = db.getAllSync<{ media: string }>(
     `SELECT i.media FROM board_items bi JOIN items i ON i.id = bi.item_id
      WHERE bi.board_id = ? AND i.deleted IS NULL AND i.media IS NOT NULL ORDER BY bi.added DESC LIMIT 4`, id,
@@ -251,6 +259,13 @@ const touchBoard = (id: string) => db.runSync('UPDATE boards SET updated = ?, di
 export function updateBoard(id: string, patch: { name?: string; description?: string | null }) {
   if (patch.name !== undefined) db.runSync('UPDATE boards SET name = ? WHERE id = ?', patch.name.trim(), id);
   if (patch.description !== undefined) db.runSync('UPDATE boards SET description = ? WHERE id = ?', patch.description, id);
+  touchBoard(id);
+  notify();
+}
+
+/** Pins an item as the board's cover, or null to go back to the latest pictures. Syncs with the board. */
+export function setBoardCover(id: string, itemId: string | null) {
+  db.runSync('UPDATE boards SET cover = ? WHERE id = ?', itemId, id);
   touchBoard(id);
   notify();
 }

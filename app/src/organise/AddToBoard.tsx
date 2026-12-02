@@ -28,7 +28,7 @@ export function AddToBoard({ itemIds, open, onClose }: { itemIds: string[]; open
         label="Board name"
         action="Create"
         onClose={() => { setNewBoard(false); onClose(); }}
-        onSubmit={(name) => added([{ id: createBoard(name), name, description: null, created: Date.now(), count: 0, covers: [] }])}
+        onSubmit={(name) => added([{ id: createBoard(name), name, description: null, created: Date.now(), count: 0, covers: [], cover: null }])}
       />
     </>
   );

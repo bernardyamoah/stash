@@ -79,7 +79,7 @@ export default function Boards() {
 }
 
 /** A shared board drawn as a board tile; its pictures load with the member key. */
-const sharedTile = (b: SharedBoard): Board => ({ id: b.id, name: b.name, description: b.description, created: 0, count: b.count, covers: b.covers.map((u) => sharedMedia(u) ?? '') });
+const sharedTile = (b: SharedBoard): Board => ({ id: b.id, name: b.name, description: b.description, created: 0, count: b.count, covers: b.covers.map((u) => sharedMedia(u) ?? ''), cover: null });
 
 function Tile({ board, size, shared }: { board: Board; size: number; shared?: SharedBoard }) {
   const c = useColors();

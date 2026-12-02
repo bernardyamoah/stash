@@ -275,12 +275,16 @@ describe('items and boards', () => {
   });
 
   it('syncs boards the same way', async () => {
-    const board = { id: 'b1', name: 'Paywalls', description: 'Upgrade screens', created: 1000, updated: 1000, deleted: null, items: ['f6'] };
+    const board = { id: 'b1', name: 'Paywalls', description: 'Upgrade screens', created: 1000, updated: 1000, deleted: null, cover: null, items: ['f6'] };
     const w = await call('POST', '/v1/boards', { key: key1, body: { boards: [board] } });
     expect(w.status).toBe(200);
     await call('POST', '/v1/boards', { key: key2, body: { boards: [{ ...board, name: 'Old', updated: 500 }] } });
     const r = await call('GET', '/v1/boards?since=0', { key: key2 });
     expect(r.data.boards).toEqual([board]);
+    // A pinned cover is stored with the board; one that is not an id is refused.
+    await call('POST', '/v1/boards', { key: key1, body: { boards: [{ ...board, cover: 'f6', updated: 2000 }] } });
+    expect((await call('GET', '/v1/boards?since=0', { key: key2 })).data.boards[0].cover).toBe('f6');
+    expect((await call('POST', '/v1/boards', { key: key1, body: { boards: [{ ...board, cover: 'no spaces', updated: 3000 }] } })).status).toBe(400);
     expect(r.data.cursor).toBe(w.data.cursor);
   });
 });
