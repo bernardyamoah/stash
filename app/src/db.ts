@@ -3,7 +3,7 @@
 // a save lands. Schema changes go through the numbered migrations below.
 import { File } from 'expo-file-system';
 import { openDatabaseSync } from 'expo-sqlite';
-import type { ItemType } from './classify';
+import { type ItemType, urlVariants } from './classify';
 
 export type ItemStatus = 'processing' | 'ready' | 'failed';
 
@@ -130,7 +130,8 @@ export function getItem(id: string): Item | null {
 }
 
 export function findByUrl(url: string): Item | null {
-  const r = db.getFirstSync<Row>('SELECT * FROM items WHERE url = ? AND deleted IS NULL', url);
+  const v = urlVariants(url);
+  const r = db.getFirstSync<Row>(`SELECT * FROM items WHERE url IN (${v.map(() => '?').join(',')}) AND deleted IS NULL`, ...v);
   return r ? fromRow(r) : null;
 }
 

@@ -46,6 +46,11 @@ const LOCK_KEY: &str = "ctrl+alt+super+KeyL";
 const UNLOCK_KEY: &str = "ctrl+alt+super+KeyU";
 /// Fixed, so the library (stored per origin) is found again on the next launch.
 const PORT: u16 = 14217;
+/// What the page may load. Images and the library API come from anywhere, scripts only from the app.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob: https: stash-media: http://stash-media.localhost; media-src 'self' blob: https: stash-media: http://stash-media.localhost; \
+font-src 'self' data:; connect-src 'self' https: http: ipc: http://ipc.localhost stash-media: http://stash-media.localhost; \
+worker-src 'self' blob:; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 #[derive(Default)]
 struct Shared {
@@ -430,6 +435,9 @@ pub fn run() {
                 .on_request(|_, res| {
                     res.add_header("Cross-Origin-Opener-Policy", "same-origin");
                     res.add_header("Cross-Origin-Embedder-Policy", "require-corp");
+                    // Report-only until a full session on the Mac shows no violations in the web
+                    // inspector; then rename the header to Content-Security-Policy to enforce it.
+                    res.add_header("Content-Security-Policy-Report-Only", CSP);
                 })
                 .build(),
         );

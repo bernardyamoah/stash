@@ -17,12 +17,30 @@ export const hostOf = (url: string) =>
 
 // Share links carry per-share tracking params (TikTok _r/_t, YouTube si, Instagram igsh, utm_*);
 // without stripping them the same post shared twice is never "Already saved".
-const TRACKING = /^(utm_[a-z]+|fbclid|gclid|mc_eid|si|igsh|igshid|_r|_t|ref_src|ref_url|s|t)$/i;
+const TRACKING = /^(utm_[a-z]+|fbclid|gclid|mc_eid|si|igsh|igshid|_r|_t|ref_src|ref_url)$/i;
+// X puts a bare s and t on its share links; elsewhere they are a search term and a YouTube timestamp.
+const X_SHARE = /^(s|t)$/i;
+const isX = (url: string) => /^(x|twitter)\.com$/.test(hostOf(url));
 export function cleanUrl(url: string): string {
   const [base, hash] = url.split('#');
   const [path, query] = base.split('?');
-  const keep = (query ?? '').split('&').filter((kv) => kv && !TRACKING.test(kv.split('=')[0]));
+  const x = isX(base);
+  const keep = (query ?? '').split('&').filter((kv) => {
+    const k = kv.split('=')[0];
+    return kv && !TRACKING.test(k) && !(x && X_SHARE.test(k));
+  });
   return path + (keep.length ? '?' + keep.join('&') : '') + (hash ? '#' + hash : '');
+}
+
+/** The same page as http or https, with or without www and a trailing slash, so "Already saved" finds it. */
+export function urlVariants(url: string): string[] {
+  const m = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)([^?#]*)(.*)$/i);
+  if (!m) return [url];
+  const [, host, path, rest] = m;
+  const p = path.replace(/\/+$/, '');
+  const out = new Set([url]);
+  for (const scheme of ['https', 'http']) for (const www of ['', 'www.']) for (const slash of ['', '/']) out.add(`${scheme}://${www}${host}${p}${slash}${rest}`);
+  return [...out];
 }
 
 const is = (host: string, ...domains: string[]) =>
