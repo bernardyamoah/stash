@@ -2,12 +2,22 @@
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. A feature gets a short video instead (`video`, made with /brag or /stageshow,
 // muted and looping, bundled from assets/whatsnew so it plays offline); it wins over the picture. See AGENTS.md, "Every release".
-import { AppWindow, Bell, Command, BookOpen, ImageUp, KeyRound, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
+import { AppWindow, Bell, Command, BookOpen, ImageUp, KeyRound, Keyboard, Pin, ScanSearch, Tags, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number }; video?: number };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.5.0',
+    date: '2 Dec',
+    notes: [
+      { title: 'Sorting, in view', line: 'A new save says Sorting… until Stash has tagged and scanned it. Filed saves name their tags.', icon: Tags },
+      { title: 'Scan any save', line: 'Seen by Stash says whether a save is scanned, with a button to scan it right now.', icon: ScanSearch },
+      { title: 'Pin a board cover', line: 'Choose the picture a board wears. Right-click a save on the Mac or web.', icon: Pin },
+      { title: 'Arrows and Space', line: 'Move over your saves with the arrow keys, and press Space to look.', icon: Keyboard },
+    ],
+  },
   {
     version: '0.4.20',
     date: '1 Dec',
