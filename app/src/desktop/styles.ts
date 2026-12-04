@@ -287,7 +287,7 @@ img{-webkit-user-drag:none}
   transition:opacity 220ms var(--ease-out),visibility 0s 220ms}
 .panel-veil[data-open=true]{opacity:1;visibility:visible;transition:opacity 280ms var(--ease-out),visibility 0s}
 .panel-veil[data-instant=true]{transition:none}
-@media (prefers-reduced-motion:reduce){.panel-veil{transition-duration:0s}}
+@media (prefers-reduced-motion:reduce){.panel-veil,.panel-veil[data-open=true]{transition-duration:0s}}
 .panel:focus{outline:none}
 /* Drag to dock (stash.pen "Flow · Drag to dock" F11, F12; docs/drag-to-dock.md): where a carried frame
    would dock, inset 8px in the panel's column. The snap preview's look: accent wash, 1.5px ring. */

@@ -533,6 +533,8 @@ pub fn run() {
 
             {
                 let h = handle.clone();
+                #[cfg(target_os = "macos")]
+                let full = AtomicBool::new(main.is_fullscreen().unwrap_or(false));
                 main.on_window_event(move |e| match e {
                     // Closing hides the window; Stash keeps running in the menu bar for clipboard capture.
                     WindowEvent::CloseRequested { api, .. } => {
@@ -542,6 +544,15 @@ pub fn run() {
                         }
                     }
                     WindowEvent::Focused(on) => h.state::<Shared>().focused.store(*on, Ordering::Relaxed),
+                    // Entering full screen leaves the frames behind on the old Space: bring them over.
+                    #[cfg(target_os = "macos")]
+                    WindowEvent::Resized(_) => {
+                        let Some(w) = h.get_webview_window("main") else { return };
+                        let now = w.is_fullscreen().unwrap_or(false);
+                        if !full.swap(now, Ordering::Relaxed) && now {
+                            frames::front_on_fullscreen(&h);
+                        }
+                    }
                     _ => {}
                 });
             }

@@ -261,6 +261,9 @@ pub fn frame_flags(app: AppHandle, label: String, locked: bool, pinned: bool) {
         let _ = w.set_ignore_cursor_events(locked);
     }
     let _ = w.set_visible_on_all_workspaces(!pinned);
+    // Setting the Spaces flag can drop FullScreenAuxiliary, so it goes back on, as in open_frame.
+    #[cfg(target_os = "macos")]
+    native(&w, |ns| ns.setCollectionBehavior(ns.collectionBehavior() | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary));
     let mut set = state.locked.lock().unwrap();
     if locked {
         set.insert(label);
@@ -301,6 +304,41 @@ pub fn show_all(app: &AppHandle, on: Option<bool>) {
         let _ = if on { w.show() } else { w.hide() };
     }
     let _ = app.emit_to("main", "frames:hidden", !on);
+}
+
+/// Stash's main window went full screen: macOS doesn't carry the shown frames into its new Space.
+/// After the Space animation, each shown, unpinned frame is shown and focused there (ordering it
+/// front without the keyboard didn't move it), then the keyboard goes back to the main window.
+/// Hidden ones ("Hide all", or one hidden alone) aren't ordered in, so they stay hidden.
+#[cfg(target_os = "macos")]
+pub fn front_on_fullscreen(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // shortcut: a fixed wait for the full-screen animation; switch to windowDidEnterFullScreen if it proves short.
+        std::thread::sleep(Duration::from_millis(900));
+        let h = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            // Only while Stash is still full screen and in front: never pull the keyboard from another app.
+            let Some(main) = h.get_webview_window("main") else { return };
+            if !main.is_fullscreen().unwrap_or(false) || !main.is_focused().unwrap_or(false) {
+                return;
+            }
+            let mut moved = false;
+            for w in frames(&h) {
+                let Ok(p) = w.ns_window() else { continue };
+                // SAFETY: Tauri hands back the live NSWindow of this window, and this runs on the main thread.
+                let ns = unsafe { &*(p as *const objc2_app_kit::NSWindow) };
+                // Unpinned frames are the ones on every Space (frame_flags).
+                if ns.isVisible() && ns.collectionBehavior().contains(objc2_app_kit::NSWindowCollectionBehavior::CanJoinAllSpaces) {
+                    let _ = w.show().and_then(|_| w.set_focus());
+                    moved = true;
+                }
+            }
+            if moved {
+                let _ = main.set_focus();
+            }
+        });
+    });
 }
 
 #[tauri::command]

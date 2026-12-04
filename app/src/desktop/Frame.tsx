@@ -358,6 +358,13 @@ export function Frame() {
       if (!tools && phase === 'still') { clearTimeout(rest.current); rest.current = setTimeout(() => setTools(true), 80); }
       return;
     }
+    // Full screen, the window can miss the pointerup of a release over the dock zone: no button
+    // held means the drag is over, so end it the normal way (docks if armed, clears the preview).
+    if (e.buttons === 0 && e.pointerId === d.id) {
+      const el = e.currentTarget as HTMLElement;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      return up(e);
+    }
     if (e.pointerId !== d.id || !d.t) return;
     const dx = e.screenX - d.sx;
     const dy = e.screenY - d.sy;
