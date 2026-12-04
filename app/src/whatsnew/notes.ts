@@ -9,6 +9,13 @@ export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
   {
+    version: '0.5.2',
+    date: '4 Dec',
+    notes: [
+      { title: 'Dock a frame', line: 'Drag a floating frame onto the right edge of Stash to open it in the panel. Pull the panel out to float it again.', icon: PanelRight, picture: { light: require('../../assets/whatsnew/dock-frame.png'), dark: require('../../assets/whatsnew/dock-frame-dark.png') }, video: require('../../assets/whatsnew/dock-frame.mp4') },
+    ],
+  },
+  {
     version: '0.5.1',
     date: '2 Dec',
     notes: [
