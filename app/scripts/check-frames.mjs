@@ -1,7 +1,7 @@
 // Self-check for floating frames' sizes and snapping (src/desktop/snap.ts).
 // Run: node --experimental-strip-types --no-warnings scripts/check-frames.mjs
 import assert from 'node:assert/strict';
-import { defaultWidth, edgesAt, fitTall, held, isMedia, landing, project, ratioOf, resized, sample, shapeOf, snapRect, velocity, within } from '../src/desktop/snap.ts';
+import { defaultWidth, dockState, docksOnThrow, edgesAt, fitTall, held, isMedia, landing, project, pull, ratioOf, resized, roomFor, sample, shapeOf, snapRect, velocity, within } from '../src/desktop/snap.ts';
 
 const card = (type, w = null, h = null, media = 'stash-media://localhost/a.png') => ({ type, media, file: null, w, h });
 assert.equal(defaultWidth(card('image', 600, 900)), 280, 'portrait media');
@@ -69,5 +69,34 @@ const v = velocity(hist, 300);
 assert.ok(Math.abs(v.x - 2000) < 1 && v.y === 0, JSON.stringify(v));
 assert.deepEqual(velocity(hist, 400), { x: 0, y: 0 }, 'rested before letting go');
 assert.deepEqual(velocity([], 0), { x: 0, y: 0 });
+
+// Drag to dock (docs/drag-to-dock.md): a 1200pt window at x 100, its panel column the right 440.
+const win = { x: 100, y: 100, w: 1200, h: 800 };
+const R = win.x + win.w;
+const dk = { win, col: { x: R - 440, y: 128, w: 440, h: 772 } };
+const mid = 500;
+assert.equal(dockState('off', { x: R + 90, y: mid }, dk), 'near', 'off to near in the band outside');
+assert.equal(dockState('off', { x: R + 100, y: mid }, dk), 'off', 'past the band');
+assert.equal(dockState('near', { x: R - 30, y: mid }, dk), 'armed', 'near to armed inside the column');
+assert.equal(dockState('near', { x: R - 10, y: mid }, dk), 'near', 'not yet 24pt in');
+assert.equal(dockState('armed', { x: R + 5, y: mid }, dk), 'armed', 'holds 5pt back out');
+assert.equal(dockState('armed', { x: R + 10, y: mid }, dk), 'near', 'leaves 10pt out');
+assert.equal(dockState('armed', { x: dk.col.x - 20, y: mid }, dk), 'armed', 'holds 20pt left of the column');
+assert.equal(dockState('armed', { x: dk.col.x - 30, y: mid }, dk), 'off', 'leaves 30pt left, over the grid');
+assert.equal(dockState('off', { x: R + 40, y: win.y - 30 }, dk), 'off', 'above the window');
+assert.equal(dockState('off', { x: R + 40, y: win.y + win.h + 30 }, dk), 'off', 'below the window');
+assert.equal(dockState('off', { x: R + 40, y: win.y - 20 }, dk), 'near', 'within 24pt above');
+// A throw from the band: one that lands in the column docks; past it over the grid, or short, doesn't.
+assert.equal(docksOnThrow({ x: R + 60, y: mid }, { x: -400, y: 0 }, dk), true, 'into the column');
+assert.equal(docksOnThrow({ x: R + 60, y: mid }, { x: -800, y: 0 }, dk), true, 'lands deep in the column');
+assert.equal(docksOnThrow({ x: R + 60, y: mid }, { x: -2000, y: 0 }, dk), false, 'a fast flick through it, over the grid');
+assert.equal(docksOnThrow({ x: R + 60, y: mid }, { x: -100, y: 0 }, dk), false, 'falls short');
+assert.equal(docksOnThrow({ x: R + 60, y: mid }, { x: -400, y: -2000 }, dk), false, 'thrown up out of it');
+assert.equal(roomFor(759), false);
+assert.equal(roomFor(760), true);
+// Pulling the panel by its bar: leftward only, the veil thins over 96pt, lifts at 64pt.
+assert.deepEqual(pull(-32), { x: -32, veil: 1 - 32 / 96, lift: false });
+assert.deepEqual(pull(-64), { x: -64, veil: 1 - 64 / 96, lift: true });
+assert.deepEqual(pull(20), { x: 0, veil: 1, lift: false }, 'never right of its spot');
 
 console.log('frames: ok');

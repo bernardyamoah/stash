@@ -1,6 +1,8 @@
 // D02 item detail, E+ sheet (picked 30 Nov 2026, after Synara's right dock): a 440px sheet over the grid.
 // It slides in over 280ms and out over 220ms; Esc closes it at once (App sets `instant`).
 // Another card while it's open swaps the content with a 150ms fade (keyed body).
+// Drag to dock (stash.pen, Desktop, "Flow · Drag to dock" F15, F16; docs/drag-to-dock.md): pulled by its
+// bar or hero the panel follows the pointer left, and past 64pt the card lifts out into a frame.
 import { ArrowUpRight, BookOpen, Calendar, Check, ScanSearch, ChevronDown, ChevronRight, ChevronUp, Copy, Ellipsis, Hash, LayoutGrid, Link2, PictureInPicture2, Play, Plus, Ruler, Shapes, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { slug } from '../capture/text';
@@ -15,6 +17,7 @@ import { type Scan, scan } from '../sync/scan';
 import { useColors } from '../theme';
 import { SourceMark } from '../ui/Card';
 import { shown, useLive } from './data';
+import { pull } from './snap';
 import { img, openUrl, tauri } from './tauri';
 import { IconButton, Menu, type MenuEntry } from './ui';
 
@@ -34,9 +37,18 @@ export type DetailActions = {
   float?: (item: Item, from?: DOMRect) => void;
   /** The previous (-1) or next (1) card in the grid, or null at either end. */
   step: (d: -1 | 1) => (() => void) | null;
+  /** Lift the card out into a frame held at `grab` (fractions of the hero) under the pointer, closing
+   *  the panel (Mac app only). What it returns follows the pointer until it's let go. */
+  lift?: (item: Item, grab: { x: number; y: number }, at: PointerEvent) => { move: (e: PointerEvent) => void; end: () => void };
 };
 
-export function DetailPanel({ id, open, instant, actions }: { id: string | null; open: boolean; instant: boolean; actions: DetailActions }) {
+// spring-snap (motion-spec: 0.30s, no bounce) as stiffness and damping for a unit mass, as Frame.tsx
+// derives spring-release.
+const SNAP_K = ((2 * Math.PI) / 0.3) ** 2;
+const SNAP_C = (4 * Math.PI) / 0.3;
+
+/** `veil`: the grid's veil on without the panel, while a carried frame is armed to dock (F12). */
+export function DetailPanel({ id, open, instant, veil, actions }: { id: string | null; open: boolean; instant: boolean; veil?: boolean; actions: DetailActions }) {
   const item = useLive(() => (id ? getItem(id) : null), [id]);
   // Keep showing the last item while the panel slides out.
   const last = useRef<Item | null>(null);
@@ -46,11 +58,114 @@ export function DetailPanel({ id, open, instant, actions }: { id: string | null;
   const wasOpen = useRef(false);
   const swap = wasOpen.current && open;
   useEffect(() => { wasOpen.current = open; });
+  const panel = useRef<HTMLElement>(null);
+  const veilEl = useRef<HTMLDivElement>(null);
+
+  // Float by drag (F15, F16): from the bar's empty space or the hero's media, 4pt to start, then the panel
+  // follows leftward 1:1 while the veil thins. Past 64pt, or out of the window, the card lifts out.
+  const down = (e: React.PointerEvent) => {
+    const t = e.target as Element;
+    const item = shownItem;
+    if (!actions.lift || !item || item.status !== 'ready' || e.button !== 0 || !open) return;
+    // The hero only by its picture: its text stays selectable and its scrollbars keep working.
+    // A picture in the hero grabs even inside a button; a press without a pull still clicks it (zoom).
+    const media = t instanceof HTMLImageElement && !!t.closest('.hero');
+    if (!media && (!t.closest('.panel-bar') || t.closest('button,input,video,iframe,a,textarea,audio'))) return;
+    const el = panel.current!;
+    const v = veilEl.current!;
+    const lift = actions.lift;
+    const hero = el.querySelector('.hero')?.getBoundingClientRect();
+    const grab = hero ? { x: (e.clientX - hero.left) / hero.width, y: (e.clientY - hero.top) / hero.height } : { x: 0.5, y: 0.5 };
+    const [sx, sy, pid] = [e.clientX, e.clientY, e.pointerId];
+    // A pull is never a text selection: none starts here, and none anywhere while it lasts.
+    e.preventDefault();
+    getSelection()?.removeAllRanges();
+    document.body.style.userSelect = 'none';
+    // The title and facts set user-select:text themselves, so body's none doesn't reach them.
+    const noSelect = (ev: Event) => ev.preventDefault();
+    addEventListener('selectstart', noSelect, true);
+    // WebKit's own image drag would take the pointer (pointercancel) and end the pull.
+    addEventListener('dragstart', noSelect, true);
+    const hist: { x: number; t: number }[] = [];
+    let pulling = false;
+    let lifted: ReturnType<typeof lift> | null = null;
+    const clear = () => { for (const n of [el, v]) n.style.cssText = ''; };
+    const paint = (dx: number) => {
+      const p = pull(dx);
+      el.style.transform = `translateX(${p.x}px)`;
+      // The docked shadow turns into the Float shadow over the same 96pt.
+      const k = 1 - p.veil;
+      el.style.boxShadow = `${-12 * (1 - k)}px ${12 * k}px 32px rgb(13 13 18/.16)`;
+      v.style.opacity = String(p.veil);
+      return p;
+    };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      // The release went elsewhere (Cmd-Tab, a menu): end here, so hovering never pulls.
+      if (ev.buttons === 0) return up(ev);
+      if (lifted) return lifted.move(ev);
+      const dx = ev.clientX - sx;
+      if (!pulling) {
+        if (Math.hypot(dx, ev.clientY - sy) < 4) return;
+        pulling = true;
+        el.setPointerCapture(pid);
+        el.style.transition = v.style.transition = 'none';
+      }
+      hist.push({ x: ev.clientX, t: performance.now() });
+      while (hist.length > 2 && hist[hist.length - 1].t - hist[0].t > 100) hist.shift();
+      const out = ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight;
+      if (paint(dx).lift || out) {
+        // Back to the stylesheet, so the panel's own close (220ms, ease-drawer) and the veil's fade play.
+        clear();
+        lifted = lift(item, grab, ev);
+        lifted.move(ev);
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      document.body.style.userSelect = '';
+      removeEventListener('selectstart', noSelect, true);
+      removeEventListener('dragstart', noSelect, true);
+      getSelection()?.removeAllRanges();
+      if (!pulling) return;
+      // A pull isn't a click: the hero's zoom mustn't open on the way back, nor after a drop back in.
+      const eat = (c: Event) => c.stopPropagation();
+      addEventListener('click', eat, true);
+      setTimeout(() => removeEventListener('click', eat, true));
+      if (lifted) return lifted.end();
+      // Let go short: back to its spot on spring-snap, seeded with the release; reduced motion 150ms.
+      const a = hist[0];
+      const b = hist[hist.length - 1];
+      let vx = a && b && b.t > a.t && performance.now() - b.t < 80 ? ((b.x - a.x) / (b.t - a.t)) * 1000 : 0;
+      let x = Math.min(0, ev.clientX - sx);
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const [x0, t0] = [x, performance.now()];
+      let last = t0;
+      const step = (t: number) => {
+        const dt = Math.min(0.032, (t - last) / 1000);
+        last = t;
+        if (calm) x = x0 * (1 - Math.min(1, (t - t0) / 150)) ** 3;
+        else { vx += (-SNAP_K * x - SNAP_C * vx) * dt; x = Math.min(0, x + vx * dt); }
+        const done = calm ? t - t0 >= 150 : Math.abs(x) < 0.5 && Math.abs(vx) < 20;
+        if (done) return clear();
+        paint(x);
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  };
+
   return (
     <>
       {/* The grid behind the sheet blurs and dims; a click on it closes the sheet. */}
-      <div className="panel-veil" data-open={open} data-instant={instant} aria-hidden onClick={() => actions.close()} />
-      <aside className="panel" data-open={open} data-instant={instant} aria-hidden={!open} aria-label="Item">
+      <div ref={veilEl} className="panel-veil" data-open={open || !!veil} data-instant={instant} aria-hidden onClick={() => actions.close()} />
+      <aside ref={panel} className="panel" data-open={open} data-instant={instant} aria-hidden={!open} aria-label="Item" tabIndex={-1} onPointerDown={down}>
         {shownItem ? <Body key={shownItem.id} item={shownItem} actions={actions} swap={swap} /> : null}
       </aside>
     </>

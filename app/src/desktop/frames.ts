@@ -1,19 +1,23 @@
 // Floating frames, the main window's side (design-pass/frames/FRAMES.md). The shell makes and moves
 // the windows (desktop/src-tauri/src/frames.rs); this keeps what each one shows and where it sits,
 // answers the frame pages (Frame.tsx), which can't open the library, and saves each board's spot and
-// the open frames in the desktop prefs, so they come back after a restart.
+// the open frames in the desktop prefs, so they come back after a restart. Drag to dock (stash.pen,
+// Desktop, "Flow · Drag to dock" F11–F18; docs/drag-to-dock.md): the column a frame docks into and
+// the hand-off from a frame's flight to the panel's hero.
 import { type Item, allItems, boardItems, getBoard, getItem, subscribe } from '../db';
 import type { Colors } from '../theme';
 import { codeLanguage } from '../ui/Card';
 import { type Sort, pref, shown, sortItems } from './data';
 import type { FrameState } from './Frame';
-import { type Rect, type Shape, defaultWidth, fitTall, held, isMedia, ratioOf, shapeOf } from './snap';
+import { type DockState, type Rect, type Shape, defaultWidth, fitTall, held, isMedia, ratioOf, roomFor, shapeOf } from './snap';
 import { emitTo, invoke, listen } from './tauri';
 
 // pinned: kept on the desktop it opened on. Unpinned frames show on every desktop (frames.rs).
 type Rec = {
   label: string; id: string; board: string; rect: Rect; opacity: number; locked: boolean; pinned: boolean;
   hidden: boolean; ready: boolean; first?: Pick<FrameState, 'grow' | 'fade'>; carry?: FrameState['carry'];
+  /** Flying into the panel: its moves and sizes are the hero's, not a spot to keep. */
+  docking?: boolean;
 };
 type Saved = Pick<Rec, 'id' | 'board' | 'rect' | 'opacity' | 'locked' | 'pinned'>;
 /** Where a board's frames last sat. Cards floated from All items, Clipboard or a search share 'all'. */
@@ -25,6 +29,8 @@ export type TrayFrame = { label: string; title: string; media: string | null; ty
 const ALL = 'all';
 const recs = new Map<string, Rec>();
 let colors: Colors | null = null;
+/** Where each card was docked from, this session: floating it again reopens it there. */
+const docked = new Map<string, Rect>();
 let changed = () => {};
 
 export const titleOf = (i: Item) => i.title ?? i.seen ?? i.text?.split('\n')[0] ?? i.url?.replace(/^https?:\/\/(www\.)?/, '') ?? 'Saved';
@@ -86,18 +92,21 @@ export function float(item: Item, board: string | null, from?: DOMRect) {
   if (there) return frameAction(there.label, 'show');
   const key = board ?? ALL;
   const spot = spots()[key];
+  const back = docked.get(item.id);
   const w0 = spot?.ws?.[shapeOf(item)] ?? defaultWidth(item);
   // Text frames measure themselves; this is only where they start.
   const h0 = isMedia(item) ? Math.round(w0 * (ratioOf(item) ?? 1)) : from ? Math.round(from.height * (w0 / from.width)) : 200;
   const { w, h } = fitTall(w0, h0, isMedia(item) ? ratioOf(item) ?? 1 : null, screen.availHeight * 0.8);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  open(item.id, key, { x: spot?.x, y: spot?.y, w, h }, {
+  open(item.id, key, { x: back?.x ?? spot?.x, y: back?.y ?? spot?.y, w, h }, {
     opacity: spot?.opacity ?? 1, locked: spot?.locked ?? false, pinned: spot?.pinned ?? false,
     from: reduced ? undefined : from, fade: reduced && !!from,
   });
 }
 
 type Point = { x: number; y: number };
+/** How a frame docked: dragged into the column, its Dock button, or D. */
+export type DockHow = 'drag' | 'click' | 'key';
 /** The frame being carried out of the window, told when its page has laid it out. */
 let carried: { label?: string; placed: () => void } | null = null;
 
@@ -105,7 +114,8 @@ let carried: { label?: string; placed: () => void } | null = null;
  *  becomes its frame, held under the pointer where the card was held (`grab`, fractions of the card),
  *  and shown while the pointer is outside. `shown` says when the page should hide its lifted card.
  *  Let go outside and the frame stays, settling with the pointer's speed; inside, it closes. A card
- *  already floating comes forward instead. */
+ *  already floating comes forward instead. The panel's lift (F16) passes `isOut` true while held, so
+ *  the frame shows over the window too and stays where it's let go, and false at the end to cancel. */
 export function carry(item: Item, board: string | null, grab: Point, pointer: Point, shown: (on: boolean) => void) {
   const there = [...recs.values()].find((r) => r.id === item.id);
   const key = board ?? ALL;
@@ -201,9 +211,18 @@ export const trayFrames = (): TrayFrame[] => [...recs.values()].flatMap((r) => {
 let restored = false;
 
 /** Listens to the frames and the shell, follows the library, and reopens last session's frames. */
-export function startFrames(opts: { openItem: (id: string) => void; changed: () => void }) {
+export function startFrames(opts: {
+  openItem: (id: string) => void; changed: () => void;
+  /** Whether the view on screen has the detail panel, so a dragged frame is offered its column. */
+  canDock: () => boolean;
+  /** Shows the card in the panel (instant unless by click) and returns the panel, or null. */
+  dock: (id: string, how: DockHow) => HTMLElement | null;
+  dockState: (s: DockState) => void;
+}) {
   changed = opts.changed;
   const at = (label: string, fn: (r: Rec) => void) => { const r = recs.get(label); if (r) fn(r); };
+  const heroes = new Map<string, HTMLElement>(); // hidden while their frame flies in
+  let zoneBy: string | null = null; // the frame that last set the dock zone
   const offs = [
     listen<{ label: string }>('frame:hello', ({ label }) => at(label, (r) => { push(r); r.first = undefined; r.ready = true; })),
     listen<{ label: string } & Partial<Pick<Rec, 'opacity' | 'locked' | 'pinned'>>>('frame:set', ({ label, ...patch }) => at(label, (r) => { Object.assign(r, patch); save(r); changed(); })),
@@ -219,10 +238,64 @@ export function startFrames(opts: { openItem: (id: string) => void; changed: () 
     })),
     listen<{ label: string }>('frame:open', ({ label }) => at(label, (r) => opts.openItem(r.id))),
     listen<{ label: string }>('frame:placed', ({ label }) => { if (carried?.label === label) carried.placed(); }),
-    listen<Rect & { label: string }>('frame:geom', ({ label, x, y, w, h }) => at(label, (r) => { r.rect = { x, y, w, h }; save(r); })),
-    listen<string>('frame:gone', (label) => at(label, (r) => { recs.delete(label); save(r); changed(); })),
+    listen<Rect & { label: string }>('frame:geom', ({ label, x, y, w, h }) => at(label, (r) => { if (r.docking) return; r.rect = { x, y, w, h }; save(r); })),
+    listen<string>('frame:gone', (label) => {
+      // A frame gone mid-flight never says it landed: its hero shows again.
+      const hero = heroes.get(label);
+      if (hero) { hero.style.visibility = ''; heroes.delete(label); }
+      // A dragged frame that vanished can't leave the zone or the veil on; another frame's close leaves them.
+      if (zoneBy === label) { zoneBy = null; opts.dockState('off'); }
+      at(label, (r) => { recs.delete(label); save(r.docking ? undefined : r); changed(); });
+    }),
     listen<{ label: string; locked: boolean }>('frame:locked', ({ label, locked }) => at(label, (r) => { r.locked = locked; save(r); push(r); changed(); })),
     listen<boolean>('frames:hidden', (hidden) => { recs.forEach((r) => { r.hidden = hidden; }); changed(); }),
+    // ── Drag to dock ──
+    // A frame's drag starts: the panel's column in this page, the right 440 of the content, or none.
+    listen<{ label: string }>('dock:ask', ({ label }) => {
+      const m = document.querySelector<HTMLElement>('.main');
+      const b = m?.getBoundingClientRect();
+      const col = m && b && opts.canDock() && roomFor(m.clientWidth) ? { x: b.right - 440, y: b.top, w: 440, h: b.height } : null;
+      emitTo(label, 'dock:col', { label, col });
+    }),
+    listen<{ label: string; state: DockState }>('dock:state', ({ label, state }) => { zoneBy = label; opts.dockState(state); }),
+    listen<{ label: string; how: DockHow; from?: Rect }>('frame:dock', ({ label, how, from }) => at(label, (r) => {
+      docked.set(r.id, from ?? r.rect);
+      // The board keeps the spot the frame was dragged from, not the column it was let go in.
+      if (from) { r.rect = from; save(r); }
+      r.docking = true;
+      if (how !== 'drag') invoke('show_main');
+      const panel = opts.dock(r.id, how);
+      // From the keyboard nothing animates: the frame just goes.
+      if (!panel || how === 'key') return void requestAnimationFrame(() => invoke('close_frame', { label }));
+      const it = getItem(r.id);
+      const text = !it || !isMedia(it);
+      // Two frames: React renders the card, then the panel lays it out.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const hero = panel.querySelector<HTMLElement>('.hero') ?? panel.querySelector<HTMLElement>('.panel-body');
+        if (!hero) return void invoke('close_frame', { label });
+        if (how === 'drag') panel.querySelector('.panel-body')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+        // Reduced motion: the frame fades out over the hero, which stays shown (a crossfade).
+        if (!text && !matchMedia('(prefers-reduced-motion: reduce)').matches) { hero.style.visibility = 'hidden'; heroes.set(label, hero); }
+        // Where the hero comes to rest: the panel may still be sliding in (a click), so its own
+        // translate is taken out.
+        const p = panel.getBoundingClientRect();
+        const base = (panel.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? p;
+        const h = hero.getBoundingClientRect();
+        const rect = { x: h.left + base.left + panel.offsetLeft - p.left, y: h.top + base.top + panel.offsetTop - p.top, w: h.width, h: h.height };
+        emitTo(label, 'frame:dock-to', { label, rect, text });
+      }));
+    })),
+    // The flight landed: show the hero once its image is ready, then close the frame on the next frame,
+    // so the card never blinks between the two windows.
+    listen<{ label: string }>('frame:docked', ({ label }) => {
+      const hero = heroes.get(label);
+      heroes.delete(label);
+      const img = hero?.querySelector('img');
+      (img ? img.decode().catch(() => {}) : Promise.resolve()).then(() => {
+        if (hero) hero.style.visibility = '';
+        requestAnimationFrame(() => invoke('close_frame', { label }));
+      });
+    }),
   ];
   // A trashed card's frame closes; the others show the latest of their card.
   const off = subscribe(() => recs.forEach((r) => {

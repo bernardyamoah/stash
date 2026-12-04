@@ -1,5 +1,7 @@
 // The desktop layout (copy/DESIGN.md Desktop, brief B): sidebar, top bar, masonry, detail panel,
-// reader, search filters, drag to board, drop to save, menus, dialogs, Trash, settings.
+// reader, search filters, drag to board, drop to save, menus, dialogs, Trash, settings. Drag to dock
+// (stash.pen, Desktop, "Flow · Drag to dock" F11–F18; docs/drag-to-dock.md): the dock zone, a frame
+// docking into the panel, and the panel's card lifted out into a frame.
 // Web only: _layout.web.tsx renders it after the SQLite worker is ready.
 import {
   DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
@@ -41,7 +43,7 @@ import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { type Dir, nextCard } from './nav';
-import { sample, velocity as speedAt } from './snap';
+import { type Dock, type DockState, dockState, roomFor, sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, onFullscreen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
 import { backfillThumbs } from '../thumb';
@@ -117,6 +119,8 @@ export function DesktopApp() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [instant, setInstant] = useState(false);
+  // Where a frame being carried stands against the panel's column: the dock zone (F11, F12).
+  const [dockZone, setDockZone] = useState<DockState>('off');
   const [reading, setReading] = useState<Item | null>(null);
   const [menu, setMenu] = useState<{ at: Anchor; items: MenuEntry[]; width?: number; from?: 'sort' | 'filter' } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -423,7 +427,8 @@ export function DesktopApp() {
       if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && tauri && view.kind !== 'trash' && !reading) {
         const id = selected.size === 1 ? [...selected][0] : !selected.size && panelOpen ? openId : null;
         const it = id ? getItem(id) : null;
-        if (it?.status === 'ready') { e.preventDefault(); floatItem(it); }
+        // From the open panel, the panel closes as the card floats out (F18); from a selection it stays.
+        if (it?.status === 'ready') { e.preventDefault(); floatItem(it); if (!selected.size && panelOpen) closePanel(true); }
       }
     };
     addEventListener('keydown', key);
@@ -451,7 +456,8 @@ export function DesktopApp() {
       if (!dir && e.key !== ' ') return;
       // Only from the page itself or a card: never from a field, a button, a menu or a dialog.
       const a = document.activeElement;
-      if (a && a !== document.body && !(a instanceof HTMLElement && a.closest('[data-card]') && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      // The panel itself counts as the page: it takes focus on a click on its empty space and after D docks.
+      if (a && a !== document.body && !(a instanceof HTMLElement && a.classList.contains('panel')) && !(a instanceof HTMLElement && a.closest('[data-card]') && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
       const from = ring.current ?? (panelOpen ? openId : null);
       if (dir) {
         const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')].map((n) => { const r = n.getBoundingClientRect(); return { id: n.dataset.card!, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
@@ -491,9 +497,28 @@ export function DesktopApp() {
   const sendTrayNow = useRef(sendTray);
   sendTrayNow.current = sendTray;
   useEffect(() => frameColors(c), [c]);
+  // The views with the detail panel: a frame dragged over any other is offered no column, nor while
+  // the reader, the command palette or a dialog covers it.
+  const dockable = useRef(false);
+  dockable.current = !['settings', 'apps', 'activity', 'whatsnew', 'shared', 'trash'].includes(view.kind) && !reading && !commanding;
   useEffect(() => startFrames({
     openItem: (id) => { invoke('show_main'); if (getItem(id)) showItem(id); },
     changed: () => sendTrayNow.current(),
+    canDock: () => dockable.current && !document.querySelector('[role=dialog],[role=alertdialog],.scrim'),
+    // Docked (F13): the panel shows the card, sliding in only for the Dock button; focus goes to it.
+    dock: (id, how) => {
+      setDockZone('off');
+      if (!getItem(id)) return null;
+      setOpenId(id);
+      // shortcut: with reduced motion a drag dock shows the panel at once, not the spec's 150ms fade
+      // (`instant` also serves Esc and D, which must not fade); add a separate flag if that's missed.
+      setInstant(how !== 'click');
+      setPanelOpen(true);
+      const panel = document.querySelector<HTMLElement>('.panel');
+      requestAnimationFrame(() => panel?.focus({ preventScroll: true }));
+      return panel;
+    },
+    dockState: setDockZone,
   }), [showItem]);
 
   const handleLinks = useCallback(async () => {
@@ -899,13 +924,45 @@ export function DesktopApp() {
             </>
           )}
 
-          <DetailPanel id={openId} open={panelOpen} instant={instant} actions={{
+          <div className="dock-zone" data-state={dockZone} aria-hidden />
+          <DetailPanel id={openId} open={panelOpen} instant={instant} veil={dockZone === 'armed'} actions={{
             close: () => closePanel(),
             read: setReading,
             goBoard: (id) => go({ kind: 'board', id }),
             addToBoard: (ids, at) => boardMenu(ids, at),
             trash,
-            float: tauri ? floatItem : undefined,
+            // Floating from the panel closes it once the frame grows out (F18).
+            float: tauri ? (item, from) => { floatItem(item, from); closePanel(); } : undefined,
+            lift: tauri ? (item, grab, at) => {
+              // Lifted out of the panel (F16): the card is a frame under the pointer, over the window
+              // too, and the panel closes. Dropped back in the column, it's a cancel: the frame goes and
+              // the panel shows the card again. Anywhere else, the frame stays where it's let go.
+              // shortcut: no t-morph grow from the hero, the frame appears under the pointer, since
+              // carry() can't grow yet; add the grow when it can.
+              const c = carry(item, view.kind === 'board' ? view.id : null, grab, { x: at.screenX, y: at.screenY }, () => {});
+              // shortcut: under reduced motion the panel still slides out here, not the spec's 150ms fade;
+              // upgrade with a reduced-motion panel fade.
+              closePanel();
+              const m = mainRef.current!.getBoundingClientRect();
+              // This page owns the pointer now, so it reads the zone itself, in its own coordinates.
+              const d: Dock = { win: { x: 0, y: 0, w: innerWidth, h: innerHeight }, col: { x: m.right - 440, y: m.top, w: 440, h: m.height } };
+              const room = roomFor(m.width);
+              let zone: DockState = 'off';
+              return {
+                move: (e) => {
+                  c.move({ x: e.screenX, y: e.screenY }, true);
+                  const z = room ? dockState(zone, { x: e.clientX, y: e.clientY }, d) : 'off';
+                  if (z !== zone) { zone = z; setDockZone(z); }
+                },
+                end: () => {
+                  setDockZone('off');
+                  const back = zone === 'armed';
+                  // Let go still: it stays where it's dropped (a screen edge still snaps), never thrown.
+                  c.end(!back, { x: 0, y: 0 });
+                  if (back) { setOpenId(item.id); setInstant(true); setPanelOpen(true); } else teach();
+                },
+              };
+            } : undefined,
             step: (d) => { const i = items.findIndex((x) => x.id === openId); const n = i < 0 ? null : items[i + d]; return n ? () => showItem(n.id) : null; },
           }} />
           {reading ? <Reader item={reading} onClose={() => setReading(null)} /> : null}

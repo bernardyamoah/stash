@@ -3,13 +3,15 @@
 // popover, this web view never opens the library (SQLite's web storage belongs to the main window):
 // the main window sends the card (frames.ts) and acts on what's done here. The window is the
 // shell's (frames.rs): borderless, transparent, with macOS's own shadow following the content.
-import { Contrast, Lock, LockOpen, Maximize2, Pause, PictureInPicture2, Pin, Play, Volume2, VolumeX, X } from 'lucide-react-native';
+// Drag to dock (stash.pen, Desktop, "Flow · Drag to dock" F11–F18; docs/drag-to-dock.md): carried into
+// the main window's panel column, or by Dock and D, the frame flies into the panel's hero and closes.
+import { Contrast, Lock, LockOpen, PanelRight, Pause, PictureInPicture2, Pin, Play, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Item } from '../db';
 import { describeSource, logoColor, timeAgo } from '../sources';
 import type { Colors } from '../theme';
-import { type Edges, type Rect, edgesAt, isMedia, landing, ratioOf, resized, sample, snapRect, velocity, within } from './snap';
+import { type Dock, type DockState, type Edges, type Rect, dockState, docksOnThrow, edgesAt, isMedia, landing, ratioOf, resized, sample, snapRect, velocity, within } from './snap';
 import { css, tokens } from './styles';
 import { emitTo, invoke, listen, tauri, windowLabel } from './tauri';
 
@@ -28,11 +30,14 @@ export type FrameState = {
   to: string;
 };
 
-type Targets = { me: Rect; area: Rect; others: Rect[] };
+/** `main`: the main window's content rect, when it's there to dock into (frames.rs). */
+type Targets = { me: Rect; area: Rect; others: Rect[]; main: Rect | null };
 type Drag = {
   id: number; sx: number; sy: number; t?: Targets; moved: boolean; x: number; y: number; hist: { x: number; y: number; t: number }[]; snap: Rect | null; raf: number;
   /** Pressed in the 8pt band at the edges: a resize, to `size`. */
   edges?: Edges; size?: Rect;
+  /** The panel column it can dock into, the pointer in screen points, and where it stands against it. */
+  dock?: Dock; px: number; py: number; ds: DockState;
 };
 
 const label = windowLabel;
@@ -119,6 +124,7 @@ export function Frame() {
   const stepping = useRef(false);
   const drag = useRef<Drag | null>(null);
   const spring = useRef(0);
+  const docking = useRef(false);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
   const chipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ctxPress = useRef<{ b: Element; t: number } | null>(null);
@@ -164,7 +170,16 @@ export function Frame() {
       if (on) rest.current = setTimeout(() => setTools(true), 80);
       else { setTools(false); setSlider(false); }
     });
-    return () => { gone = true; off(); offWake(); offDrop(); offHover(); };
+    // The main window's answer at drag start: the panel column in its page, made screen points.
+    // shortcut: asked once per drag, not refreshed while it's live; the main window can't move while a
+    // frame is being dragged, so refresh only if that changes.
+    const offCol = listen<{ label: string; col: Rect | null }>('dock:col', ({ label: to, col }) => {
+      const d = drag.current;
+      const win = d?.t?.main;
+      if (to !== label || !d || !col || !win) return;
+      d.dock = { win, col: { ...col, x: col.x + win.x, y: col.y + win.y } };
+    });
+    return () => { gone = true; off(); offWake(); offDrop(); offHover(); offCol(); };
   }, []);
 
   const item = s?.item ?? null;
@@ -289,6 +304,7 @@ export function Frame() {
       else if (e.key.toLowerCase() === 'l') lock(!now.current.locked);
       else if (e.key === ' ') { e.preventDefault(); play(!playing); }
       else if (e.key === 'Enter') open();
+      else if (e.key.toLowerCase() === 'd') dock('key');
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -305,14 +321,29 @@ export function Frame() {
     !e ? '' : (e.l && e.t) || (e.r && e.b) ? 'nwse-resize' : (e.r && e.t) || (e.l && e.b) ? 'nesw-resize' : e.l || e.r ? 'ew-resize' : 'ns-resize';
   const sizeTo = (z: Rect) => invoke('frame_place', { x: z.x, y: z.y, w: z.w, h: media ? z.h : Math.ceil(wrap.current?.offsetHeight ?? z.h) });
   const down = (e: React.PointerEvent) => {
-    if (e.button !== 0 || phase !== 'still' || (e.target as Element).closest('button,input')) return;
+    if (e.button !== 0 || phase !== 'still' || docking.current || (e.target as Element).closest('button,input')) return;
     cancelAnimationFrame(spring.current);
     e.currentTarget.setPointerCapture(e.pointerId);
-    const d: Drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false, x: 0, y: 0, hist: [], snap: null, raf: 0, edges: edgeOf(e.clientX, e.clientY) ?? undefined };
+    const d: Drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false, x: 0, y: 0, hist: [], snap: null, raf: 0, edges: edgeOf(e.clientX, e.clientY) ?? undefined, px: e.screenX, py: e.screenY, ds: 'off' };
     drag.current = d;
-    invoke<Targets | null>('snap_targets').then((t) => { if (drag.current === d && t) d.t = t; });
+    invoke<Targets | null>('snap_targets').then((t) => {
+      if (drag.current !== d || !t) return;
+      d.t = t;
+      if (t.main && !d.edges && !docking.current) send('dock:ask');
+    });
   };
+  // shortcut: the cursor badge's float-to-dock icon swap (F12) and the tilt are left out, since an
+  // ordinary frame drag has no badge and frames don't tilt; add them if frames ever get either.
   const preview = (d: Drag) => {
+    if (d.dock) {
+      const st = dockState(d.ds, { x: d.px, y: d.py }, d.dock);
+      if (st !== d.ds) { d.ds = st; send('dock:state', { state: st }); }
+    }
+    // While the zone shows, the screen-edge preview stays away: cobalt in one place only.
+    if (d.ds !== 'off') {
+      if (d.snap) { emitTo('snap', 'snap:on', { on: false, color: s!.colors.accent }); invoke('snap_preview', { rect: null }); d.snap = null; }
+      return;
+    }
     const r = snapRect({ x: d.x, y: d.y, w: d.t!.me.w, h: d.t!.me.h }, d.t!.area, d.t!.others);
     if (JSON.stringify(r) === JSON.stringify(d.snap)) return;
     if (r) invoke('snap_preview', { rect: r });
@@ -340,6 +371,7 @@ export function Frame() {
     }
     d.x = d.t.me.x + dx;
     d.y = d.t.me.y + dy;
+    [d.px, d.py] = [e.screenX, e.screenY];
     sample(d.hist, e.screenX, e.screenY, performance.now());
     // One move per frame, following the pointer 1:1.
     if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; invoke('frame_place', { x: d.x, y: d.y }); preview(d); });
@@ -355,14 +387,22 @@ export function Frame() {
     const r = { x: d.x, y: d.y, w: d.t.me.w, h: d.t.me.h };
     if (d.snap) emitTo('snap', 'snap:on', { on: false, color: s!.colors.accent });
     invoke('snap_preview', { rect: null });
-    const to = landing(r, v, d.t.area, d.t.others);
     invoke('frame_place', { x: r.x, y: r.y });
+    // Armed, or a throw from the approach band that carries into the column: it docks (F13). The
+    // state is read again at the last pointer position, which the last rAF may not have seen.
+    if (d.dock) d.ds = dockState(d.ds, { x: d.px, y: d.py }, d.dock);
+    if (d.dock && (d.ds === 'armed' || (d.ds === 'near' && docksOnThrow({ x: d.px, y: d.py }, v, d.dock)))) return dock('drag', v, { t: d.t, at: r });
+    if (d.dock) send('dock:state', { state: 'off' }); // let go short (F14): the zone fades, whatever it last showed
+    const to = landing(r, v, d.t.area, d.t.others);
     if (to && (Math.abs(to.x - r.x) > 0.5 || Math.abs(to.y - r.y) > 0.5)) settle(r, to, v);
   };
-  /** Into the snap spot on spring-release, seeded with the throw; reduced motion settles over 150ms. */
-  const settle = (from: Rect, to: Rect, v: { x: number; y: number }) => {
+  /** Into the snap spot on spring-release, seeded with the throw; reduced motion settles over 150ms.
+   *  Docking (`onDone`) springs the size too, to the panel's hero, and is held to 450ms. */
+  const settle = (from: Rect, to: Rect, v: { x: number; y: number }, onDone?: () => void) => {
     const calm = reduced();
+    const sized = !!onDone && (from.w !== to.w || from.h !== to.h);
     let [x, y, vx, vy] = [from.x, from.y, v.x, v.y];
+    let [w, h, vw, vh] = [from.w, from.h, 0, 0];
     const t0 = performance.now();
     let last = t0;
     const step = (t: number) => {
@@ -379,10 +419,65 @@ export function Frame() {
         vy += (-K * (y - to.y) - C * vy) * dt;
         x += vx * dt;
         y += vy * dt;
-        done = Math.abs(x - to.x) < 0.5 && Math.abs(y - to.y) < 0.5 && Math.abs(vx) < 20 && Math.abs(vy) < 20;
+        if (sized) {
+          vw += (-K * (w - to.w) - C * vw) * dt;
+          vh += (-K * (h - to.h) - C * vh) * dt;
+          w += vw * dt;
+          h += vh * dt;
+        }
+        done = Math.abs(x - to.x) < 0.5 && Math.abs(y - to.y) < 0.5 && Math.abs(vx) < 20 && Math.abs(vy) < 20
+          && (!sized || (Math.abs(w - to.w) < 0.5 && Math.abs(h - to.h) < 0.5)) || (!!onDone && t - t0 >= 450);
       }
-      invoke('frame_place', done ? { x: to.x, y: to.y } : { x, y });
+      const at = done ? to : { x, y, w, h };
+      invoke('frame_place', sized ? { x: at.x, y: at.y, w: Math.max(1, at.w), h: Math.max(1, at.h) } : { x: at.x, y: at.y });
       if (!done) spring.current = requestAnimationFrame(step);
+      else onDone?.();
+    };
+    spring.current = requestAnimationFrame(step);
+  };
+
+  /** Into the main window's panel (F13): by drag it flies on spring-release from where it was let go
+   *  (`by.at`; `by.t` is the drag's start); by Dock on t-morph while the panel slides in; by D it just
+   *  goes. Text cards and reduced motion fade out over 150ms instead of flying. */
+  const dock = (how: 'drag' | 'click' | 'key', v = { x: 0, y: 0 }, by?: { t: Targets; at: Rect }) => {
+    if (docking.current) return;
+    docking.current = true;
+    cancelAnimationFrame(spring.current);
+    setTools(false);
+    setSlider(false);
+    if (how === 'key') return send('frame:dock', { how });
+    // No answer within 1s (the main window couldn't show the card): the frame stays and can dock again.
+    const late = setTimeout(() => { off(); docking.current = false; }, 1000);
+    const off = listen<{ label: string; rect: Rect; text: boolean }>('frame:dock-to', ({ label: to, rect, text }) => {
+      if (to !== label) return;
+      clearTimeout(late);
+      off();
+      const landed = () => send('frame:docked');
+      if (text || reduced()) {
+        wrap.current!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease', fill: 'forwards' }).onfinish = landed;
+        return;
+      }
+      // By button the main window was just brought forward: ask where it is now.
+      (by ? Promise.resolve(by.t) : invoke<Targets | null>('snap_targets')).then((t) => {
+        if (!t?.main) return landed();
+        const target = { x: t.main.x + rect.x, y: t.main.y + rect.y, w: rect.w, h: rect.h };
+        if (by) settle(by.at, target, v, landed);
+        else fly(t.me, target, landed);
+      });
+    });
+    send('frame:dock', { how, from: by?.t.me });
+  };
+  /** t-morph (350ms, ease-in-out) from one rect to another, moving and sizing the window together. */
+  const fly = (from: Rect, to: Rect, onDone: () => void) => {
+    cancelAnimationFrame(spring.current);
+    // The easing is the browser's own: an animation with nothing to draw reports its eased progress.
+    const a = document.createElement('i').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' });
+    const step = () => {
+      const k = Number(a.effect?.getComputedTiming().progress ?? 1);
+      const l = (f: number, t: number) => f + (t - f) * k;
+      invoke('frame_place', { x: l(from.x, to.x), y: l(from.y, to.y), w: l(from.w, to.w), h: l(from.h, to.h) });
+      if (a.playState === 'finished') onDone();
+      else spring.current = requestAnimationFrame(step);
     };
     spring.current = requestAnimationFrame(step);
   };
@@ -444,7 +539,7 @@ export function Frame() {
                 <span key={locked ? 'on' : 'off'} className="fr-swap">{icon(locked ? Lock : LockOpen)}</span>
               </button>
               <button className="fr-btn" aria-label="Keep on this desktop" aria-pressed={pinned} onClick={() => pin(!pinned)}>{icon(Pin)}</button>
-              <button className="fr-btn" aria-label="Open in Stash" onClick={open}>{icon(Maximize2)}</button>
+              <button className="fr-btn" aria-label="Dock" title="Dock  D" onClick={() => dock('click')}>{icon(PanelRight)}</button>
             </div>
             {video ? (
               <div className="fr-vbar fr-glass">

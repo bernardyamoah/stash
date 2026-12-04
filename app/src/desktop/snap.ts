@@ -121,3 +121,39 @@ export const held = (grab: { x: number; y: number }, w: number, h: number) => ({
   x: Math.round(Math.min(1, Math.max(0, grab.x)) * w),
   y: Math.round(Math.min(1, Math.max(0, grab.y)) * h),
 });
+
+// ── Drag to dock (stash.pen, Desktop, "Flow · Drag to dock" F11–F18; docs/drag-to-dock.md) ──
+
+/** The main window's content rect (`win`) and the detail panel's column in it (`col`), screen points. */
+export type Dock = { col: Rect; win: Rect };
+export type DockState = 'off' | 'near' | 'armed';
+
+/** The column is offered only with room for the 440pt panel beside a 320pt grid. */
+export const roomFor = (contentW: number) => contentW >= 760;
+
+const BAND = 96; // the approach band, either side of the window's right edge
+
+/** Where a carried frame's pointer `p` stands against the dock column. Armed once 24pt inside the
+ *  window's right edge and over the column; it holds until 8pt back out past the edge or 24pt left of
+ *  the column (hysteresis, so it doesn't flicker on the line). Further left, over the grid, is off. */
+export function dockState(prev: DockState, p: { x: number; y: number }, d: Dock): DockState {
+  const right = d.win.x + d.win.w;
+  const { col } = d;
+  const pad = prev === 'armed' ? 24 : 0;
+  const inCol = p.y >= col.y - pad && p.y <= col.y + col.h + pad;
+  if (prev === 'armed' ? inCol && p.x <= right + 8 && p.x >= col.x - 24 : inCol && p.x <= right - 24 && p.x >= col.x) return 'armed';
+  if (Math.abs(p.x - right) <= BAND && p.y >= d.win.y - 24 && p.y <= d.win.y + d.win.h + 24) return 'near';
+  return 'off';
+}
+
+/** A throw released in the approach band docks when its projection lands in the column, with the
+ *  armed state's 24pt of give. One that carries on over the grid doesn't: it was thrown past. */
+export function docksOnThrow(p: { x: number; y: number }, v: { x: number; y: number }, d: Dock) {
+  const x = p.x + project(v.x);
+  const y = p.y + project(v.y);
+  return x >= d.col.x - 24 && x <= d.win.x + d.win.w - 24 && y >= d.col.y - 24 && y <= d.col.y + d.col.h + 24;
+}
+
+/** The panel pulled `dx` by its bar (F15): it follows leftward only, the veil thins over 96pt, and it
+ *  lifts into a frame at 64pt. */
+export const pull = (dx: number) => ({ x: Math.min(0, dx), veil: 1 - Math.min(1, Math.max(0, -dx) / 96), lift: dx <= -64 });

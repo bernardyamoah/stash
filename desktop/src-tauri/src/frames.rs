@@ -315,9 +315,12 @@ pub struct SnapTargets {
     me: Rect,
     area: Rect,
     others: Vec<Rect>,
+    /// The main window's content (inner) rect, when a frame could dock into it (docs/drag-to-dock.md).
+    main: Option<Rect>,
 }
 
-/// At the start of a drag: where the frame is, its display's visible area and the other frames.
+/// At the start of a drag: where the frame is, its display's visible area, the other frames, and the
+/// main window when it's there to dock into.
 #[tauri::command]
 pub fn snap_targets(app: AppHandle, window: WebviewWindow) -> Option<SnapTargets> {
     let me = rect_of(&window)?;
@@ -328,7 +331,56 @@ pub fn snap_targets(app: AppHandle, window: WebviewWindow) -> Option<SnapTargets
         .filter(|w| w.label() != window.label() && w.is_visible().unwrap_or(false))
         .filter_map(|w| rect_of(&w))
         .collect();
-    Some(SnapTargets { me, area, others })
+    Some(SnapTargets { me, area, others, main: dock_window(&app) })
+}
+
+/// The main window's inner rect in screen points, only while it's visible, not minimised, on this
+/// Space and topmost at the panel column's centre (ignoring Stash's frames, the snap preview and the
+/// popover). Without that check a frame carried over an app sitting on top of Stash would dock into
+/// a window nobody can see. Window numbers need no Screen Recording permission.
+#[cfg(target_os = "macos")]
+fn dock_window(app: &AppHandle) -> Option<Rect> {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSPoint;
+    let main = app.get_webview_window("main")?;
+    if !main.is_visible().unwrap_or(false) || main.is_minimized().unwrap_or(true) {
+        return None;
+    }
+    // A sync command runs on the main thread; anywhere else AppKit can't be asked, so no dock.
+    let mtm = objc2::MainThreadMarker::new()?;
+    let s = main.scale_factor().ok()?;
+    let p = main.inner_position().ok()?.to_logical::<f64>(s);
+    let z = main.inner_size().ok()?.to_logical::<f64>(s);
+    let win = Rect { x: p.x, y: p.y, w: z.width, h: z.height };
+    let number = |w: &WebviewWindow| {
+        // SAFETY: Tauri hands back the live NSWindow of this window, and this runs on the main thread.
+        w.ns_window().ok().map(|p| unsafe { &*(p as *const NSWindow) }.windowNumber())
+    };
+    let ns = main.ns_window().ok()?;
+    // SAFETY: as above, the main window's own live NSWindow, on the main thread.
+    let ns = unsafe { &*(ns as *const NSWindow) };
+    if !ns.isOnActiveSpace() {
+        return None;
+    }
+    let ours: Vec<isize> = app.webview_windows().values().filter(|w| w.label() != "main").filter_map(number).collect();
+    let primary = objc2_app_kit::NSScreen::screens(mtm).firstObject()?;
+    // The column's centre (220pt in from the 440pt column's right edge, a little more for the
+    // border), in AppKit's bottom-left coordinates as frame_place converts them.
+    let at = NSPoint::new(win.right() - 223.0, primary.frame().size.height - (win.y + win.h / 2.0));
+    let mut below = 0;
+    for _ in 0..32 {
+        let n = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, below, mtm);
+        if n == 0 || !ours.contains(&n) {
+            return (n == ns.windowNumber()).then_some(win);
+        }
+        below = n;
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
+fn dock_window(_app: &AppHandle) -> Option<Rect> {
+    None
 }
 
 /// The snap preview's own window: transparent, click-through, kept just under the frame being dragged.
