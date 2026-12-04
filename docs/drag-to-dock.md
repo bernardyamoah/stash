@@ -109,11 +109,12 @@ Tokens from `copy/motion-spec.md`. Only transform, opacity and clip-path animate
 
 ## Decisions
 
-- **The Dock button replaces Open in Stash in the frame's tool bar.** The bar has no room for a fifth tool at the 160pt minimum width, and Dock does what Open in Stash did plus closing the frame. Open in Stash stays on ↵ and double-click.
+- **The Dock button replaces Open in Stash in the frame's tool bar, on the key D** (Bernard, 4 Dec 2026). The bar has no room for a fifth tool at the 160pt minimum width, and Dock does what Open in Stash did plus closing the frame. Open in Stash stays on ↵ and double-click.
 - **The panel's existing Float button is the undock control.** New: floating from the panel now closes the panel, from the button and from F. Today the panel stays open next to its own frame.
 - **The panel sits over the grid; the grid stays put** (Bernard, 4 Dec 2026). The motion spec says the grid doesn't shift under the panel (3.2), so "the grid makes room" is the veil coming on early, at arm, not a reflow.
 - **Docking over an open panel replaces its card** (Bernard, 4 Dec 2026). The card that was there doesn't float out.
 - **Where a frame comes back to.** Floating a card by button or F reopens it where it was docked from, if that was this session. Otherwise the board's spot, as now. A lifted frame stays where it was dropped. The pattern's "remember the last position" without new storage.
+- **No room means under 760pt of content width** (Bernard, 4 Dec 2026): the 440pt panel plus a 320pt grid.
 - **No new visuals.** The zone is the snap preview (accent at 8%, 1.5px accent ring, 12px corners). The veil, panel, frame, tools and cursor badge are the existing ones. Dark uses `accent-dark` at 10% for the wash.
 
 ## What the Tauri shell needs
@@ -136,5 +137,4 @@ Tokens from `copy/motion-spec.md`. Only transform, opacity and clip-path animate
 
 ## Open for Bernard
 
-- Is D the right key for Dock in a frame, and should Dock replace Open in Stash, or should both stay with the frame's minimum width raised?
-- Is 760pt of content area the right "no room" line?
+Nothing. All four questions were answered on 4 Dec 2026 and are recorded under Decisions.
