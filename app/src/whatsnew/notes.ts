@@ -2,12 +2,19 @@
 // the copywriting skill: a 2 to 4 word title and one line. Pictures are faux UI exported from stash.pen into
 // assets/whatsnew, light and dark. A feature gets a short video instead (`video`, made with /brag or /stageshow,
 // muted and looping, bundled from assets/whatsnew so it plays offline); it wins over the picture. See AGENTS.md, "Every release".
-import { AppWindow, Bell, ChartNoAxesColumn, Command, BookOpen, ImageUp, KeyRound, Keyboard, Pin, ScanSearch, Tags, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
+import { AppWindow, PictureInPicture2, Bell, ChartNoAxesColumn, Command, BookOpen, ImageUp, KeyRound, Keyboard, Pin, ScanSearch, Tags, type LucideIcon, MessageSquare, Monitor, PanelRight, QrCode, Search, SlidersHorizontal, SquarePlus, UserPlus, UserMinus, Users } from 'lucide-react-native';
 
 export type Note = { title: string; line: string; icon: LucideIcon; picture?: { light: number; dark: number }; video?: number };
 export type Release = { version: string; date: string; notes: Note[] };
 
 export const RELEASES: Release[] = [
+  {
+    version: '0.5.3',
+    date: '4 Dec',
+    notes: [
+      { title: 'Frames in full screen', line: 'Floating frames now follow Stash into full screen, and a frame always lets go when you do.', icon: PictureInPicture2 },
+    ],
+  },
   {
     version: '0.5.2',
     date: '4 Dec',
