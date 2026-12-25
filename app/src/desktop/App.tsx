@@ -850,10 +850,10 @@ export function DesktopApp() {
               ) : board && !query.trim() ? (
                 <IconButton label="Board options" onClick={async (e) => {
                   const r = e.currentTarget.getBoundingClientRect();
-                  const quiet = board.count > 0 && await hasQuiet();
+                  const quiet = await hasQuiet();
                   setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, items: [
                     { label: 'Rename', icon: Pencil, onSelect: () => setNewBoard({ thenAdd: [], rename: board }) },
-                    ...(quiet ? [{ label: 'Send to Quiet', icon: NotebookPen, onSelect: () => { void sendToQuiet(board); } }] : []),
+                    ...(quiet ? [{ label: 'Send to Quiet', icon: NotebookPen, disabled: !board.count, onSelect: () => { void sendToQuiet(board); } }] : []),
                     'sep',
                     { label: 'Delete board', icon: Trash2, danger: true, onSelect: () => setConfirm({
                       title: `Delete ${board.name}?`, body: 'The board goes; its items stay in All items.', action: 'Delete board',

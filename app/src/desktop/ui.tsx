@@ -36,7 +36,7 @@ export function IconButton({ label, onClick, children, side = 'bottom', pressed,
 
 export type MenuEntry =
   // hint: a shortcut like "f" or "mod+k", shown beside the label.
-  | { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean; hint?: string }
+  | { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: string }
   | { heading: string }
   | 'sep';
 
@@ -44,7 +44,7 @@ export type MenuEntry =
  *  a choice can open another menu in its place (Add to board…). */
 export function Menu({ at, items, onClose, width }: { at: { x: number; y: number; alignRight?: boolean }; items: MenuEntry[]; onClose: () => void; width?: number }) {
   const row = (it: Exclude<MenuEntry, { heading: string }>, i: number) => it === 'sep' ? <MenuSeparator key={i} /> : (
-    <MenuItem key={i} destructive={it.danger} shortcut={it.hint} onSelect={() => { onClose(); it.onSelect(); }}>
+    <MenuItem key={i} destructive={it.danger} disabled={it.disabled} shortcut={it.hint} onSelect={() => { onClose(); it.onSelect(); }}>
       {it.icon ? <MenuItemIcon><it.icon size={16} color="currentColor" strokeWidth={1.75} /></MenuItemIcon> : null}
       {it.label}
     </MenuItem>

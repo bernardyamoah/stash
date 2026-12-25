@@ -693,6 +693,7 @@ a.btn.btn-primary{color:var(--on-ink)}
 [data-slot=menu-item]{height:28px;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:6px;font:13px/18px var(--w400);color:var(--text-primary);outline:none;cursor:default}
 [data-slot=menu-item][data-highlighted]{background:var(--sunken)}
 [data-slot=menu-item]:is([data-destructive],[data-variant=destructive]){color:var(--danger)}
+[data-slot=menu-item][data-disabled]{opacity:.4}
 [data-slot=menu-item-icon]{display:inline-flex;color:var(--text-secondary)}
 [data-slot=menu-item]:is([data-destructive],[data-variant=destructive]) [data-slot=menu-item-icon]{color:var(--danger)}
 [data-slot=menu-shortcut]{margin-left:auto;font:12px/16px var(--w450);color:var(--text-tertiary);flex:none}
