@@ -365,13 +365,18 @@ export function syncedMedia(uri: string | null): string | null {
   if (!uri || Platform.OS !== 'web' || !uri.startsWith('/v1/media/')) return uri;
   if (blobs.has(uri)) return blobs.get(uri) ?? null;
   blobs.set(uri, null);
+  syncedBlob(uri)
+    .then((b) => { blobs.set(uri, URL.createObjectURL(b)); notify(); })
+    .catch(() => blobs.delete(uri)); // retried on the next render
+  return null;
+}
+
+/** The bytes at a `/v1/media/<id>` path. */
+export async function syncedBlob(uri: string, signal?: AbortSignal): Promise<Blob> {
   const key = Storage.getItemSync(K.key);
   const base = Storage.getItemSync(K.url);
-  if (key && base) {
-    fetch(base + uri, { headers: { Authorization: `Bearer ${key}` } })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
-      .then((b) => { blobs.set(uri, URL.createObjectURL(b)); notify(); })
-      .catch(() => blobs.delete(uri)); // retried on the next render
-  }
-  return null;
+  if (!key || !base) throw new Error('not paired');
+  const r = await fetch(base + uri, { headers: { Authorization: `Bearer ${key}` }, signal });
+  if (!r.ok) throw new Error(`media ${r.status}`);
+  return r.blob();
 }

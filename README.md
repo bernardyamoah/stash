@@ -70,7 +70,7 @@ Invite by link or QR code. Notifications on the phone, the Mac and the web tell 
 
 <p align="center"><a href="https://stash.bernardyamoah.com/films/macapp.mp4"><img src="docs/films/macapp.jpg" width="100%" alt="The Mac app: the sidebar folding away, search, floating frames. Opens the video."></a></p>
 
-A slim top bar with your library on one floating card, ⌘K to jump anywhere, clipboard capture, and saves that float over other windows.
+A slim top bar with your library on one floating card, ⌘K to jump anywhere, clipboard capture, and saves that float over other windows. With [Quiet](https://quiet.md) installed, a board's ··· menu can send it there as a note, pictures and all.
 
 ## What's here
 

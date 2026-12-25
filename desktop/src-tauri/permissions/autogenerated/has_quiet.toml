@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-has-quiet"
+description = "Enables the has_quiet command without any pre-configured scope."
+commands.allow = ["has_quiet"]
+
+[[permission]]
+identifier = "deny-has-quiet"
+description = "Denies the has_quiet command without any pre-configured scope."
+commands.deny = ["has_quiet"]

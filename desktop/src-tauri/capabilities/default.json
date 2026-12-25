@@ -28,6 +28,9 @@
     "allow-snap-targets",
     "allow-snap-preview",
     "allow-install-update",
+    "allow-has-quiet",
+    "allow-quiet-picture",
+    "allow-send-to-quiet",
     "deep-link:default",
     "notification:default",
     {

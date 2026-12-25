@@ -10,7 +10,7 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import {
-  ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ListFilter, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
+  ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ListFilter, CheckSquare, ChevronDown, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, NotebookPen, PanelLeft,
   PanelRightOpen, Pencil, PictureInPicture2, Pin, PinOff, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -43,6 +43,7 @@ import { css, tokens } from './styles';
 import { type Clip, type Sort, backfillPosters, clipIds, clipItems, pref, saveClip, saveFiles, saveScreenshot, saveText, shown, sortItems, useLive } from './data';
 import { allFrames, carry, float, frameAction, frameColors, startFrames, titleOf, trayFrames } from './frames';
 import { type Dir, nextCard } from './nav';
+import { hasQuiet, sendToQuiet } from './quiet';
 import { type Dock, type DockState, dockState, roomFor, sample, velocity as speedAt } from './snap';
 import { emitTo, invoke, listen, onFullscreen, openUrl, setWindowTheme, tauri } from './tauri';
 import { MAX_FILE_BYTES, TOO_BIG, refreshXArticles } from '../save';
@@ -847,10 +848,12 @@ export function DesktopApp() {
                   run: () => { beforeLayoutChange(items.map((i) => i.id)); purgeItems(items.map((i) => i.id)); },
                 })}>Empty Trash</button>
               ) : board && !query.trim() ? (
-                <IconButton label="Board options" onClick={(e) => {
+                <IconButton label="Board options" onClick={async (e) => {
                   const r = e.currentTarget.getBoundingClientRect();
+                  const quiet = board.count > 0 && await hasQuiet();
                   setMenu({ at: { x: r.right, y: r.bottom + 6, alignRight: true }, items: [
                     { label: 'Rename', icon: Pencil, onSelect: () => setNewBoard({ thenAdd: [], rename: board }) },
+                    ...(quiet ? [{ label: 'Send to Quiet', icon: NotebookPen, onSelect: () => { void sendToQuiet(board); } }] : []),
                     'sep',
                     { label: 'Delete board', icon: Trash2, danger: true, onSelect: () => setConfirm({
                       title: `Delete ${board.name}?`, body: 'The board goes; its items stay in All items.', action: 'Delete board',

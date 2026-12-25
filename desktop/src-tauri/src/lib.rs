@@ -31,6 +31,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, ShortcutState};
 
 mod frames;
+mod quiet;
 mod update;
 #[cfg(target_os = "macos")]
 mod pasteboard;
@@ -475,10 +476,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media,
             frames::open_frame, frames::frame_place, frames::frame_flags, frames::frame_visible, frames::frames_visible,
-            frames::close_frame, frames::snap_targets, frames::snap_preview, update::install_update
+            frames::close_frame, frames::snap_targets, frames::snap_preview, update::install_update,
+            quiet::has_quiet, quiet::quiet_picture, quiet::send_to_quiet
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            quiet::clear_pictures();
             // Registered apart from the menu-bar hotkey: if another app holds one, Stash still starts.
             for key in [FRAMES_KEY, LOCK_KEY, UNLOCK_KEY] {
                 let _ = app.global_shortcut().register(key);

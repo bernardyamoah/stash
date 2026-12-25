@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quiet-picture"
+description = "Enables the quiet_picture command without any pre-configured scope."
+commands.allow = ["quiet_picture"]
+
+[[permission]]
+identifier = "deny-quiet-picture"
+description = "Denies the quiet_picture command without any pre-configured scope."
+commands.deny = ["quiet_picture"]

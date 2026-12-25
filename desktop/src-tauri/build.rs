@@ -20,6 +20,10 @@ fn main() {
         "snap_preview",
         // Update (update.rs)
         "install_update",
+        // Send to Quiet (quiet.rs)
+        "has_quiet",
+        "quiet_picture",
+        "send_to_quiet",
     ])))
     .expect("failed to run tauri-build")
 }
