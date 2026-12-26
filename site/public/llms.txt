@@ -1,0 +1,33 @@
+# Stash
+
+> A free, open source app for saving links, posts, videos, screenshots, articles, quotes and code from a phone, computer or browser. Each save becomes a card you can sort into boards and search. No account. MIT licence.
+
+- Save from the share sheet on Android, a right-click in Chrome, or by dropping or pasting in the Mac and web apps. The Mac app can also save what you copy.
+- Each save gets a type and tags. Boards can be shared by link or QR code, and friends join with just a name.
+- Deleted saves stay in Trash for 30 days.
+- Devices pair once, by QR code or an 8-character code. Saves sync through a Cloudflare Worker you can run yourself. A library on one device works with no server.
+- Privacy: official builds send anonymous usage counts and crash reports to PostHog, never what you save. You can turn this off in Settings. If the sync Worker has a TypeSafe key, it sends each save to TypeSafe to pick a type and tags.
+- Works on Android, Macs with Apple silicon, Windows, and in the browser. The extension works in Chrome, Arc, Edge and Brave. There is no iPhone app yet.
+- The first time on a Mac, right-click Stash, then choose Open. Android asks you to allow installs from the source once.
+
+## Download
+
+- [Latest release](https://github.com/bernardyamoah/stash/releases/latest)
+- [Android app](https://github.com/bernardyamoah/stash/releases/latest/download/Stash-android.apk): apk
+- [Mac app](https://github.com/bernardyamoah/stash/releases/latest/download/Stash-mac-arm64.dmg): dmg, Apple silicon only
+- [Windows app](https://github.com/bernardyamoah/stash/releases/latest/download/Stash-windows-x64-setup.exe): exe installer, 64-bit
+- [Windows app, msi](https://github.com/bernardyamoah/stash/releases/latest/download/Stash-windows-x64.msi): the same app as an msi installer
+- [Browser extension](https://github.com/bernardyamoah/stash/releases/latest/download/Stash-extension.zip): zip, loaded unpacked
+- [Web app](https://stash.bernardyamoah.com/app/): nothing to install
+
+## Guides
+
+- [Home page](https://stash.bernardyamoah.com/): what Stash does, short films and common questions
+- [Download page](https://stash.bernardyamoah.com/download/): how to install each version and pair devices
+- [README](https://raw.githubusercontent.com/bernardyamoah/stash/main/README.md): features, and building it yourself
+- [Sync Worker setup](https://raw.githubusercontent.com/bernardyamoah/stash/main/worker/README.md): run your own sync on Cloudflare
+- [API](https://raw.githubusercontent.com/bernardyamoah/stash/main/worker/API.md): the sync Worker's API
+
+## Optional
+
+- [Source code](https://github.com/bernardyamoah/stash)
