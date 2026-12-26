@@ -80,7 +80,7 @@ function Traits() {
           <span>{'K7QM'.split('').map((c) => <i key={c}>{c}</i>)}</span><span>{'8XPL'.split('').map((c) => <i key={c}>{c}</i>)}</span>
         </div>
         <h3>No account</h3>
-        <p>Devices pair by QR or code, through a sync Worker you run.</p>
+        <p>Devices pair by QR or code, with no sign-up.</p>
       </div>
     </section>
   )
@@ -195,7 +195,7 @@ function Pairing() {
         <h2>No account.<br />Pair with a code.</h2>
         <ul className="rows">
           <li><span className="row-icon"><QrCode size={18} strokeWidth={1.75} /></span><div><h3>Pair once</h3><p>The Mac app shows a QR code. Your phone scans it, and the extension takes the 8-character code.</p></div></li>
-          <li><span className="row-icon"><Cloud size={18} strokeWidth={1.75} /></span><div><h3>Your own sync</h3><p>Items and boards sync through a Cloudflare Worker on your own account, with D1 and R2.</p></div></li>
+          <li><span className="row-icon"><Cloud size={18} strokeWidth={1.75} /></span><div><h3>Sync, or your own server</h3><p>Items and boards sync through Stash's server, or a Cloudflare Worker on your own account.</p></div></li>
           <li><span className="row-icon"><Smartphone size={18} strokeWidth={1.75} /></span><div><h3>Or no sync</h3><p>The phone works on its own if you never set one up.</p></div></li>
         </ul>
       </div>
@@ -241,8 +241,8 @@ function GetStash() {
 
 const FAQ: [string, string][] = [
   ['Do I need an account?', "No. There's no sign-up. Devices pair once, with a QR code or an 8-character code."],
-  ['Where do my saves live?', 'On your devices, and in the sync Worker if you run one. The Worker runs on your own Cloudflare account, so no one else holds a copy.'],
-  ['Does anything go to a third party?', 'Only if you turn it on. With a TypeSafe key set, the Worker sends each save to TypeSafe to pick its type and tags. Without one, Stash uses simple rules instead.'],
+  ['Where do my saves live?', "On your devices. If you sync, a copy is also kept on Stash's server, which its maker runs on Cloudflare. Choose Use your own server when you set up, and that copy goes to your own Cloudflare account instead."],
+  ['Does anything go to a third party?', "Yes, some things. The downloads from GitHub send anonymous usage counts and crash reports to PostHog, never what you save. Turn that off in Settings, under Share anonymous usage. If you sync through Stash's server, it may send a save to TypeSafe to pick its type and tags, and Cloudflare's AI describes pictures for search."],
   ['What if I delete something by mistake?', 'It goes to Trash and stays there for 30 days. Restore it any time before then.'],
   ['Is it really free?', 'Yes. Stash is open source under the MIT licence. Download a release or build it yourself.'],
   ['Which devices does it run on?', "Android, Mac with Apple silicon, Windows, any browser through the web app, and Chrome, Arc, Edge or Brave through the extension. iPhone isn't out yet."],

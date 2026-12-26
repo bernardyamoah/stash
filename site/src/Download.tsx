@@ -32,7 +32,7 @@ export default function DownloadPage() {
           </section>
           <section>
             <h2>Run your own sync</h2>
-            <p>Sync is a Cloudflare Worker you deploy to your own account. The phone also works without it.</p>
+            <p>Devices sync through Stash's server unless you deploy the Cloudflare Worker to your own account. The phone also works without sync.</p>
             <a href={WORKER_SETUP}>Worker setup on GitHub</a>
           </section>
         </div>
