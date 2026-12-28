@@ -8,7 +8,7 @@
 - Devices pair once, by QR code or an 8-character code. Saves sync through Stash's server, which its maker runs on Cloudflare, or through a Cloudflare Worker you run yourself. A library on one device works with no server.
 - Privacy: official builds send anonymous usage counts and crash reports to PostHog, never what you save. You can turn this off in Settings. If you sync through Stash's server, it may send a save to TypeSafe to pick a type and tags, and Cloudflare's AI describes pictures for search.
 - Works on Android, Macs with Apple silicon, Windows, and in the browser. The extension works in Chrome, Arc, Edge and Brave. There is no iPhone app yet.
-- The first time on a Mac, right-click Stash, then choose Open. Android asks you to allow installs from the source once.
+- If your Mac blocks it the first time, open System Settings, Privacy & Security, then press Open Anyway. Android asks you to allow installs from the source once.
 
 ## Download
 

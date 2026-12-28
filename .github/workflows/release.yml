@@ -107,15 +107,21 @@ jobs:
       - run: npm ci
         working-directory: desktop
       # beforeBuildCommand exports the web app into app/dist first.
-      - name: Build the dmg
+      - name: Build the app
         working-directory: desktop
-        run: npx tauri build --target aarch64-apple-darwin --bundles dmg
+        run: npx tauri build --target aarch64-apple-darwin --bundles app
         env:
           # Ad-hoc signature: no Developer ID yet, but a whole, consistent bundle.
           APPLE_SIGNING_IDENTITY: '-'
-      - run: |
-          cp desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg Stash-mac-arm64.dmg
-          gh release upload "$TAG" Stash-mac-arm64.dmg --clobber
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Put it in a dmg with the install window
+        working-directory: desktop
+        run: |
+          pip install dmgbuild==2.0.0
+          dmgbuild -s dmg/settings.py -D app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Stash.app Stash Stash-mac-arm64.dmg
+      - run: gh release upload "$TAG" desktop/Stash-mac-arm64.dmg --clobber
 
   windows:
     needs: draft

@@ -19,8 +19,8 @@ export type Item = {
 export const PLATFORMS: Item[] = [
   {
     id: 'mac', name: 'Mac', mark: (s) => <Apple size={s} className="mark-ink" />, file: 'Apple silicon, .dmg',
-    note: 'First launch: right-click Stash, then Open.',
-    steps: ['Open the .dmg and drag Stash into Applications.', 'First launch: right-click Stash, then Open.'],
+    note: 'If your Mac blocks it the first time, open System Settings, Privacy & Security, then press Open Anyway.',
+    steps: ['Open the .dmg and drag Stash into Applications.', 'If your Mac blocks it the first time, open System Settings, Privacy & Security, then press Open Anyway.'],
     buttons: [{ label: 'Download .dmg', asset: 'mac' }], sizeOf: 'mac',
   },
   {
